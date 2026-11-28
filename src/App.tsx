@@ -22,6 +22,7 @@ import { AdminInventoryPage } from './pages/admin/AdminInventoryPage';
 import { AdminSettingsPage } from './pages/admin/AdminSettingsPage';
 import { FacebookPixel } from './components/common/FacebookPixel';
 import { TikTokPixel } from './components/common/TikTokPixel';
+import { ComingSoonBannerOnly } from './components/storefront/ComingSoonBannerOnly';
 
 export const App: React.FC = () => {
   return (
@@ -32,20 +33,6 @@ export const App: React.FC = () => {
             <FacebookPixel />
             <TikTokPixel />
             <Routes>
-              {/* Storefront Routes */}
-              <Route element={<StorefrontLayout />}>
-                <Route path="/" element={<HomePage />} />
-                <Route path="/shop" element={<ShopPage />} />
-                <Route path="/about" element={<AboutPage />} />
-                <Route path="/product/:slug" element={<ProductDetailPage />} />
-                <Route path="/cart" element={<CartPage />} />
-                <Route path="/checkout" element={<CheckoutPage />} />
-                <Route
-                  path="/order-confirmation/:orderNumber"
-                  element={<OrderConfirmationPage />}
-                />
-              </Route>
-
               {/* Admin Authentication */}
               <Route path="/admin/login" element={<AdminLoginPage />} />
 
@@ -57,6 +44,9 @@ export const App: React.FC = () => {
                 <Route path="inventory" element={<AdminInventoryPage />} />
                 <Route path="settings" element={<AdminSettingsPage />} />
               </Route>
+
+              {/* Storefront: Show ONLY the Full-Screen Coming Soon Banner */}
+              <Route path="/*" element={<ComingSoonBannerOnly />} />
             </Routes>
           </BrowserRouter>
         </CartProvider>
