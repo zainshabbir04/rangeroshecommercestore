@@ -50,7 +50,7 @@ export const CartPage: React.FC = () => {
           Your Shopping Bag is Empty
         </h1>
         <p className="text-sm text-[#161F33]/75 max-w-md mx-auto">
-          Discover our 6 signature stitched ensembles from the Rang e Rosh Pret Collection.
+          Discover our 9 signature stitched ensembles from the Rang e Rosh Pret Collection.
         </p>
         <Link
           to="/shop"

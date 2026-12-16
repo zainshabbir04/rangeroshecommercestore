@@ -244,7 +244,7 @@ export const HomePage: React.FC = () => {
         </div>
       </section>
 
-      {/* 3. SEPARATE BOTTOM SECTION: ANIMATED PRET COLLECTION HEADING + 6 PRODUCTS */}
+      {/* 3. SEPARATE BOTTOM SECTION: ANIMATED PRET COLLECTION HEADING + 9 PRODUCTS */}
       <section id="featured-collection" className="max-w-7xl mx-auto px-2.5 sm:px-6 lg:px-8">
         <div className="relative bg-gradient-to-b from-white via-[#FAF6F0]/90 to-white border border-[#D8B572]/60 rounded-2xl p-3 sm:p-9 shadow-[0_14px_40px_-14px_rgba(58,16,66,0.14)] overflow-hidden space-y-6 sm:space-y-9">
           {/* Top Animated Gold Shimmer Bar */}
@@ -268,7 +268,7 @@ export const HomePage: React.FC = () => {
 
           {loading ? (
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6 sm:gap-7">
-              {[1, 2, 3, 4, 5, 6].map((n) => (
+              {[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => (
                 <div
                   key={n}
                   className="aspect-[3/4] bg-[#F3ECE0] animate-pulse rounded-xl border border-[#E5D9C5]"
@@ -359,7 +359,7 @@ export const HomePage: React.FC = () => {
                     2-Piece Pret
                   </div>
                   <div className="py-2 px-2.5 rounded-xl bg-white/10 border border-[#D8B572]/30">
-                    6 Signature Suits
+                    {products.length || 9} Signature Suits
                   </div>
                 </div>
 
@@ -401,11 +401,13 @@ export const HomePage: React.FC = () => {
                 ) : (
                   <>
                     <strong>Rang e Rosh</strong> is dedicated to the art of the 2-piece ladies
-                    stitched suit. From the deep emerald tilla work of <em>SABZ</em> and the royal
-                    plum schiffli cutwork of <em>ORCHID</em>, to the vibrant folk-inspired borders
-                    of <em>ZAYNA</em> and timeless contrasts of <em>ANNA</em>, <em>HAZEL</em>, and{' '}
-                    <em>OLIVIA</em>—each garment is engineered with high-density seam construction,
-                    structured necklines, and fluid silhouettes designed for effortless grace.
+                    stitched suit. From the deep emerald tilla work of <em>SABZ</em>, royal plum
+                    schiffli cutwork of <em>ORCHID</em>, and olive lacework of <em>GREEN GLAZE</em>,
+                    to the midnight-navy florals of <em>ARABIC</em> &amp; <em>CIEL</em>, vibrant
+                    borders of <em>ZAYNA</em>, and timeless contrasts of <em>ANNA</em>,{' '}
+                    <em>HAZEL</em>, and <em>OLIVIA</em>—each garment is engineered with high-density
+                    seam construction, structured necklines, and fluid silhouettes designed for
+                    effortless grace.
                   </>
                 )}
               </p>

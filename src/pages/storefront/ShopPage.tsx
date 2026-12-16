@@ -5,13 +5,16 @@ import { useStore } from '../../context/StoreContext';
 import { ProductCard } from '../../components/storefront/ProductCard';
 
 const SUIT_COLOR_CHIPS = [
-  { label: 'All 6 Suits', query: '', dot: 'bg-gradient-to-r from-[#3A1042] via-[#B8862D] to-[#2E6F73]' },
+  { label: 'All Suits', isAll: true, query: '', dot: 'bg-gradient-to-r from-[#3A1042] via-[#B8862D] to-[#2E6F73]' },
   { label: 'Anna Black', query: 'anna', dot: 'bg-[#18181B]' },
   { label: 'Hazel Red', query: 'hazel', dot: 'bg-[#8C1D2E]' },
   { label: 'Olivia Green', query: 'olivia', dot: 'bg-[#4A5335]' },
   { label: 'Orchid Purple', query: 'orchid', dot: 'bg-[#3A1042]' },
   { label: 'Sabz Emerald', query: 'sabz', dot: 'bg-[#0F5243]' },
   { label: 'Zayna Mustard', query: 'zayna', dot: 'bg-[#D99B26]' },
+  { label: 'Arabic Navy', query: 'arabic', dot: 'bg-[#121D3D]' },
+  { label: 'Ciel Navy', query: 'ciel', dot: 'bg-[#1B2B54]' },
+  { label: 'Green Glaze', query: 'green-glaze', dot: 'bg-[#4E5A28]' },
 ];
 
 export const ShopPage: React.FC = () => {
@@ -113,6 +116,7 @@ export const ShopPage: React.FC = () => {
           <div className="pt-2 flex flex-wrap items-center justify-center gap-2">
             {SUIT_COLOR_CHIPS.map((chip) => {
               const isSelected = searchTerm.toLowerCase() === chip.query;
+              const chipLabel = chip.isAll ? `All ${products.length || 9} Suits` : chip.label;
               return (
                 <button
                   key={chip.label}
@@ -125,7 +129,7 @@ export const ShopPage: React.FC = () => {
                   }`}
                 >
                   <span className={`w-3 h-3 rounded-full border border-white/60 ${chip.dot}`} />
-                  <span>{chip.label}</span>
+                  <span>{chipLabel}</span>
                 </button>
               );
             })}
@@ -140,7 +144,7 @@ export const ShopPage: React.FC = () => {
 
           {loading ? (
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6 sm:gap-7">
-              {[1, 2, 3, 4, 5, 6].map((n) => (
+              {[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => (
                 <div
                   key={n}
                   className="aspect-[3/4] bg-[#F3ECE0] animate-pulse rounded-xl border border-[#E5D9C5]"
@@ -153,15 +157,15 @@ export const ShopPage: React.FC = () => {
                 No Stitched Suits Match Your Filter
               </h3>
               <p className="text-sm text-[#161F33]/70 max-w-md mx-auto">
-                Reset your search or color filter to view all 6 signature ensembles in the Rang e
-                Rosh Pret Collection.
+                Reset your search or color filter to view all {products.length || 9} signature
+                ensembles in the Rang e Rosh Pret Collection.
               </p>
               <button
                 type="button"
                 onClick={clearFilters}
                 className="px-6 py-2.5 bg-gradient-to-r from-[#3A1042] to-[#561961] text-white text-xs font-bold uppercase tracking-wider rounded-full hover:from-[#8C2D56] hover:to-[#681B3C] cursor-pointer shadow-md"
               >
-                Show All 6 Suits
+                Show All {products.length || 9} Suits
               </button>
             </div>
           ) : (

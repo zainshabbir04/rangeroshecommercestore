@@ -93,7 +93,7 @@ const FOOTER_INFO_MODAL_CONTENT: Record<
     title: 'About Rang e Rosh',
     points: [
       'Rang e Rosh — Colours That Reflect Your Elegance — is a Pakistani luxury Pret label specializing in 2-piece ladies stitched suits.',
-      'Our signature collection (ANNA, HAZEL, OLIVIA, ORCHID, SABZ, and ZAYNA) combines heritage floral & antique gold tilla threadwork with modern relaxed silhouettes.',
+      'Our signature collection (ANNA, HAZEL, OLIVIA, ORCHID, SABZ, ZAYNA, ARABIC, CIEL, and GREEN GLAZE) combines heritage floral & antique gold tilla threadwork with modern relaxed silhouettes.',
       'Every outfit undergoes strict quality inspection for flat-lying necklines, overlocked internal seams, and superior fabric drape.',
     ],
   },
@@ -110,7 +110,7 @@ const FOOTER_INFO_MODAL_CONTENT: Record<
     category: 'Information',
     title: "FAQ's — Frequently Asked Questions",
     points: [
-      'Q: Are all suits stitched and ready to wear? — Yes, all 6 signature ensembles are 2-piece stitched suits (Embroidered Shirt + Trouser).',
+      'Q: Are all suits stitched and ready to wear? — Yes, all 9 signature ensembles are 2-piece stitched suits (Embroidered Shirt + Trouser).',
       'Q: How do I choose my size? — Click the "Size Chart" button in the navbar or footer to view exact flat measurements in Inches & CM for S, M, L, and XL.',
       'Q: Can I pay Cash on Delivery (COD)? — Yes, nationwide Cash on Delivery is available across Pakistan.',
     ],
@@ -395,7 +395,7 @@ export const StorefrontLayout: React.FC = () => {
                     type="text"
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
-                    placeholder="Search suits by name (ANNA, HAZEL, OLIVIA, ORCHID, SABZ, ZAYNA), color, or fabric..."
+                    placeholder="Search suits by name (ANNA, HAZEL, OLIVIA, ORCHID, SABZ, ZAYNA, ARABIC, CIEL, GREEN GLAZE), color, or fabric..."
                     className="w-full pl-11 pr-4 py-2.5 bg-white border border-[#B8862D]/50 rounded-full text-sm focus:outline-none focus:border-[#3A1042]"
                     autoFocus
                   />

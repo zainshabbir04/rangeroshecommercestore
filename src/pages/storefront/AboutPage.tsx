@@ -27,12 +27,18 @@ export const AboutPage: React.FC = () => {
     { slug: 'orchid', image: '/assets/products/orchid/1.webp', alt: 'Orchid Look 1' },
     { slug: 'sabz', image: '/assets/products/sabz/5.png', alt: 'Sabz Look 1' },
     { slug: 'zayna', image: '/assets/products/zayna/1.webp', alt: 'Zayna Look 1' },
+    { slug: 'arabic', image: '/assets/products/arabic/1.jpg', alt: 'Arabic Look 1' },
+    { slug: 'ciel', image: '/assets/products/ciel/1.jpg', alt: 'Ciel Look 1' },
+    { slug: 'green-glaze', image: '/assets/products/green-glaze/1.jpg', alt: 'Green Glaze Look 1' },
     { slug: 'anna', image: '/assets/products/anna/2.jpg', alt: 'Anna Look 2' },
     { slug: 'hazel', image: '/assets/products/hazel/2.jpg', alt: 'Hazel Look 2' },
     { slug: 'olivia', image: '/assets/products/olivia/2.jpg', alt: 'Olivia Look 2' },
     { slug: 'orchid', image: '/assets/products/orchid/2.webp', alt: 'Orchid Look 2' },
     { slug: 'sabz', image: '/assets/products/sabz/6.png', alt: 'Sabz Look 2' },
     { slug: 'zayna', image: '/assets/products/zayna/2.webp', alt: 'Zayna Look 2' },
+    { slug: 'arabic', image: '/assets/products/arabic/2.jpg', alt: 'Arabic Look 2' },
+    { slug: 'ciel', image: '/assets/products/ciel/2.jpg', alt: 'Ciel Look 2' },
+    { slug: 'green-glaze', image: '/assets/products/green-glaze/2.jpg', alt: 'Green Glaze Look 2' },
   ];
 
   const loopedImages = [...sliderImages, ...sliderImages];
