@@ -264,6 +264,120 @@ export const INITIAL_PRODUCTS: InitialProductData[] = [
       },
     ],
   },
+  {
+    slug: 'arabic',
+    sku: 'RER-PRET-ARABIC-07',
+    name: 'ARABIC',
+    collection_name: 'Rang e Rosh Pret Collection',
+    category: '2-Piece Stitched Suit',
+    regular_price: 3499,
+    discounted_price: null,
+    overview:
+      'Elevate your ready-to-wear wardrobe with ARABIC from the Rang e Rosh Pret Collection. Designed in a deep midnight-navy hue, this 2-piece stitched ensemble pairs a flowing, relaxed ankle-length kurta anchored by bold white floral embroidery across the neckline and chest with a matching plain-dyed trouser.',
+    product_type_detail: '2-Piece Stitched Suit (Embroidered Long Kurta + Matching Trouser)',
+    color_name: 'Midnight Navy with White Floral Embroidery',
+    fabric: 'Premium Seasonal Viscose / Cotton Blend',
+    fit: 'Long Relaxed-Fit Maxi Kurta with High Side Slits',
+    embroidered_details:
+      'Neckline & Front Yoke: Bold, dense white threadwork forming an ornate floral and leafy motif across the round neckline and front yoke.\nSleeves: Full-length wide sleeves finished with minimalist double-row white running-stitch detailing above the cuffs for a clean, modern contrast.',
+    suit_stitching:
+      'Finely tailored ready-to-wear stitching with a fluid drape, clean seam finishes, and high side slits for effortless movement.',
+    outfit_architecture:
+      'Shirt (Kurta): Embroidered Midnight Navy long relaxed-fit kurta with round embroidered yoke, wide sleeves, and high side slits.\nTrouser: Matching midnight navy plain-dyed trouser tailored for effortless everyday poise.',
+    wash_care:
+      'Dry clean recommended to preserve the dense embroidery and fabric drape.\nIf hand washing, use cold water with mild detergent and avoid wringing.\nIron on low heat from the reverse side, avoiding direct contact with the embroidered areas.\nStore in a cool, dry place away from direct sunlight.',
+    color_disclaimer:
+      'Actual product color may vary slightly due to photographic lighting, studio setup, and individual screen or monitor display settings.',
+    source_folder: '',
+    primary_image_index: 0,
+    initial_stock: 12,
+    low_stock_threshold: 5,
+    is_featured: 1,
+    is_new_arrival: 1,
+    variants: [
+      {
+        size_label: 'Long Relaxed-Fit',
+        color_label: 'Midnight Navy with White Floral Embroidery',
+        sku_suffix: 'NVY',
+      },
+    ],
+  },
+  {
+    slug: 'ciel',
+    sku: 'RER-PRET-CIEL-08',
+    name: 'CIEL',
+    collection_name: 'Rang e Rosh Pret Collection',
+    category: '2-Piece Stitched Suit',
+    regular_price: 3499,
+    discounted_price: null,
+    overview:
+      'Elevate your everyday wardrobe with CIEL from the Rang e Rosh Pret Collection. Designed in a rich midnight-navy, this 2-piece ready-to-wear stitched suit pairs a timeless, straight-cut embroidered kurta with delicate white floral threadwork and matching straight-leg trousers for an effortlessly refined look.',
+    product_type_detail: '2-Piece Stitched Suit (Embroidered Kurta + Matching Trouser)',
+    color_name: 'Midnight Navy with White Floral & Vine Embroidery',
+    fabric: 'Premium Smooth Cotton / Viscose Blend',
+    fit: 'Straight-Cut Kurta with Side Slits',
+    embroidered_details:
+      'Neckline & Placket: Intricate white threadwork along the embroidered round neckline with a subtle V-slit placket and framed floral motif below.\nFront Panel & Hem: Scattered floral bootis and delicate vine patterns across the front panel and lower sides with an ornate scalloped floral border.\nSleeves: Full-length relaxed sleeves finished with matching geometric and floral border embroidery along the cuffs.',
+    suit_stitching:
+      'Finely tailored, ready-to-wear stitching with clean seam finishes, side slits for ease of movement, and a structured drape that holds its shape.',
+    outfit_architecture:
+      'Shirt (Kurta): Embroidered midnight navy straight-cut kurta with V-slit neckline placket, relaxed embroidered cuffs, and scalloped floral hemline.\nTrouser: Matching midnight navy plain-dyed wide-leg trousers tailored for comfort and poise.',
+    wash_care:
+      'Dry clean recommended to preserve embroidery and fabric finish.\nIf hand washing, use cold water with mild detergent and avoid wringing.\nIron on low heat from the reverse side, avoiding direct contact with the embroidered areas.\nStore in a cool, dry place away from direct sunlight.',
+    color_disclaimer:
+      'Actual product color may vary slightly due to photographic lighting, studio setup, and individual screen or monitor display settings.',
+    source_folder: '',
+    primary_image_index: 0,
+    initial_stock: 12,
+    low_stock_threshold: 5,
+    is_featured: 1,
+    is_new_arrival: 1,
+    variants: [
+      {
+        size_label: 'Straight Cut / Relaxed Fit',
+        color_label: 'Midnight Navy with White Floral & Vine Embroidery',
+        sku_suffix: 'NVY',
+      },
+    ],
+  },
+  {
+    slug: 'green-glaze',
+    sku: 'RER-PRET-GREENGLAZE-09',
+    name: 'GREEN GLAZE',
+    collection_name: 'Rang e Rosh Pret Collection',
+    category: '2-Piece Stitched Suit',
+    regular_price: 3499,
+    discounted_price: null,
+    overview:
+      'Make a refined statement with GREEN GLAZE from the Rang e Rosh Pret Collection. Crafted in a rich olive-green hue, this 2-piece ready-to-wear stitched suit pairs a structured straight-cut kurta with matching wide-leg trousers, elevated by intricate tonal and light-champagne embroidery.',
+    product_type_detail: '2-Piece Stitched Suit (Embroidered Kurta + Embroidered Wide-Leg Trouser)',
+    color_name: 'Olive Green with Tonal & Light-Champagne Embroidery',
+    fabric: 'Rich Seasonal Textured Cotton Blend',
+    fit: 'Straight-Cut Kurta with Wide-Leg Trousers',
+    embroidered_details:
+      'Neckline & Placket: Band collar with a keyhole V-slit placket framed by detailed floral and geometric embroidery, accented with three pairs of decorative buttons.\nFront & Side Panels: Vertical embroidered panel seams running down the front of the kurta, complemented by scattered floral bootis on the side panels.\nSleeves: Full-length flared bell sleeves with richly embroidered paisley and floral cuffs, finished with delicate scalloped lace edging.\nHemline & Trouser: Matching embroidered border with scalloped lace trim along the kurta hemline (daman) and subtle embroidered detailing at the trouser hems.',
+    suit_stitching:
+      'Precision ready-to-wear tailoring with clean panel seams, structured drape, and neat lace-trimmed finishes at the cuffs and hem.',
+    outfit_architecture:
+      'Shirt (Kurta): Structured straight-cut olive green kurta featuring a band collar with keyhole placket, vertical panel seams, and flared lace-trimmed embroidered bell sleeves.\nTrouser: Matching olive green wide-leg trousers with subtle embroidered hem detailing.',
+    wash_care:
+      'Dry clean recommended to preserve the embroidery, lace trim, and fabric finish.\nIf hand washing, use cold water with mild detergent and avoid wringing.\nIron on low heat from the reverse side, avoiding direct contact with the embroidered areas.\nStore in a cool, dry place away from direct sunlight.',
+    color_disclaimer:
+      'Actual product color may vary slightly due to photographic lighting, studio setup, and individual screen or monitor display settings.',
+    source_folder: '',
+    primary_image_index: 0,
+    initial_stock: 12,
+    low_stock_threshold: 5,
+    is_featured: 1,
+    is_new_arrival: 1,
+    variants: [
+      {
+        size_label: 'Straight Cut / Wide-Leg Fit',
+        color_label: 'Olive Green with Tonal & Light-Champagne Embroidery',
+        sku_suffix: 'OLV',
+      },
+    ],
+  },
 ];
 
 /**
@@ -295,7 +409,7 @@ export function syncOriginalAssetsToPublic(rootDir: string): Map<string, { image
     const images: string[] = [];
     let videoUrl: string | null = null;
 
-    if (fs.existsSync(srcFolder)) {
+    if (product.source_folder && fs.existsSync(srcFolder)) {
       const files = fs.readdirSync(srcFolder);
 
       // Sort numerically by leading number (1.jpg, 2.jpg, ..., 10.jpg, 11.jpg)
@@ -335,6 +449,23 @@ export function syncOriginalAssetsToPublic(rootDir: string): Map<string, { image
           fs.copyFileSync(srcVideo, destVideo);
         }
         videoUrl = `/assets/products/${product.slug}/${cleanVideoName}`;
+      }
+    } else if (fs.existsSync(destFolder)) {
+      // Fallback: read already-synced product assets directly from public/assets/products/<slug>
+      const files = fs.readdirSync(destFolder);
+      const imageFiles = files
+        .filter((f) => /\.(jpg|jpeg|png|webp)$/i.test(f))
+        .sort((a, b) => {
+          const numA = parseInt(a.match(/^\d+/)?.[0] || '999', 10);
+          const numB = parseInt(b.match(/^\d+/)?.[0] || '999', 10);
+          return numA - numB;
+        });
+      for (const f of imageFiles) {
+        images.push(`/assets/products/${product.slug}/${f}`);
+      }
+      const videoFiles = files.filter((f) => /\.(mp4|webm)$/i.test(f));
+      if (videoFiles.length > 0) {
+        videoUrl = `/assets/products/${product.slug}/${videoFiles[0]}`;
       }
     }
 

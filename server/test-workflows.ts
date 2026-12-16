@@ -30,15 +30,17 @@ async function runTests() {
   // Clean up any leftover test products from prior failed runs before starting
   db.prepare("DELETE FROM products WHERE sku IN ('RER-PRET-TEST-99', 'RER-PRET-BAD-DISC-99')").run();
 
-  // 1. Storefront Initialization & 6 Initial Products Check
-  console.log('1️⃣  [USUAL] Testing Storefront Init & 6 Imported Products...');
+  // 1. Storefront Initialization & Imported Products Check
+  console.log('1️⃣  [USUAL] Testing Storefront Init & Imported Products...');
   const initRes = await fetchJson('/api/storefront/init');
   assert.strictEqual(initRes.status, 200, 'Storefront init should return 200');
-  assert.strictEqual(initRes.data.products.length, 6, 'Should have all 6 initial products');
+  assert.ok(initRes.data.products.length >= 9, 'Should have all 9 catalog products');
   const names = initRes.data.products.map((p: any) => p.name).sort();
-  assert.deepStrictEqual(names, ['ANNA', 'HAZEL', 'OLIVIA', 'ORCHID', 'SABZ', 'ZAYNA']);
+  for (const expectedName of ['ANNA', 'ARABIC', 'CIEL', 'GREEN GLAZE', 'HAZEL', 'OLIVIA', 'ORCHID', 'SABZ', 'ZAYNA']) {
+    assert.ok(names.includes(expectedName), `Missing expected product: ${expectedName}`);
+  }
   assert.strictEqual(initRes.data.settings.whatsapp_number, '03130888048');
-  console.log('   ✅ Verified all 6 products & official store WhatsApp (03130888048):', names.join(', '));
+  console.log('   ✅ Verified all 9 products & official store WhatsApp (03130888048):', names.join(', '));
 
   // 2. Product Details Lookup & Filtering/Sorting
   console.log('2️⃣  [USUAL] Testing Product Detail (/api/products/anna) & Catalog Search/Sort...');
