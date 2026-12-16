@@ -151,6 +151,9 @@ export interface Order {
   status: OrderStatus;
   stock_deducted: boolean;
   stock_reserved: boolean;
+  stock_restored?: boolean;
+  deleted_at?: string | null;
+  deleted_by?: string | null;
   whatsapp_message: string;
   whatsapp_url?: string;
   store_whatsapp?: string;
@@ -161,6 +164,13 @@ export interface Order {
   items: OrderItem[];
   created_at: string;
   updated_at: string;
+}
+
+export interface PaginationMeta {
+  page: number;
+  limit: number;
+  total: number;
+  total_pages: number;
 }
 
 export interface InventoryTransaction {

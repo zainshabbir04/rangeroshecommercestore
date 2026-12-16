@@ -4,13 +4,14 @@ import {
   Order,
   DashboardData,
   InventoryTransaction,
+  PaginationMeta,
 } from '../types';
 import { fallbackStore } from './fallbackStore';
 import { compressImageToDataUrl, saveFileToMediaStore } from './mediaStorage';
 
-function emitStoreSync(): void {
+function emitStoreSync(scope: 'storefront' | 'orders' | 'all' = 'storefront'): void {
   if (typeof window !== 'undefined') {
-    window.dispatchEvent(new CustomEvent('rer-store-sync'));
+    window.dispatchEvent(new CustomEvent('rer-store-sync', { detail: { scope } }));
   }
 }
 
@@ -191,11 +192,21 @@ async function request<T>(
 export const api = {
   // Storefront
   getStorefrontInit: async () => {
-    const res = await request<{ settings: StoreSettings; products: Product[]; categories: string[] }>(
-      '/api/storefront/init',
-      {},
-      () => fallbackStore.getStorefrontInit()
-    );
+    const res = await request<{
+      persisted?: boolean;
+      settings: StoreSettings;
+      products: Product[];
+      categories: string[];
+    }>('/api/storefront/init', {}, () => fallbackStore.getStorefrontInit());
+    if (res?.persisted) {
+      fallbackStore.clearAllDirty();
+      const published = (res.products || []).filter((p) => p.is_published);
+      return {
+        settings: res.settings,
+        products: published,
+        categories: Array.from(new Set(published.map((p) => p.category))),
+      };
+    }
     const mergedSettings = mergeSettingsWithAdminEdits(res.settings);
     const mergedProducts = mergeProductsWithAdminEdits(res.products || []).filter(
       (p) => p.is_published
@@ -220,22 +231,30 @@ export const api = {
     if (params?.sort) qs.set('sort', params.sort);
     if (params?.availability) qs.set('availability', params.availability);
     const queryStr = qs.toString();
-    const res = await request<{ products: Product[] }>(
+    const res = await request<{ persisted?: boolean; products: Product[] }>(
       `/api/products${queryStr ? `?${queryStr}` : ''}`,
       {},
       () => fallbackStore.getProducts(params)
     );
+    if (res?.persisted) {
+      return {
+        products: (res.products || []).filter((p) => p.is_published),
+      };
+    }
     return {
       products: mergeProductsWithAdminEdits(res.products || []).filter((p) => p.is_published),
     };
   },
 
   getProductDetail: async (slugOrId: string) => {
-    const res = await request<{ product: Product; relatedProducts: Product[] }>(
-      `/api/products/${slugOrId}`,
-      {},
-      () => fallbackStore.getProductDetail(slugOrId)
-    );
+    const res = await request<{
+      persisted?: boolean;
+      product: Product;
+      relatedProducts: Product[];
+    }>(`/api/products/${slugOrId}`, {}, () => fallbackStore.getProductDetail(slugOrId));
+    if (res?.persisted) {
+      return { product: res.product, relatedProducts: res.relatedProducts || [] };
+    }
     const mergedAll = mergeProductsWithAdminEdits([res.product, ...(res.relatedProducts || [])]);
     const product =
       mergedAll.find((p) => p.slug === slugOrId || String(p.id) === slugOrId) || res.product;
@@ -457,17 +476,50 @@ export const api = {
   },
 
   // Admin Products
-  getAdminProducts: async () => {
-    const res = await request<{ products: Product[]; persisted?: boolean }>(
-      '/api/admin/products',
-      {},
-      () => fallbackStore.getAdminProducts()
+  getAdminProducts: async (params?: {
+    search?: string;
+    category?: string;
+    page?: number;
+    limit?: number;
+  }) => {
+    const qs = new URLSearchParams();
+    if (params?.search) qs.set('search', params.search);
+    if (params?.category && params.category !== 'All') qs.set('category', params.category);
+    if (params?.page) qs.set('page', String(params.page));
+    if (params?.limit) qs.set('limit', String(params.limit));
+    const queryStr = qs.toString();
+    const res = await request<{
+      products: Product[];
+      categories?: string[];
+      pagination?: PaginationMeta;
+      persisted?: boolean;
+    }>(`/api/admin/products${queryStr ? `?${queryStr}` : ''}`, {}, () =>
+      fallbackStore.getAdminProducts()
     );
     if (res?.persisted) {
-      return { products: res.products || [] };
+      fallbackStore.clearAllDirty();
+      const prods = res.products || [];
+      return {
+        products: prods,
+        categories: res.categories || Array.from(new Set(prods.map((p) => p.category).filter(Boolean))),
+        pagination: res.pagination || {
+          page: 1,
+          limit: Math.max(prods.length, 1),
+          total: prods.length,
+          total_pages: 1,
+        },
+      };
     }
+    const merged = mergeProductsWithAdminEdits(res.products || []);
     return {
-      products: mergeProductsWithAdminEdits(res.products || []),
+      products: merged,
+      categories: res.categories || Array.from(new Set(merged.map((p) => p.category).filter(Boolean))),
+      pagination: res.pagination || {
+        page: 1,
+        limit: Math.max(merged.length, 1),
+        total: merged.length,
+        total_pages: 1,
+      },
     };
   },
 
@@ -598,16 +650,24 @@ export const api = {
   },
 
   // Admin Inventory
-  getInventory: async () => {
+  getInventory: async (params?: { tx_page?: number; tx_limit?: number }) => {
+    const qs = new URLSearchParams();
+    if (params?.tx_page) qs.set('tx_page', String(params.tx_page));
+    if (params?.tx_limit) qs.set('tx_limit', String(params.tx_limit));
+    const queryStr = qs.toString();
     const res = await request<{
       products: Product[];
       transactions: InventoryTransaction[];
+      tx_pagination?: PaginationMeta;
       persisted?: boolean;
-    }>('/api/admin/inventory', {}, () => fallbackStore.getInventory());
+    }>(`/api/admin/inventory${queryStr ? `?${queryStr}` : ''}`, {}, () =>
+      fallbackStore.getInventory()
+    );
     if (res?.persisted) {
       return {
         products: res.products || [],
         transactions: res.transactions || [],
+        tx_pagination: res.tx_pagination,
       };
     }
     const localInv = fallbackStore.getInventory();
@@ -623,6 +683,7 @@ export const api = {
     return {
       products: mergeProductsWithAdminEdits(res.products || []),
       transactions: mergedTxs,
+      tx_pagination: res.tx_pagination,
     };
   },
 
@@ -666,25 +727,44 @@ export const api = {
     search?: string;
     date_from?: string;
     date_to?: string;
+    page?: number;
+    limit?: number;
   }) => {
     const qs = new URLSearchParams();
     if (params?.status) qs.set('status', params.status);
     if (params?.search) qs.set('search', params.search);
     if (params?.date_from) qs.set('date_from', params.date_from);
     if (params?.date_to) qs.set('date_to', params.date_to);
+    if (params?.page) qs.set('page', String(params.page));
+    if (params?.limit) qs.set('limit', String(params.limit));
     const queryStr = qs.toString();
-    const res = await request<{ orders: Order[]; persisted?: boolean }>(
-      `/api/admin/orders${queryStr ? `?${queryStr}` : ''}`,
-      {},
-      () => fallbackStore.getAdminOrders(params)
+    const res = await request<{
+      orders: Order[];
+      pagination?: PaginationMeta;
+      persisted?: boolean;
+    }>(`/api/admin/orders${queryStr ? `?${queryStr}` : ''}`, {}, () =>
+      fallbackStore.getAdminOrders(params)
     );
     if (res?.persisted) {
-      return { orders: res.orders || [] };
+      const list = res.orders || [];
+      return {
+        orders: list,
+        pagination: res.pagination || {
+          page: 1,
+          limit: Math.max(list.length, 1),
+          total: list.length,
+          total_pages: 1,
+        },
+      };
     }
     try {
-      const localOrders = fallbackStore.getAdminOrders(params).orders || [];
+      const localRes = fallbackStore.getAdminOrders(params);
+      const merged = mergeOrdersList(res.orders || [], localRes.orders || []).filter(
+        (o) => !o.deleted_at
+      );
       return {
-        orders: mergeOrdersList(res.orders || [], localOrders),
+        orders: merged,
+        pagination: res.pagination || localRes.pagination,
       };
     } catch {
       return res;
@@ -711,7 +791,38 @@ export const api = {
         // keep local fallback in sync
       }
     }
-    emitStoreSync();
+    emitStoreSync('storefront');
+    return res;
+  },
+
+  deleteOrder: async (id: number) => {
+    let usedFallback = false;
+    const res = await request<{
+      persisted?: boolean;
+      deleted: boolean;
+      id: number;
+      order_number: string;
+      stock_action?: string;
+      restored_units?: number;
+      message: string;
+    }>(
+      `/api/admin/orders/${id}`,
+      {
+        method: 'DELETE',
+      },
+      () => {
+        usedFallback = true;
+        return fallbackStore.deleteOrder(id);
+      }
+    );
+    if (!usedFallback) {
+      try {
+        fallbackStore.markOrderDeletedLocal(id);
+      } catch {
+        // keep local cache in sync
+      }
+    }
+    emitStoreSync('storefront');
     return res;
   },
 

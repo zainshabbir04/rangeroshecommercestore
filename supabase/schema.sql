@@ -158,6 +158,9 @@ CREATE TABLE IF NOT EXISTS orders (
   status TEXT NOT NULL DEFAULT 'Pending', -- 'Pending', 'Confirmed', 'Processing', 'Shipped', 'Delivered', 'Cancelled'
   stock_deducted INTEGER NOT NULL DEFAULT 0, -- 1 once confirmed and deducted from available_stock
   stock_reserved INTEGER NOT NULL DEFAULT 1, -- 1 while pending (reserved), 0 after confirmed or cancelled
+  stock_restored INTEGER NOT NULL DEFAULT 0, -- 1 once cancelled/deleted stock has been restored (prevents double-restore)
+  deleted_at TEXT DEFAULT NULL, -- Soft-delete timestamp (NULL = active order)
+  deleted_by TEXT DEFAULT NULL, -- Admin email/name who soft-deleted the order
   whatsapp_message TEXT NOT NULL DEFAULT '',
   created_at TEXT NOT NULL DEFAULT (datetime('now')),
   updated_at TEXT NOT NULL DEFAULT (datetime('now')),
@@ -201,3 +204,15 @@ CREATE TABLE IF NOT EXISTS product_reviews (
   verified INTEGER NOT NULL DEFAULT 1,
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
+
+-- PERFORMANCE INDEXES
+CREATE INDEX IF NOT EXISTS idx_product_images_product_id ON product_images(product_id, is_primary DESC, sort_order ASC);
+CREATE INDEX IF NOT EXISTS idx_product_variants_product_id ON product_variants(product_id);
+CREATE INDEX IF NOT EXISTS idx_inventory_transactions_product_id ON inventory_transactions(product_id, id DESC);
+CREATE INDEX IF NOT EXISTS idx_inventory_transactions_order_id ON inventory_transactions(order_id);
+CREATE INDEX IF NOT EXISTS idx_customers_phone ON customers(phone);
+CREATE INDEX IF NOT EXISTS idx_orders_deleted_status_created ON orders(deleted_at, status, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_orders_customer_id ON orders(customer_id);
+CREATE INDEX IF NOT EXISTS idx_orders_customer_phone ON orders(customer_phone);
+CREATE INDEX IF NOT EXISTS idx_order_items_order_id ON order_items(order_id);
+CREATE INDEX IF NOT EXISTS idx_product_reviews_slug ON product_reviews(product_slug);

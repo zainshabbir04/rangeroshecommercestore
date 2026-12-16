@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import {
   Package,
@@ -13,9 +13,12 @@ import {
   RefreshCw,
   MessageCircle,
   MapPin,
+  Trash2,
+  Check,
 } from 'lucide-react';
 import { DashboardData, Order } from '../../types';
 import { api, formatPrice } from '../../services/api';
+import { useAuth } from '../../context/AuthContext';
 
 function buildDetailedClientWhatsappMessage(ord: Order): string {
   if (ord.customer_whatsapp_message && ord.customer_whatsapp_message.includes('ORDER CONFIRMATION')) {
@@ -68,11 +71,31 @@ function buildClientWhatsappUrl(ord: Order): string {
 }
 
 export const AdminDashboardPage: React.FC = () => {
+  const { admin } = useAuth();
+  const canDeleteOrder = Boolean(
+    admin && (admin.role === 'super_admin' || admin.role === 'admin')
+  );
   const [data, setData] = useState<DashboardData | null>(null);
   const [range, setRange] = useState<'all' | '7d' | '30d' | '90d'>('all');
   const [loading, setLoading] = useState(true);
   const [confirmingId, setConfirmingId] = useState<number | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [actionSuccess, setActionSuccess] = useState<string | null>(null);
+  const [orderToDelete, setOrderToDelete] = useState<Order | null>(null);
+  const [deletingOrder, setDeletingOrder] = useState(false);
+  const toastTimerRef = useRef<number | null>(null);
+
+  const showSuccess = useCallback((text: string) => {
+    setActionSuccess(text);
+    if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
+    toastTimerRef.current = window.setTimeout(() => setActionSuccess(null), 5000);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
+    };
+  }, []);
 
   const loadDashboard = useCallback(async (silent = false) => {
     if (!silent) setLoading(true);
@@ -94,20 +117,17 @@ export const AdminDashboardPage: React.FC = () => {
   }, [loadDashboard]);
 
   useEffect(() => {
-    const handleSync = () => {
+    const handleStorage = () => {
       loadDashboard(true);
     };
-    window.addEventListener('rer-store-sync', handleSync);
-    window.addEventListener('storage', handleSync);
-    window.addEventListener('focus', handleSync);
+    window.addEventListener('storage', handleStorage);
     return () => {
-      window.removeEventListener('rer-store-sync', handleSync);
-      window.removeEventListener('storage', handleSync);
-      window.removeEventListener('focus', handleSync);
+      window.removeEventListener('storage', handleStorage);
     };
   }, [loadDashboard]);
 
   const handleConfirmAndSendWhatsApp = async (ord: Order) => {
+    if (confirmingId !== null) return;
     setActionError(null);
     const waUrl = buildClientWhatsappUrl(ord);
 
@@ -115,6 +135,7 @@ export const AdminDashboardPage: React.FC = () => {
       setConfirmingId(ord.id);
       try {
         await api.updateOrderStatus(ord.id, 'Confirmed');
+        showSuccess(`Order #${ord.order_number} confirmed!`);
         window.open(waUrl, '_blank', 'noopener,noreferrer');
         await loadDashboard(true);
       } catch (err: any) {
@@ -126,6 +147,31 @@ export const AdminDashboardPage: React.FC = () => {
       }
     } else {
       window.open(waUrl, '_blank', 'noopener,noreferrer');
+    }
+  };
+
+  const confirmDeleteOrder = async () => {
+    if (!orderToDelete || deletingOrder || !canDeleteOrder) return;
+    setDeletingOrder(true);
+    setActionError(null);
+    try {
+      const targetId = orderToDelete.id;
+      const res = await api.deleteOrder(targetId);
+      setData((prev) =>
+        prev
+          ? {
+              ...prev,
+              recent_orders: prev.recent_orders.filter((o) => o.id !== targetId),
+            }
+          : prev
+      );
+      setOrderToDelete(null);
+      showSuccess(res.message || `Order #${orderToDelete.order_number} deleted.`);
+      await loadDashboard(true);
+    } catch (err: any) {
+      setActionError(err?.message || 'Failed to delete order.');
+    } finally {
+      setDeletingOrder(false);
     }
   };
 
@@ -193,6 +239,22 @@ export const AdminDashboardPage: React.FC = () => {
           </button>
         </div>
       </div>
+
+      {actionSuccess && (
+        <div className="p-3.5 bg-[#2E6F73]/15 border border-[#2E6F73]/30 text-[#2E6F73] text-xs font-semibold rounded-xs flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <Check className="w-4 h-4 shrink-0" />
+            <span>{actionSuccess}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setActionSuccess(null)}
+            className="underline cursor-pointer"
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
 
       {actionError && (
         <div className="p-4 bg-red-50 border border-red-200 text-red-700 text-xs font-semibold rounded-xs flex items-center justify-between gap-2">
@@ -488,7 +550,11 @@ export const AdminDashboardPage: React.FC = () => {
                               {ord.status === 'Pending' ? (
                                 <>
                                   <CheckCircle2 className="w-3 h-3" />
-                                  <span>Confirm &amp; WhatsApp Client</span>
+                                  <span>
+                                    {confirmingId === ord.id
+                                      ? 'Confirming...'
+                                      : 'Confirm & WhatsApp Client'}
+                                  </span>
                                 </>
                               ) : (
                                 <>
@@ -504,6 +570,18 @@ export const AdminDashboardPage: React.FC = () => {
                           >
                             Manage
                           </Link>
+                          {canDeleteOrder && (
+                            <button
+                              type="button"
+                              disabled={deletingOrder && orderToDelete?.id === ord.id}
+                              onClick={() => setOrderToDelete(ord)}
+                              className="p-1 text-red-600 hover:bg-red-50 border border-red-200 rounded-xs cursor-pointer disabled:opacity-50"
+                              title={`Delete Order #${ord.order_number}`}
+                              aria-label={`Delete Order ${ord.order_number}`}
+                            >
+                              <Trash2 className="w-3 h-3" />
+                            </button>
+                          )}
                         </div>
                       </td>
                     </tr>
@@ -590,6 +668,59 @@ export const AdminDashboardPage: React.FC = () => {
                 </p>
               </div>
             ))}
+          </div>
+        </div>
+      )}
+      {/* Soft-Delete Order Confirmation Modal */}
+      {orderToDelete && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+          <div
+            onClick={() => {
+              if (!deletingOrder) setOrderToDelete(null);
+            }}
+            className="fixed inset-0 bg-[#161F33]/65 backdrop-blur-xs"
+          />
+          <div className="relative z-10 w-full max-w-md bg-white border-2 border-red-500 rounded-xs p-6 shadow-2xl space-y-4">
+            <div className="flex items-center gap-3 text-red-700">
+              <AlertTriangle className="w-6 h-6 shrink-0" />
+              <h3 className="font-serif-editorial text-2xl font-bold">
+                Delete Order #{orderToDelete.order_number}?
+              </h3>
+            </div>
+            <p className="text-xs text-[#161F33]/85 leading-relaxed">
+              Are you sure you want to delete Order{' '}
+              <strong className="font-mono text-[#3A1042]">#{orderToDelete.order_number}</strong>{' '}
+              for <strong>{orderToDelete.customer_name}</strong> (
+              <strong>{formatPrice(orderToDelete.total_amount)}</strong>)?
+              {orderToDelete.status === 'Shipped' || orderToDelete.status === 'Delivered'
+                ? ' Because this order was already shipped/delivered, stock will NOT be restored.'
+                : orderToDelete.status === 'Cancelled' || orderToDelete.stock_restored
+                  ? ' Stock was already restored/released when cancelled.'
+                  : ' Unshipped item stock/reservations will be restored automatically.'}
+            </p>
+            <div className="flex items-center justify-end gap-3 pt-2">
+              <button
+                type="button"
+                disabled={deletingOrder}
+                onClick={() => setOrderToDelete(null)}
+                className="px-4 py-2 border border-[#E5D9C5] rounded-xs text-xs font-semibold hover:bg-[#FAF6F0] cursor-pointer disabled:opacity-50"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={deletingOrder}
+                onClick={confirmDeleteOrder}
+                className="px-5 py-2 bg-red-600 hover:bg-red-700 text-white rounded-xs text-xs font-semibold uppercase tracking-wider flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                <span>
+                  {deletingOrder
+                    ? 'Deleting...'
+                    : `Yes, Delete #${orderToDelete.order_number}`}
+                </span>
+              </button>
+            </div>
           </div>
         </div>
       )}

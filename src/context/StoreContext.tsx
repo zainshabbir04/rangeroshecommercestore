@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
 import { Product, StoreSettings } from '../types';
 import { api } from '../services/api';
 import { resolveMediaUrl } from '../services/mediaStorage';
@@ -71,86 +71,106 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const [quickViewProduct, setQuickViewProduct] = useState<Product | null>(null);
   const [isSizeChartOpen, setIsSizeChartOpen] = useState<boolean>(false);
 
+  const inFlightRef = useRef<Promise<void> | null>(null);
+
   const refreshStorefront = useCallback(async () => {
-    try {
-      setError(null);
-      const data = await api.getStorefrontInit();
-
-      // Resolve any IndexedDB media references for logo or product images
-      const rawLogoUrl =
-        !data.settings?.logo_url ||
-        data.settings.logo_url === '/assets/logo/website-logo.jpg' ||
-        data.settings.logo_url === '/uploads/1794056903993-429854-rang-e-rosh-logo.jpg'
-          ? '/assets/logo/rang-e-rosh-logo-v2.jpg'
-          : data.settings.logo_url;
-      const resolvedLogo = await resolveMediaUrl(rawLogoUrl);
-
-      const resolvedSettings: StoreSettings = {
-        ...data.settings,
-        logo_url: resolvedLogo || '/assets/logo/rang-e-rosh-logo-v2.jpg',
-      };
-
-      const resolvedProducts = await Promise.all(
-        (data.products || []).map(async (prod) => {
-          const resolvedImages = await Promise.all(
-            (prod.images || []).map(async (img) => ({
-              ...img,
-              image_url: (await resolveMediaUrl(img.image_url)) || img.image_url,
-            }))
-          );
-          const primaryImg =
-            (await resolveMediaUrl(prod.primary_image)) ||
-            resolvedImages[0]?.image_url ||
-            prod.primary_image;
-          const secondaryImg =
-            (await resolveMediaUrl(prod.secondary_image)) ||
-            resolvedImages[1]?.image_url ||
-            primaryImg;
-          return {
-            ...prod,
-            primary_image: primaryImg,
-            secondary_image: secondaryImg,
-            images: resolvedImages,
-          };
-        })
-      );
-
-      setSettings(resolvedSettings);
-      setProducts(resolvedProducts);
-      setCategories(data.categories);
-
-      // Dynamically sync browser favicon with store logo
-      if (typeof document !== 'undefined' && resolvedSettings.logo_url) {
-        const iconLinks = document.querySelectorAll<HTMLLinkElement>(
-          "link[rel='icon'], link[rel='apple-touch-icon']"
-        );
-        iconLinks.forEach((link) => {
-          link.href = resolvedSettings.logo_url;
-        });
-      }
-    } catch (err: any) {
-      setError(err.message || 'Failed to load storefront data');
-    } finally {
-      setLoading(false);
+    if (inFlightRef.current) {
+      return inFlightRef.current;
     }
+    const run = (async () => {
+      try {
+        setError(null);
+        const data = await api.getStorefrontInit();
+
+        const rawLogoUrl =
+          !data.settings?.logo_url ||
+          data.settings.logo_url === '/assets/logo/website-logo.jpg' ||
+          data.settings.logo_url === '/uploads/1794056903993-429854-rang-e-rosh-logo.jpg'
+            ? '/assets/logo/rang-e-rosh-logo-v2.jpg'
+            : data.settings.logo_url;
+        const resolvedLogo = rawLogoUrl.startsWith('idb://media/')
+          ? await resolveMediaUrl(rawLogoUrl)
+          : rawLogoUrl;
+
+        const resolvedSettings: StoreSettings = {
+          ...data.settings,
+          logo_url: resolvedLogo || '/assets/logo/rang-e-rosh-logo-v2.jpg',
+        };
+
+        const resolvedProducts = await Promise.all(
+          (data.products || []).map(async (prod) => {
+            const hasIdbMedia =
+              prod.primary_image?.startsWith('idb://media/') ||
+              prod.secondary_image?.startsWith('idb://media/') ||
+              (prod.images || []).some((img) => img.image_url?.startsWith('idb://media/'));
+            if (!hasIdbMedia) {
+              return prod;
+            }
+            const resolvedImages = await Promise.all(
+              (prod.images || []).map(async (img) => ({
+                ...img,
+                image_url: img.image_url?.startsWith('idb://media/')
+                  ? (await resolveMediaUrl(img.image_url)) || img.image_url
+                  : img.image_url,
+              }))
+            );
+            const primaryImg = prod.primary_image?.startsWith('idb://media/')
+              ? (await resolveMediaUrl(prod.primary_image)) ||
+                resolvedImages[0]?.image_url ||
+                prod.primary_image
+              : prod.primary_image;
+            const secondaryImg = prod.secondary_image?.startsWith('idb://media/')
+              ? (await resolveMediaUrl(prod.secondary_image)) ||
+                resolvedImages[1]?.image_url ||
+                primaryImg
+              : prod.secondary_image;
+            return {
+              ...prod,
+              primary_image: primaryImg,
+              secondary_image: secondaryImg,
+              images: resolvedImages,
+            };
+          })
+        );
+
+        setSettings(resolvedSettings);
+        setProducts(resolvedProducts);
+        setCategories(data.categories);
+
+        if (typeof document !== 'undefined' && resolvedSettings.logo_url) {
+          const iconLinks = document.querySelectorAll<HTMLLinkElement>(
+            "link[rel='icon'], link[rel='apple-touch-icon']"
+          );
+          iconLinks.forEach((link) => {
+            link.href = resolvedSettings.logo_url;
+          });
+        }
+      } catch (err: any) {
+        setError(err.message || 'Failed to load storefront data');
+      } finally {
+        setLoading(false);
+        inFlightRef.current = null;
+      }
+    })();
+
+    inFlightRef.current = run;
+    return run;
   }, []);
 
   useEffect(() => {
     refreshStorefront();
   }, [refreshStorefront]);
 
-  // Real-time sync across Admin Dashboard and Storefront (same tab & multi-tab)
+  // Real-time sync across Admin Dashboard and Storefront (deduplicated; no focus-storm reloads)
   useEffect(() => {
     const handleSync = () => {
       refreshStorefront();
     };
     window.addEventListener('rer-store-sync', handleSync);
     window.addEventListener('storage', handleSync);
-    window.addEventListener('focus', handleSync);
     return () => {
       window.removeEventListener('rer-store-sync', handleSync);
       window.removeEventListener('storage', handleSync);
-      window.removeEventListener('focus', handleSync);
     };
   }, [refreshStorefront]);
 

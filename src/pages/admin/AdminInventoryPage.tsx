@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import {
   Boxes,
   Plus,
@@ -8,10 +8,11 @@ import {
   TrendingUp,
   Check,
   RefreshCw,
+  ChevronLeft,
+  ChevronRight,
 } from 'lucide-react';
-import { Product, InventoryTransaction, STANDARD_SIZES } from '../../types';
+import { Product, InventoryTransaction, PaginationMeta, STANDARD_SIZES } from '../../types';
 import { api } from '../../services/api';
-import { useStore } from '../../context/StoreContext';
 
 const SHORT_SIZE_LABEL: Record<string, string> = {
   Small: 'S',
@@ -21,11 +22,18 @@ const SHORT_SIZE_LABEL: Record<string, string> = {
 };
 
 export const AdminInventoryPage: React.FC = () => {
-  const { refreshStorefront } = useStore();
   const [products, setProducts] = useState<Product[]>([]);
   const [transactions, setTransactions] = useState<InventoryTransaction[]>([]);
+  const [txPage, setTxPage] = useState(1);
+  const [txPagination, setTxPagination] = useState<PaginationMeta>({
+    page: 1,
+    limit: 20,
+    total: 0,
+    total_pages: 1,
+  });
   const [loading, setLoading] = useState(true);
   const [pageError, setPageError] = useState<string | null>(null);
+  const [pageSuccess, setPageSuccess] = useState<string | null>(null);
   const [filterView, setFilterView] = useState<'all' | 'low_stock' | 'out_of_stock' | 'top_sales'>(
     'all'
   );
@@ -40,38 +48,56 @@ export const AdminInventoryPage: React.FC = () => {
   const [adjustNote, setAdjustNote] = useState<string>('');
   const [savingAdjust, setSavingAdjust] = useState(false);
   const [adjustError, setAdjustError] = useState<string | null>(null);
+  const toastTimerRef = useRef<number | null>(null);
 
-  const loadInventory = useCallback(async (silent = false) => {
-    if (!silent) setLoading(true);
-    try {
-      const res = await api.getInventory();
-      setProducts(res.products || []);
-      setTransactions(res.transactions || []);
-      setPageError(null);
-    } catch (err: any) {
-      if (!silent) {
-        setPageError(err?.message || 'Failed to load inventory data.');
-      }
-    } finally {
-      if (!silent) setLoading(false);
-    }
+  const showSuccess = useCallback((text: string) => {
+    setPageSuccess(text);
+    if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
+    toastTimerRef.current = window.setTimeout(() => setPageSuccess(null), 4500);
   }, []);
+
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
+    };
+  }, []);
+
+  const loadInventory = useCallback(
+    async (silent = false) => {
+      if (!silent) setLoading(true);
+      try {
+        const res = await api.getInventory({ tx_page: txPage, tx_limit: 20 });
+        setProducts(res.products || []);
+        setTransactions(res.transactions || []);
+        if (res.tx_pagination) {
+          setTxPagination(res.tx_pagination);
+        } else {
+          const total = (res.transactions || []).length;
+          setTxPagination({ page: 1, limit: 20, total, total_pages: 1 });
+        }
+        setPageError(null);
+      } catch (err: any) {
+        if (!silent) {
+          setPageError(err?.message || 'Failed to load inventory data.');
+        }
+      } finally {
+        if (!silent) setLoading(false);
+      }
+    },
+    [txPage]
+  );
 
   useEffect(() => {
     loadInventory(false);
   }, [loadInventory]);
 
   useEffect(() => {
-    const handleSync = () => {
+    const handleStorage = () => {
       loadInventory(true);
     };
-    window.addEventListener('rer-store-sync', handleSync);
-    window.addEventListener('storage', handleSync);
-    window.addEventListener('focus', handleSync);
+    window.addEventListener('storage', handleStorage);
     return () => {
-      window.removeEventListener('rer-store-sync', handleSync);
-      window.removeEventListener('storage', handleSync);
-      window.removeEventListener('focus', handleSync);
+      window.removeEventListener('storage', handleStorage);
     };
   }, [loadInventory]);
 
@@ -92,6 +118,7 @@ export const AdminInventoryPage: React.FC = () => {
     if (mode === 'decrease' && currentForSize <= 0) return;
 
     const actionKey = `${prod.id}::${size}`;
+    if (quickAdjustingKey === actionKey) return;
     setQuickAdjustingKey(actionKey);
     setPageError(null);
     try {
@@ -102,8 +129,9 @@ export const AdminInventoryPage: React.FC = () => {
         note: `Quick ${mode} (1 unit) for size ${size}`,
       });
       setProducts((prev) => prev.map((p) => (p.id === prod.id ? res.product : p)));
+      const nextVal = Number(res.product.inventory.size_stock?.[size] ?? 0);
+      showSuccess(`Updated ${size} stock for "${prod.name}" to ${nextVal} units.`);
       await loadInventory(true);
-      await refreshStorefront();
     } catch (err: any) {
       setPageError(err?.message || `Failed to update ${size} stock for "${prod.name}".`);
     } finally {
@@ -135,11 +163,12 @@ export const AdminInventoryPage: React.FC = () => {
 
   const handleApplyAdjustment = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!adjustingProduct) return;
+    if (!adjustingProduct || savingAdjust) return;
     setSavingAdjust(true);
     setAdjustError(null);
     try {
-      await api.adjustInventory(adjustingProduct.id, {
+      const targetName = adjustingProduct.name;
+      const res = await api.adjustInventory(adjustingProduct.id, {
         mode: adjustMode,
         quantity: Number(adjustQty),
         size: adjustTargetSize === 'ALL' ? undefined : adjustTargetSize,
@@ -148,9 +177,14 @@ export const AdminInventoryPage: React.FC = () => {
           adjustNote.trim() ||
           `Manual ${adjustMode} adjustment (${adjustTargetSize === 'ALL' ? 'All Sizes' : adjustTargetSize})`,
       });
+      setProducts((prev) =>
+        prev.map((p) => (p.id === adjustingProduct.id ? res.product : p))
+      );
       setAdjustingProduct(null);
+      showSuccess(
+        `Stock updated for "${targetName}" — total available: ${res.product.inventory.available_stock} units.`
+      );
       await loadInventory(true);
-      await refreshStorefront();
     } catch (err: any) {
       setAdjustError(err.message || 'Failed to update stock');
     } finally {
@@ -245,6 +279,22 @@ export const AdminInventoryPage: React.FC = () => {
           </button>
         </div>
       </div>
+
+      {pageSuccess && (
+        <div className="p-3.5 bg-[#2E6F73]/15 border border-[#2E6F73]/30 text-[#2E6F73] text-xs font-semibold rounded-xs flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <Check className="w-4 h-4 shrink-0" />
+            <span>{pageSuccess}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setPageSuccess(null)}
+            className="underline cursor-pointer"
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
 
       {pageError && (
         <div className="p-4 bg-red-50 border border-red-200 text-red-700 text-xs font-semibold rounded-xs flex items-center justify-between gap-2">
@@ -407,11 +457,38 @@ export const AdminInventoryPage: React.FC = () => {
 
       {/* Inventory Transaction History Table */}
       <div className="bg-white border border-[#E5D9C5] rounded-xs p-6 space-y-4">
-        <div className="flex items-center gap-2 border-b border-[#E5D9C5] pb-3">
-          <History className="w-5 h-5 text-[#B8862D]" />
-          <h3 className="font-serif-editorial text-2xl font-bold text-[#161F33]">
-            Inventory Transaction History
-          </h3>
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-[#E5D9C5] pb-3">
+          <div className="flex items-center gap-2">
+            <History className="w-5 h-5 text-[#B8862D]" />
+            <h3 className="font-serif-editorial text-2xl font-bold text-[#161F33]">
+              Inventory Transaction History ({txPagination.total})
+            </h3>
+          </div>
+          {txPagination.total_pages > 1 && (
+            <div className="flex items-center gap-2 text-xs">
+              <button
+                type="button"
+                disabled={txPagination.page <= 1}
+                onClick={() => setTxPage((p) => Math.max(1, p - 1))}
+                className="px-2.5 py-1 bg-[#FAF6F0] border border-[#E5D9C5] rounded-xs font-semibold inline-flex items-center gap-1 hover:border-[#3A1042] disabled:opacity-40 cursor-pointer"
+              >
+                <ChevronLeft className="w-3.5 h-3.5" />
+                <span>Prev</span>
+              </button>
+              <span className="font-mono font-bold text-[#3A1042]">
+                Page {txPagination.page} / {txPagination.total_pages}
+              </span>
+              <button
+                type="button"
+                disabled={txPagination.page >= txPagination.total_pages}
+                onClick={() => setTxPage((p) => Math.min(txPagination.total_pages, p + 1))}
+                className="px-2.5 py-1 bg-[#FAF6F0] border border-[#E5D9C5] rounded-xs font-semibold inline-flex items-center gap-1 hover:border-[#3A1042] disabled:opacity-40 cursor-pointer"
+              >
+                <span>Next</span>
+                <ChevronRight className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          )}
         </div>
 
         <div className="overflow-x-auto max-h-96">
@@ -631,15 +708,16 @@ export const AdminInventoryPage: React.FC = () => {
               <div className="flex items-center justify-end gap-3 pt-3 border-t border-[#E5D9C5]">
                 <button
                   type="button"
+                  disabled={savingAdjust}
                   onClick={() => setAdjustingProduct(null)}
-                  className="px-4 py-2 border border-[#E5D9C5] rounded-xs font-semibold cursor-pointer"
+                  className="px-4 py-2 border border-[#E5D9C5] rounded-xs font-semibold cursor-pointer disabled:opacity-50"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={savingAdjust}
-                  className="px-5 py-2 bg-[#3A1042] hover:bg-[#8C2D56] text-white rounded-xs font-semibold uppercase tracking-wider flex items-center gap-1.5 cursor-pointer"
+                  className="px-5 py-2 bg-[#3A1042] hover:bg-[#8C2D56] text-white rounded-xs font-semibold uppercase tracking-wider flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
                 >
                   <Check className="w-3.5 h-3.5" />
                   <span>{savingAdjust ? 'Updating...' : 'Save Stock Update'}</span>

@@ -80,34 +80,8 @@ const upload = multer({
   },
 });
 
-// Helper to enrich product rows with images, variants, and inventory
-function enrichProduct(prodRow: any) {
-  const images = db
-    .prepare(
-      `SELECT id, image_url, alt_text, sort_order, is_primary
-       FROM product_images
-       WHERE product_id = ?
-       ORDER BY is_primary DESC, sort_order ASC, id ASC`
-    )
-    .all(prodRow.id) as any[];
-
-  const variants = db
-    .prepare(
-      `SELECT id, size_label, color_label, sku_suffix, additional_price, is_available
-       FROM product_variants
-       WHERE product_id = ?
-       ORDER BY id ASC`
-    )
-    .all(prodRow.id) as any[];
-
-  const inv = db
-    .prepare(
-      `SELECT available_stock, size_stock_json, reserved_stock, sold_quantity, low_stock_threshold, updated_at
-       FROM inventory
-       WHERE product_id = ?`
-    )
-    .get(prodRow.id) as any;
-
+// Helper to assemble an enriched product from pre-fetched rows (eliminates N+1 queries)
+function formatEnrichedProduct(prodRow: any, images: any[], variants: any[], inv: any) {
   const rawAvail = inv ? Number(inv.available_stock) : 0;
   const sizeStock = parseSizeStock(inv?.size_stock_json, rawAvail);
   const availableStock = Object.values(sizeStock).reduce((sum, n) => sum + n, 0);
@@ -124,7 +98,6 @@ function enrichProduct(prodRow: any) {
       ? Number(prodRow.discounted_price)
       : Number(prodRow.regular_price);
 
-  // Always include the 4 standard stitched sizes: Small, Medium, Large, Extra Large
   const sizes = [...STANDARD_SIZES];
   const colors = Array.from(
     new Set(
@@ -164,6 +137,131 @@ function enrichProduct(prodRow: any) {
       updated_at: inv?.updated_at || prodRow.updated_at,
     },
   };
+}
+
+function enrichProductsBatch(prodRows: any[]) {
+  if (!prodRows || prodRows.length === 0) return [];
+  const ids = prodRows.map((p) => Number(p.id));
+  const placeholders = ids.map(() => '?').join(',');
+
+  const allImages = db
+    .prepare(
+      `SELECT id, product_id, image_url, alt_text, sort_order, is_primary
+       FROM product_images
+       WHERE product_id IN (${placeholders})
+       ORDER BY is_primary DESC, sort_order ASC, id ASC`
+    )
+    .all(...ids) as any[];
+
+  const allVariants = db
+    .prepare(
+      `SELECT id, product_id, size_label, color_label, sku_suffix, additional_price, is_available
+       FROM product_variants
+       WHERE product_id IN (${placeholders})
+       ORDER BY id ASC`
+    )
+    .all(...ids) as any[];
+
+  const allInv = db
+    .prepare(
+      `SELECT product_id, available_stock, size_stock_json, reserved_stock, sold_quantity, low_stock_threshold, updated_at
+       FROM inventory
+       WHERE product_id IN (${placeholders})`
+    )
+    .all(...ids) as any[];
+
+  const imgsByProd = new Map<number, any[]>();
+  for (const img of allImages) {
+    const pid = Number(img.product_id);
+    const list = imgsByProd.get(pid) || [];
+    list.push({
+      id: img.id,
+      image_url: img.image_url,
+      alt_text: img.alt_text,
+      sort_order: img.sort_order,
+      is_primary: img.is_primary,
+    });
+    imgsByProd.set(pid, list);
+  }
+
+  const varsByProd = new Map<number, any[]>();
+  for (const v of allVariants) {
+    const pid = Number(v.product_id);
+    const list = varsByProd.get(pid) || [];
+    list.push({
+      id: v.id,
+      size_label: v.size_label,
+      color_label: v.color_label,
+      sku_suffix: v.sku_suffix,
+      additional_price: v.additional_price,
+      is_available: v.is_available,
+    });
+    varsByProd.set(pid, list);
+  }
+
+  const invByProd = new Map<number, any>();
+  for (const inv of allInv) {
+    invByProd.set(Number(inv.product_id), inv);
+  }
+
+  return prodRows.map((row) =>
+    formatEnrichedProduct(
+      row,
+      imgsByProd.get(Number(row.id)) || [],
+      varsByProd.get(Number(row.id)) || [],
+      invByProd.get(Number(row.id)) || null
+    )
+  );
+}
+
+// Single-row helper backed by batch loader
+function enrichProduct(prodRow: any) {
+  return enrichProductsBatch([prodRow])[0];
+}
+
+function getOrderItemsMap(orderIds: number[]): Map<number, any[]> {
+  const map = new Map<number, any[]>();
+  if (!orderIds || orderIds.length === 0) return map;
+  const placeholders = orderIds.map(() => '?').join(',');
+  const rows = db
+    .prepare(`SELECT * FROM order_items WHERE order_id IN (${placeholders}) ORDER BY id ASC`)
+    .all(...orderIds) as any[];
+  for (const row of rows) {
+    const oid = Number(row.order_id);
+    const list = map.get(oid) || [];
+    list.push(row);
+    map.set(oid, list);
+  }
+  return map;
+}
+
+function recalculateCustomerTotals(customerId: number | null | undefined): void {
+  if (!customerId) return;
+  const agg = db
+    .prepare(
+      `SELECT COUNT(*) as total_orders,
+              COALESCE(SUM(CASE WHEN status != 'Cancelled' THEN total_amount ELSE 0 END), 0) as total_spent
+       FROM orders
+       WHERE customer_id = ? AND deleted_at IS NULL`
+    )
+    .get(Number(customerId)) as { total_orders: number; total_spent: number };
+
+  db.prepare(
+    `UPDATE customers
+     SET total_orders = ?, total_spent = ?, updated_at = datetime('now')
+     WHERE id = ?`
+  ).run(Number(agg?.total_orders || 0), Number(agg?.total_spent || 0), Number(customerId));
+}
+
+function generateNextOrderNumber(): string {
+  const maxRow = db.prepare('SELECT COALESCE(MAX(id), 0) as max_id FROM orders').get() as {
+    max_id: number;
+  };
+  let seqNum = 1001 + Number(maxRow?.max_id || 0);
+  while (db.prepare('SELECT id FROM orders WHERE order_number = ?').get(`RER-${seqNum}`)) {
+    seqNum += 1;
+  }
+  return `RER-${seqNum}`;
 }
 
 function getStoreSettings() {
@@ -222,15 +320,9 @@ function requireAdmin(req: AuthenticatedRequest, res: Response, next: NextFuncti
     res.status(401).json({ error: 'Authentication required. Please log in as Administrator.' });
     return;
   }
-  const token = authHeader.slice(7);
-  if (token === 'rer-cloud-admin-token-2026' || token === 'rer-static-admin-token-2026') {
-    req.admin = {
-      id: 1,
-      email: 'rangerosh.official@gmail.com',
-      name: 'Rang e Rosh Admin',
-      role: 'super_admin',
-    };
-    next();
+  const token = authHeader.slice(7).trim();
+  if (!token) {
+    res.status(401).json({ error: 'Authentication required. Please log in as Administrator.' });
     return;
   }
   try {
@@ -240,12 +332,26 @@ function requireAdmin(req: AuthenticatedRequest, res: Response, next: NextFuncti
       name: string;
       role: string;
     };
+    const role = String(decoded?.role || '').toLowerCase();
+    if (role !== 'super_admin' && role !== 'admin') {
+      res.status(403).json({ error: 'Forbidden: Administrator permissions are required.' });
+      return;
+    }
     req.admin = decoded;
     next();
   } catch {
     res.status(401).json({ error: 'Invalid or expired admin session. Please sign in again.' });
   }
 }
+
+app.get('/api/health', (_req: Request, res: Response) => {
+  res.json({
+    ok: true,
+    persisted: true,
+    storage: 'sqlite',
+    timestamp: new Date().toISOString(),
+  });
+});
 
 // ============================================================================
 // PUBLIC STOREFRONT ENDPOINTS
@@ -307,7 +413,7 @@ app.get('/api/meta-catalog', (_req: Request, res: Response) => {
     const rows = db
       .prepare('SELECT * FROM products WHERE is_published = 1 ORDER BY is_featured DESC, id ASC')
       .all() as any[];
-    const products = rows.map(enrichProduct);
+    const products = enrichProductsBatch(rows);
     const csv = buildMetaCatalogCsv(products, 'https://rangerosh.com');
     res.setHeader('Content-Type', 'text/csv; charset=utf-8');
     res.setHeader('Content-Disposition', 'inline; filename="rang-e-rosh-meta-catalog.csv"');
@@ -323,10 +429,11 @@ app.get('/api/storefront/init', (_req: Request, res: Response) => {
     const rawProducts = db
       .prepare('SELECT * FROM products WHERE is_published = 1 ORDER BY id ASC')
       .all() as any[];
-    const products = rawProducts.map(enrichProduct);
+    const products = enrichProductsBatch(rawProducts);
     const categories = Array.from(new Set(products.map((p) => p.category)));
 
     res.json({
+      persisted: true,
       settings,
       products,
       categories,
@@ -342,7 +449,7 @@ app.get('/api/products', (req: Request, res: Response) => {
     const rawProducts = db
       .prepare('SELECT * FROM products WHERE is_published = 1 ORDER BY id ASC')
       .all() as any[];
-    let products = rawProducts.map(enrichProduct);
+    let products = enrichProductsBatch(rawProducts);
 
     if (category && typeof category === 'string' && category !== 'All') {
       products = products.filter((p) => p.category.toLowerCase() === category.toLowerCase());
@@ -381,7 +488,7 @@ app.get('/api/products', (req: Request, res: Response) => {
       }
     }
 
-    res.json({ products });
+    res.json({ persisted: true, products });
   } catch (err: any) {
     res.status(500).json({ error: err.message || 'Failed to fetch products' });
   }
@@ -462,9 +569,9 @@ app.get('/api/products/:slugOrId', (req: Request, res: Response) => {
     const relatedRaw = db
       .prepare('SELECT * FROM products WHERE is_published = 1 AND id != ? ORDER BY id ASC LIMIT 4')
       .all(product.id) as any[];
-    const relatedProducts = relatedRaw.map(enrichProduct);
+    const relatedProducts = enrichProductsBatch(relatedRaw);
 
-    res.json({ product, relatedProducts });
+    res.json({ persisted: true, product, relatedProducts });
   } catch (err: any) {
     res.status(500).json({ error: err.message || 'Failed to fetch product details' });
   }
@@ -650,10 +757,8 @@ app.post('/api/orders', (req: Request, res: Response) => {
         customerId = Number(custRes.lastInsertRowid);
       }
 
-      // 4. Generate unique human-readable Order ID (e.g. RER-261107-1001)
-      const orderCountRow = db.prepare('SELECT COUNT(*) as count FROM orders').get() as { count: number };
-      const seqNum = 1001 + Number(orderCountRow.count);
-      const orderNumber = `RER-${seqNum}`;
+      // 4. Generate unique human-readable Order ID safe against soft-deleted rows
+      const orderNumber = generateNextOrderNumber();
 
       const autoConfirm = Boolean(req.body.auto_confirm);
       const initialStatus = autoConfirm ? 'Confirmed' : 'Pending';
@@ -818,6 +923,7 @@ app.post('/api/orders', (req: Request, res: Response) => {
         }
       }
 
+      recalculateCustomerTotals(customerId);
       db.exec('COMMIT');
 
       // Direct WhatsApp URL from Store Owner's WhatsApp (03130888048) -> Client's WhatsApp (`cleanPhone`)
@@ -869,7 +975,7 @@ app.post('/api/orders', (req: Request, res: Response) => {
 app.get('/api/orders/lookup/:orderNumber', (req: Request, res: Response) => {
   try {
     const orderRow = db
-      .prepare('SELECT * FROM orders WHERE order_number = ?')
+      .prepare('SELECT * FROM orders WHERE order_number = ? AND deleted_at IS NULL')
       .get(req.params.orderNumber) as any;
 
     if (!orderRow) {
@@ -1054,33 +1160,33 @@ app.get('/api/admin/dashboard', requireAdmin, (req: AuthenticatedRequest, res: R
     }
 
     const rawProducts = db.prepare('SELECT * FROM products ORDER BY id ASC').all() as any[];
-    const products = rawProducts.map(enrichProduct);
+    const products = enrichProductsBatch(rawProducts);
 
     const totalProducts = products.length;
     const lowStockProducts = products.filter((p) => p.inventory.stock_status === 'Low Stock');
     const outOfStockProducts = products.filter((p) => p.inventory.stock_status === 'Out of Stock');
 
     const totalOrdersRow = db
-      .prepare(`SELECT COUNT(*) as count FROM orders WHERE 1=1 ${dateFilterSql}`)
+      .prepare(`SELECT COUNT(*) as count FROM orders WHERE deleted_at IS NULL ${dateFilterSql}`)
       .get() as { count: number };
     const pendingOrdersRow = db
-      .prepare(`SELECT COUNT(*) as count FROM orders WHERE status = 'Pending' ${dateFilterSql}`)
+      .prepare(`SELECT COUNT(*) as count FROM orders WHERE deleted_at IS NULL AND status = 'Pending' ${dateFilterSql}`)
       .get() as { count: number };
     const confirmedOrdersRow = db
       .prepare(
-        `SELECT COUNT(*) as count FROM orders WHERE status IN ('Confirmed', 'Processing', 'Shipped', 'Delivered') ${dateFilterSql}`
+        `SELECT COUNT(*) as count FROM orders WHERE deleted_at IS NULL AND status IN ('Confirmed', 'Processing', 'Shipped', 'Delivered') ${dateFilterSql}`
       )
       .get() as { count: number };
     const cancelledOrdersRow = db
-      .prepare(`SELECT COUNT(*) as count FROM orders WHERE status = 'Cancelled' ${dateFilterSql}`)
+      .prepare(`SELECT COUNT(*) as count FROM orders WHERE deleted_at IS NULL AND status = 'Cancelled' ${dateFilterSql}`)
       .get() as { count: number };
 
-    // Total Sales from Confirmed/Processing/Shipped/Delivered orders
+    // Total Sales from Confirmed/Processing/Shipped/Delivered non-deleted orders
     const salesRow = db
       .prepare(
         `SELECT COALESCE(SUM(total_amount), 0) as total_sales
          FROM orders
-         WHERE status IN ('Confirmed', 'Processing', 'Shipped', 'Delivered') ${dateFilterSql}`
+         WHERE deleted_at IS NULL AND status IN ('Confirmed', 'Processing', 'Shipped', 'Delivered') ${dateFilterSql}`
       )
       .get() as { total_sales: number };
 
@@ -1088,7 +1194,7 @@ app.get('/api/admin/dashboard', requireAdmin, (req: AuthenticatedRequest, res: R
       .prepare(
         `SELECT COALESCE(SUM(total_amount), 0) as pending_sales
          FROM orders
-         WHERE status = 'Pending' ${dateFilterSql}`
+         WHERE deleted_at IS NULL AND status = 'Pending' ${dateFilterSql}`
       )
       .get() as { pending_sales: number };
 
@@ -1099,29 +1205,28 @@ app.get('/api/admin/dashboard', requireAdmin, (req: AuthenticatedRequest, res: R
                 COUNT(*) as order_count,
                 COALESCE(SUM(CASE WHEN status != 'Cancelled' THEN total_amount ELSE 0 END), 0) as revenue
          FROM orders
-         WHERE 1=1 ${dateFilterSql}
+         WHERE deleted_at IS NULL ${dateFilterSql}
          GROUP BY substr(created_at, 1, 10)
          ORDER BY date ASC
          LIMIT 30`
       )
       .all() as any[];
 
-    // Recent orders
+    // Recent orders (batched order_items query)
     const recentOrdersRaw = db
-      .prepare(`SELECT * FROM orders ORDER BY id DESC LIMIT 8`)
+      .prepare(`SELECT * FROM orders WHERE deleted_at IS NULL ${dateFilterSql} ORDER BY id DESC LIMIT 10`)
       .all() as any[];
-    const recentOrders = recentOrdersRaw.map((o) => {
-      const items = db
-        .prepare('SELECT * FROM order_items WHERE order_id = ?')
-        .all(o.id) as any[];
-      return {
-        ...o,
-        subtotal: Number(o.subtotal),
-        shipping_charges: Number(o.shipping_charges),
-        total_amount: Number(o.total_amount),
-        items,
-      };
-    });
+    const recentItemsMap = getOrderItemsMap(recentOrdersRaw.map((o) => Number(o.id)));
+    const recentOrders = recentOrdersRaw.map((o) => ({
+      ...o,
+      subtotal: Number(o.subtotal),
+      shipping_charges: Number(o.shipping_charges),
+      total_amount: Number(o.total_amount),
+      stock_deducted: Boolean(o.stock_deducted),
+      stock_reserved: Boolean(o.stock_reserved),
+      stock_restored: Boolean(o.stock_restored),
+      items: recentItemsMap.get(Number(o.id)) || [],
+    }));
 
     // Top products by sold quantity
     const topSellingProducts = [...products]
@@ -1156,10 +1261,50 @@ app.get('/api/admin/dashboard', requireAdmin, (req: AuthenticatedRequest, res: R
 // ADMIN PRODUCT MANAGEMENT ENDPOINTS
 // ============================================================================
 
-app.get('/api/admin/products', requireAdmin, (_req: AuthenticatedRequest, res: Response) => {
+app.get('/api/admin/products', requireAdmin, (req: AuthenticatedRequest, res: Response) => {
   try {
+    const search = typeof req.query.search === 'string' ? req.query.search.trim().toLowerCase() : '';
+    const category = typeof req.query.category === 'string' ? req.query.category.trim() : '';
+    const pageParam = req.query.page ? Math.max(1, Number(req.query.page) || 1) : null;
+    const limitParam = req.query.limit ? Math.min(100, Math.max(1, Number(req.query.limit) || 20)) : null;
+
     const rawProducts = db.prepare('SELECT * FROM products ORDER BY id ASC').all() as any[];
-    res.json({ persisted: true, products: rawProducts.map(enrichProduct) });
+    let products = enrichProductsBatch(rawProducts);
+    const categories = Array.from(new Set(products.map((p) => p.category).filter(Boolean)));
+
+    if (category && category !== 'All') {
+      products = products.filter((p) => p.category.toLowerCase() === category.toLowerCase());
+    }
+    if (search) {
+      products = products.filter(
+        (p) =>
+          p.name.toLowerCase().includes(search) ||
+          p.sku.toLowerCase().includes(search) ||
+          p.category.toLowerCase().includes(search) ||
+          p.color_name.toLowerCase().includes(search)
+      );
+    }
+
+    const total = products.length;
+    if (pageParam && limitParam) {
+      const totalPages = Math.max(1, Math.ceil(total / limitParam));
+      const safePage = Math.min(pageParam, totalPages);
+      const start = (safePage - 1) * limitParam;
+      res.json({
+        persisted: true,
+        products: products.slice(start, start + limitParam),
+        categories,
+        pagination: { page: safePage, limit: limitParam, total, total_pages: totalPages },
+      });
+      return;
+    }
+
+    res.json({
+      persisted: true,
+      products,
+      categories,
+      pagination: { page: 1, limit: Math.max(total, 1), total, total_pages: 1 },
+    });
   } catch (err: any) {
     res.status(500).json({ error: err.message || 'Failed to load products' });
   }
@@ -1227,7 +1372,7 @@ app.post('/api/admin/products', requireAdmin, (req: AuthenticatedRequest, res: R
 
     if (discounted_price !== null && discounted_price !== undefined && discounted_price !== '') {
       const dPrice = Number(discounted_price);
-      if (isNaN(dPrice) || dPrice < 0 || dPrice >= regPrice) {
+      if (isNaN(dPrice) || dPrice <= 0 || dPrice >= regPrice) {
         res
           .status(400)
           .json({ error: 'Discounted price must be greater than 0 and less than the regular price.' });
@@ -1410,7 +1555,15 @@ app.put('/api/admin/products/:id', requireAdmin, (req: AuthenticatedRequest, res
       size_stock,
     } = req.body;
 
+    if (!String(name).trim()) {
+      res.status(400).json({ error: 'Product name is required.' });
+      return;
+    }
     const cleanSku = String(sku).trim().toUpperCase();
+    if (!cleanSku) {
+      res.status(400).json({ error: 'Unique Product SKU is required.' });
+      return;
+    }
     const dupSku = db
       .prepare('SELECT id FROM products WHERE upper(sku) = ? AND id != ?')
       .get(cleanSku, productId);
@@ -1420,12 +1573,16 @@ app.put('/api/admin/products/:id', requireAdmin, (req: AuthenticatedRequest, res
     }
 
     const regPrice = Number(regular_price);
+    if (isNaN(regPrice) || regPrice <= 0) {
+      res.status(400).json({ error: 'Regular price must be greater than 0.' });
+      return;
+    }
     const discPrice =
       discounted_price !== null && discounted_price !== undefined && discounted_price !== ''
         ? Number(discounted_price)
         : null;
 
-    if (discPrice !== null && (isNaN(discPrice) || discPrice < 0 || discPrice >= regPrice)) {
+    if (discPrice !== null && (isNaN(discPrice) || discPrice <= 0 || discPrice >= regPrice)) {
       res
         .status(400)
         .json({ error: 'Discounted price must be greater than 0 and less than the regular price.' });
@@ -1595,10 +1752,20 @@ app.delete('/api/admin/products/:id', requireAdmin, (req: AuthenticatedRequest, 
 // ADMIN STOCK & INVENTORY MANAGEMENT ENDPOINTS
 // ============================================================================
 
-app.get('/api/admin/inventory', requireAdmin, (_req: AuthenticatedRequest, res: Response) => {
+app.get('/api/admin/inventory', requireAdmin, (req: AuthenticatedRequest, res: Response) => {
   try {
     const rawProducts = db.prepare('SELECT * FROM products ORDER BY id ASC').all() as any[];
-    const products = rawProducts.map(enrichProduct);
+    const products = enrichProductsBatch(rawProducts);
+
+    const txPage = Math.max(1, Number(req.query.tx_page) || 1);
+    const txLimit = Math.min(100, Math.max(1, Number(req.query.tx_limit) || 25));
+    const txCountRow = db
+      .prepare('SELECT COUNT(*) as total FROM inventory_transactions')
+      .get() as { total: number };
+    const totalTx = Number(txCountRow?.total || 0);
+    const totalTxPages = Math.max(1, Math.ceil(totalTx / txLimit));
+    const safeTxPage = Math.min(txPage, totalTxPages);
+    const txOffset = (safeTxPage - 1) * txLimit;
 
     const transactions = db
       .prepare(
@@ -1607,14 +1774,20 @@ app.get('/api/admin/inventory', requireAdmin, (_req: AuthenticatedRequest, res: 
          LEFT JOIN products p ON p.id = it.product_id
          LEFT JOIN orders o ON o.id = it.order_id
          ORDER BY it.id DESC
-         LIMIT 100`
+         LIMIT ? OFFSET ?`
       )
-      .all() as any[];
+      .all(txLimit, txOffset) as any[];
 
     res.json({
       persisted: true,
       products,
       transactions,
+      tx_pagination: {
+        page: safeTxPage,
+        limit: txLimit,
+        total: totalTx,
+        total_pages: totalTxPages,
+      },
     });
   } catch (err: any) {
     res.status(500).json({ error: err.message || 'Failed to load inventory data' });
@@ -1775,38 +1948,59 @@ app.post(
 
 app.get('/api/admin/orders', requireAdmin, (req: AuthenticatedRequest, res: Response) => {
   try {
-    const { status, search, date_from, date_to } = req.query;
-    let rawOrders = db.prepare('SELECT * FROM orders ORDER BY id DESC').all() as any[];
+    const { status, search, date_from, date_to, page, limit } = req.query;
+    const whereClauses: string[] = ['deleted_at IS NULL'];
+    const params: any[] = [];
 
     if (status && typeof status === 'string' && status !== 'All') {
-      rawOrders = rawOrders.filter((o) => o.status === status);
+      whereClauses.push('status = ?');
+      params.push(status);
     }
-
-    if (date_from && typeof date_from === 'string') {
-      rawOrders = rawOrders.filter((o) => o.created_at.slice(0, 10) >= date_from);
+    if (date_from && typeof date_from === 'string' && date_from.trim()) {
+      whereClauses.push('substr(created_at, 1, 10) >= ?');
+      params.push(date_from.trim());
     }
-
-    if (date_to && typeof date_to === 'string') {
-      rawOrders = rawOrders.filter((o) => o.created_at.slice(0, 10) <= date_to);
+    if (date_to && typeof date_to === 'string' && date_to.trim()) {
+      whereClauses.push('substr(created_at, 1, 10) <= ?');
+      params.push(date_to.trim());
     }
-
     if (search && typeof search === 'string' && search.trim()) {
-      const q = search.trim().toLowerCase();
-      rawOrders = rawOrders.filter(
-        (o) =>
-          o.order_number.toLowerCase().includes(q) ||
-          o.customer_name.toLowerCase().includes(q) ||
-          o.customer_phone.toLowerCase().includes(q) ||
-          o.city.toLowerCase().includes(q)
+      const like = `%${search.trim().toLowerCase()}%`;
+      whereClauses.push(
+        '(lower(order_number) LIKE ? OR lower(customer_name) LIKE ? OR lower(customer_phone) LIKE ? OR lower(city) LIKE ?)'
       );
+      params.push(like, like, like, like);
     }
+
+    const whereSql = whereClauses.join(' AND ');
+    const countRow = db
+      .prepare(`SELECT COUNT(*) as total FROM orders WHERE ${whereSql}`)
+      .get(...params) as { total: number };
+    const total = Number(countRow?.total || 0);
+
+    const hasPagination = Boolean(page || limit);
+    const parsedLimit = hasPagination
+      ? Math.min(100, Math.max(1, Number(limit) || 15))
+      : Math.max(total, 1);
+    const totalPages = Math.max(1, Math.ceil(total / parsedLimit));
+    const parsedPage = hasPagination
+      ? Math.min(Math.max(1, Number(page) || 1), totalPages)
+      : 1;
+    const offset = (parsedPage - 1) * parsedLimit;
+
+    const rawOrders = hasPagination
+      ? (db
+          .prepare(`SELECT * FROM orders WHERE ${whereSql} ORDER BY id DESC LIMIT ? OFFSET ?`)
+          .all(...params, parsedLimit, offset) as any[])
+      : (db
+          .prepare(`SELECT * FROM orders WHERE ${whereSql} ORDER BY id DESC`)
+          .all(...params) as any[]);
 
     const settings = getStoreSettings();
+    const itemsMap = getOrderItemsMap(rawOrders.map((o) => Number(o.id)));
 
     const orders = rawOrders.map((o) => {
-      const items = db
-        .prepare('SELECT * FROM order_items WHERE order_id = ? ORDER BY id ASC')
-        .all(o.id) as any[];
+      const items = itemsMap.get(Number(o.id)) || [];
 
       const orderObj = {
         ...o,
@@ -1815,6 +2009,7 @@ app.get('/api/admin/orders', requireAdmin, (req: AuthenticatedRequest, res: Resp
         total_amount: Number(o.total_amount),
         stock_deducted: Boolean(o.stock_deducted),
         stock_reserved: Boolean(o.stock_reserved),
+        stock_restored: Boolean(o.stock_restored),
         items,
       };
 
@@ -1832,7 +2027,16 @@ app.get('/api/admin/orders', requireAdmin, (req: AuthenticatedRequest, res: Resp
       };
     });
 
-    res.json({ persisted: true, orders });
+    res.json({
+      persisted: true,
+      orders,
+      pagination: {
+        page: parsedPage,
+        limit: parsedLimit,
+        total,
+        total_pages: totalPages,
+      },
+    });
   } catch (err: any) {
     res.status(500).json({ error: err.message || 'Failed to load orders' });
   }
@@ -1850,7 +2054,9 @@ app.patch('/api/admin/orders/:id/status', requireAdmin, (req: AuthenticatedReque
       return;
     }
 
-    const orderRow = db.prepare('SELECT * FROM orders WHERE id = ?').get(orderId) as any;
+    const orderRow = db
+      .prepare('SELECT * FROM orders WHERE id = ? AND deleted_at IS NULL')
+      .get(orderId) as any;
     if (!orderRow) {
       res.status(404).json({ error: 'Order not found.' });
       return;
@@ -1867,10 +2073,10 @@ app.patch('/api/admin/orders/:id/status', requireAdmin, (req: AuthenticatedReque
     try {
       let stockDeducted = Number(orderRow.stock_deducted);
       let stockReserved = Number(orderRow.stock_reserved);
+      let stockRestored = Number(orderRow.stock_restored || 0);
 
       // CASE 1: Confirming an order that hasn't deducted available_stock yet
       if (isConfirming && stockDeducted === 0) {
-        // Group quantities by product_id
         const qtyByProd = new Map<number, number>();
         for (const item of orderItems) {
           if (item.product_id) {
@@ -1881,7 +2087,6 @@ app.patch('/api/admin/orders/:id/status', requireAdmin, (req: AuthenticatedReque
           }
         }
 
-        // Validate and deduct available stock
         for (const [pid, qty] of qtyByProd.entries()) {
           const inv = db
             .prepare('SELECT * FROM inventory WHERE product_id = ?')
@@ -1904,10 +2109,9 @@ app.patch('/api/admin/orders/:id/status', requireAdmin, (req: AuthenticatedReque
           for (const oi of prodOrderItems) {
             const itemSize = String(oi.selected_size || '').trim();
             const itemQty = Number(oi.quantity) || 0;
-            if (STANDARD_SIZES.includes(itemSize)) {
+            if (STANDARD_SIZES.includes(itemSize as any)) {
               sizeStock[itemSize] = Math.max(0, (sizeStock[itemSize] ?? 0) - itemQty);
             } else {
-              // Fallback: deduct from largest available size bucket
               let rem = itemQty;
               for (const s of STANDARD_SIZES) {
                 if (rem <= 0) break;
@@ -1948,6 +2152,7 @@ app.patch('/api/admin/orders/:id/status', requireAdmin, (req: AuthenticatedReque
 
         stockDeducted = 1;
         stockReserved = 0;
+        stockRestored = 0;
       }
 
       // CASE 2: Cancelling an order
@@ -1962,92 +2167,94 @@ app.patch('/api/admin/orders/:id/status', requireAdmin, (req: AuthenticatedReque
           }
         }
 
-        for (const [pid, qty] of qtyByProd.entries()) {
-          const inv = db
-            .prepare('SELECT * FROM inventory WHERE product_id = ?')
-            .get(pid) as any;
-          if (!inv) continue;
+        if (stockRestored === 0) {
+          for (const [pid, qty] of qtyByProd.entries()) {
+            const inv = db
+              .prepare('SELECT * FROM inventory WHERE product_id = ?')
+              .get(pid) as any;
+            if (!inv) continue;
 
-          const prevAvail = Number(inv.available_stock);
-          const prevRes = Number(inv.reserved_stock);
-          const prevSold = Number(inv.sold_quantity);
+            const prevAvail = Number(inv.available_stock);
+            const prevRes = Number(inv.reserved_stock);
+            const prevSold = Number(inv.sold_quantity);
 
-          if (stockDeducted === 1) {
-            // Order was previously confirmed; restore available stock & decrement sold_quantity
-            const sizeStock = parseSizeStock(inv.size_stock_json, prevAvail);
-            const prodOrderItems = orderItems.filter((oi) => Number(oi.product_id) === pid);
-            for (const oi of prodOrderItems) {
-              const itemSize = String(oi.selected_size || '').trim();
-              const itemQty = Number(oi.quantity) || 0;
-              if (STANDARD_SIZES.includes(itemSize)) {
-                sizeStock[itemSize] = (sizeStock[itemSize] ?? 0) + itemQty;
-              } else {
-                sizeStock['Medium'] = (sizeStock['Medium'] ?? 0) + itemQty;
+            if (stockDeducted === 1) {
+              const sizeStock = parseSizeStock(inv.size_stock_json, prevAvail);
+              const prodOrderItems = orderItems.filter((oi) => Number(oi.product_id) === pid);
+              for (const oi of prodOrderItems) {
+                const itemSize = String(oi.selected_size || '').trim();
+                const itemQty = Number(oi.quantity) || 0;
+                if (STANDARD_SIZES.includes(itemSize as any)) {
+                  sizeStock[itemSize] = (sizeStock[itemSize] ?? 0) + itemQty;
+                } else {
+                  sizeStock['Medium'] = (sizeStock['Medium'] ?? 0) + itemQty;
+                }
               }
+              const newAvail = Object.values(sizeStock).reduce((sum, n) => sum + n, 0);
+              const newSold = Math.max(0, prevSold - qty);
+
+              db.prepare(
+                `UPDATE inventory
+                 SET available_stock = ?, sold_quantity = ?, size_stock_json = ?, updated_at = datetime('now')
+                 WHERE product_id = ?`
+              ).run(newAvail, newSold, JSON.stringify(sizeStock), pid);
+
+              db.prepare(
+                `INSERT INTO inventory_transactions (
+                  product_id, order_id, change_type, quantity_delta,
+                  previous_available, new_available, previous_reserved, new_reserved, note, performed_by
+                ) VALUES (?, ?, 'order_cancelled', ?, ?, ?, ?, ?, ?, ?)`
+              ).run(
+                pid,
+                orderId,
+                qty,
+                prevAvail,
+                newAvail,
+                prevRes,
+                prevRes,
+                `Order #${orderRow.order_number} cancelled — restored ${qty} unit(s) to available stock`,
+                req.admin?.name || 'Admin'
+              );
+            } else if (stockReserved === 1) {
+              const newRes = Math.max(0, prevRes - qty);
+
+              db.prepare(
+                `UPDATE inventory
+                 SET reserved_stock = ?, updated_at = datetime('now')
+                 WHERE product_id = ?`
+              ).run(newRes, pid);
+
+              db.prepare(
+                `INSERT INTO inventory_transactions (
+                  product_id, order_id, change_type, quantity_delta,
+                  previous_available, new_available, previous_reserved, new_reserved, note, performed_by
+                ) VALUES (?, ?, 'order_cancelled', 0, ?, ?, ?, ?, ?, ?)`
+              ).run(
+                pid,
+                orderId,
+                prevAvail,
+                prevAvail,
+                prevRes,
+                newRes,
+                `Pending Order #${orderRow.order_number} cancelled — released ${qty} reserved unit(s)`,
+                req.admin?.name || 'Admin'
+              );
             }
-            const newAvail = Object.values(sizeStock).reduce((sum, n) => sum + n, 0);
-            const newSold = Math.max(0, prevSold - qty);
-
-            db.prepare(
-              `UPDATE inventory
-               SET available_stock = ?, sold_quantity = ?, size_stock_json = ?, updated_at = datetime('now')
-               WHERE product_id = ?`
-            ).run(newAvail, newSold, JSON.stringify(sizeStock), pid);
-
-            db.prepare(
-              `INSERT INTO inventory_transactions (
-                product_id, order_id, change_type, quantity_delta,
-                previous_available, new_available, previous_reserved, new_reserved, note, performed_by
-              ) VALUES (?, ?, 'order_cancelled', ?, ?, ?, ?, ?, ?, ?)`
-            ).run(
-              pid,
-              orderId,
-              qty,
-              prevAvail,
-              newAvail,
-              prevRes,
-              prevRes,
-              `Order #${orderRow.order_number} cancelled — restored ${qty} unit(s) to available stock`,
-              req.admin?.name || 'Admin'
-            );
-          } else if (stockReserved === 1) {
-            // Order was Pending (reserved); release reserved stock
-            const newRes = Math.max(0, prevRes - qty);
-
-            db.prepare(
-              `UPDATE inventory
-               SET reserved_stock = ?, updated_at = datetime('now')
-               WHERE product_id = ?`
-            ).run(newRes, pid);
-
-            db.prepare(
-              `INSERT INTO inventory_transactions (
-                product_id, order_id, change_type, quantity_delta,
-                previous_available, new_available, previous_reserved, new_reserved, note, performed_by
-              ) VALUES (?, ?, 'order_cancelled', 0, ?, ?, ?, ?, ?, ?)`
-            ).run(
-              pid,
-              orderId,
-              prevAvail,
-              prevAvail,
-              prevRes,
-              newRes,
-              `Pending Order #${orderRow.order_number} cancelled — released ${qty} reserved unit(s)`,
-              req.admin?.name || 'Admin'
-            );
           }
         }
 
         stockDeducted = 0;
         stockReserved = 0;
+        stockRestored = 1;
       }
 
       db.prepare(
         `UPDATE orders
-         SET status = ?, stock_deducted = ?, stock_reserved = ?, updated_at = datetime('now')
+         SET status = ?, stock_deducted = ?, stock_reserved = ?, stock_restored = ?, updated_at = datetime('now')
          WHERE id = ?`
-      ).run(status, stockDeducted, stockReserved, orderId);
+      ).run(status, stockDeducted, stockReserved, stockRestored, orderId);
 
+      recalculateCustomerTotals(orderRow.customer_id);
       db.exec('COMMIT');
 
       const updatedOrderRow = db.prepare('SELECT * FROM orders WHERE id = ?').get(orderId) as any;
@@ -2059,6 +2266,7 @@ app.patch('/api/admin/orders/:id/status', requireAdmin, (req: AuthenticatedReque
         total_amount: Number(updatedOrderRow.total_amount),
         stock_deducted: Boolean(updatedOrderRow.stock_deducted),
         stock_reserved: Boolean(updatedOrderRow.stock_reserved),
+        stock_restored: Boolean(updatedOrderRow.stock_restored),
         items: orderItems,
       };
 
@@ -2090,6 +2298,195 @@ app.patch('/api/admin/orders/:id/status', requireAdmin, (req: AuthenticatedReque
     }
   } catch (err: any) {
     res.status(500).json({ error: err.message || 'Server error updating order status' });
+  }
+});
+
+// Soft-Delete Order (Admin Only + Smart Stock Restoration)
+app.delete('/api/admin/orders/:id', requireAdmin, (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const orderId = Number(req.params.id);
+    if (!Number.isInteger(orderId) || orderId <= 0) {
+      res.status(400).json({ error: 'Invalid order ID.' });
+      return;
+    }
+
+    const orderRow = db
+      .prepare('SELECT * FROM orders WHERE id = ? AND deleted_at IS NULL')
+      .get(orderId) as any;
+    if (!orderRow) {
+      res.status(404).json({ error: 'Order not found or already deleted.' });
+      return;
+    }
+
+    const orderItems = db
+      .prepare('SELECT * FROM order_items WHERE order_id = ?')
+      .all(orderId) as any[];
+
+    const isShippedOrDelivered =
+      orderRow.status === 'Shipped' || orderRow.status === 'Delivered';
+    const alreadyRestored =
+      Boolean(orderRow.stock_restored) || orderRow.status === 'Cancelled';
+
+    let stockDeducted = Number(orderRow.stock_deducted || 0);
+    let stockReserved = Number(orderRow.stock_reserved || 0);
+    let stockRestored = Number(orderRow.stock_restored || 0);
+    let stockAction: 'restored_available' | 'released_reserved' | 'kept_shipped' | 'already_restored' | 'none' =
+      'none';
+    let restoredUnits = 0;
+
+    db.exec('BEGIN IMMEDIATE');
+    try {
+      if (isShippedOrDelivered) {
+        stockAction = 'kept_shipped';
+      } else if (alreadyRestored) {
+        stockAction = 'already_restored';
+      } else {
+        const qtyByProd = new Map<number, number>();
+        for (const item of orderItems) {
+          if (item.product_id) {
+            qtyByProd.set(
+              Number(item.product_id),
+              (qtyByProd.get(Number(item.product_id)) || 0) + Number(item.quantity)
+            );
+          }
+        }
+
+        if (stockDeducted === 1) {
+          for (const [pid, qty] of qtyByProd.entries()) {
+            const inv = db
+              .prepare('SELECT * FROM inventory WHERE product_id = ?')
+              .get(pid) as any;
+            if (!inv) continue;
+
+            const prevAvail = Number(inv.available_stock);
+            const prevRes = Number(inv.reserved_stock);
+            const prevSold = Number(inv.sold_quantity);
+            const sizeStock = parseSizeStock(inv.size_stock_json, prevAvail);
+            const prodOrderItems = orderItems.filter((oi) => Number(oi.product_id) === pid);
+            for (const oi of prodOrderItems) {
+              const itemSize = String(oi.selected_size || '').trim();
+              const itemQty = Number(oi.quantity) || 0;
+              if (STANDARD_SIZES.includes(itemSize as any)) {
+                sizeStock[itemSize] = (sizeStock[itemSize] ?? 0) + itemQty;
+              } else {
+                sizeStock['Medium'] = (sizeStock['Medium'] ?? 0) + itemQty;
+              }
+            }
+            const newAvail = Object.values(sizeStock).reduce((sum, n) => sum + n, 0);
+            const newSold = Math.max(0, prevSold - qty);
+
+            db.prepare(
+              `UPDATE inventory
+               SET available_stock = ?, sold_quantity = ?, size_stock_json = ?, updated_at = datetime('now')
+               WHERE product_id = ?`
+            ).run(newAvail, newSold, JSON.stringify(sizeStock), pid);
+
+            db.prepare(
+              `INSERT INTO inventory_transactions (
+                product_id, order_id, change_type, quantity_delta,
+                previous_available, new_available, previous_reserved, new_reserved, note, performed_by
+              ) VALUES (?, ?, 'order_deleted', ?, ?, ?, ?, ?, ?, ?)`
+            ).run(
+              pid,
+              orderId,
+              qty,
+              prevAvail,
+              newAvail,
+              prevRes,
+              prevRes,
+              `Order #${orderRow.order_number} deleted (${orderRow.status}, unshipped) — restored ${qty} unit(s) to available stock`,
+              req.admin?.name || 'Admin'
+            );
+            restoredUnits += qty;
+          }
+          stockDeducted = 0;
+          stockReserved = 0;
+          stockRestored = 1;
+          stockAction = 'restored_available';
+        } else if (stockReserved === 1) {
+          for (const [pid, qty] of qtyByProd.entries()) {
+            const inv = db
+              .prepare('SELECT * FROM inventory WHERE product_id = ?')
+              .get(pid) as any;
+            if (!inv) continue;
+
+            const prevAvail = Number(inv.available_stock);
+            const prevRes = Number(inv.reserved_stock);
+            const newRes = Math.max(0, prevRes - qty);
+
+            db.prepare(
+              `UPDATE inventory
+               SET reserved_stock = ?, updated_at = datetime('now')
+               WHERE product_id = ?`
+            ).run(newRes, pid);
+
+            db.prepare(
+              `INSERT INTO inventory_transactions (
+                product_id, order_id, change_type, quantity_delta,
+                previous_available, new_available, previous_reserved, new_reserved, note, performed_by
+              ) VALUES (?, ?, 'order_deleted', 0, ?, ?, ?, ?, ?, ?)`
+            ).run(
+              pid,
+              orderId,
+              prevAvail,
+              prevAvail,
+              prevRes,
+              newRes,
+              `Pending Order #${orderRow.order_number} deleted — released ${qty} reserved unit(s)`,
+              req.admin?.name || 'Admin'
+            );
+            restoredUnits += qty;
+          }
+          stockReserved = 0;
+          stockRestored = 1;
+          stockAction = 'released_reserved';
+        }
+      }
+
+      db.prepare(
+        `UPDATE orders
+         SET deleted_at = datetime('now'),
+             deleted_by = ?,
+             stock_deducted = ?,
+             stock_reserved = ?,
+             stock_restored = ?,
+             updated_at = datetime('now')
+         WHERE id = ?`
+      ).run(
+        req.admin?.email || req.admin?.name || 'Admin',
+        stockDeducted,
+        stockReserved,
+        stockRestored,
+        orderId
+      );
+
+      recalculateCustomerTotals(orderRow.customer_id);
+      db.exec('COMMIT');
+
+      const actionDetail =
+        stockAction === 'restored_available'
+          ? `Restored ${restoredUnits} unit(s) to available stock.`
+          : stockAction === 'released_reserved'
+            ? `Released ${restoredUnits} reserved unit(s).`
+            : stockAction === 'kept_shipped'
+              ? 'Stock was not restored because this order was already shipped/delivered.'
+              : 'Stock was already restored previously.';
+
+      res.json({
+        persisted: true,
+        deleted: true,
+        id: orderId,
+        order_number: orderRow.order_number,
+        stock_action: stockAction,
+        restored_units: restoredUnits,
+        message: `Order #${orderRow.order_number} deleted successfully. ${actionDetail}`,
+      });
+    } catch (txErr: any) {
+      db.exec('ROLLBACK');
+      res.status(400).json({ error: txErr.message || 'Failed to delete order' });
+    }
+  } catch (err: any) {
+    res.status(500).json({ error: err.message || 'Server error deleting order' });
   }
 });
 

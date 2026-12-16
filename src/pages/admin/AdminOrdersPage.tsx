@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import {
   Search,
@@ -14,10 +14,14 @@ import {
   Copy,
   Check,
   RefreshCw,
+  Trash2,
+  AlertTriangle,
+  ChevronLeft,
+  ChevronRight,
 } from 'lucide-react';
-import { Order, OrderStatus } from '../../types';
+import { Order, OrderStatus, PaginationMeta } from '../../types';
 import { api, formatPrice } from '../../services/api';
-import { useStore } from '../../context/StoreContext';
+import { useAuth } from '../../context/AuthContext';
 
 const ORDER_STATUSES: OrderStatus[] = [
   'Pending',
@@ -79,69 +83,130 @@ function getCustomerWhatsAppLink(phone: string, msg: string): string {
 
 export const AdminOrdersPage: React.FC = () => {
   const [searchParams] = useSearchParams();
-  const { refreshStorefront } = useStore();
+  const { admin } = useAuth();
+  const canDeleteOrder = Boolean(
+    admin && (admin.role === 'super_admin' || admin.role === 'admin')
+  );
 
   const [orders, setOrders] = useState<Order[]>([]);
+  const [pagination, setPagination] = useState<PaginationMeta>({
+    page: 1,
+    limit: 15,
+    total: 0,
+    total_pages: 1,
+  });
+  const [page, setPage] = useState<number>(1);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(
+    null
+  );
   const [statusFilter, setStatusFilter] = useState<string>(searchParams.get('status') || 'All');
   const [searchTerm, setSearchTerm] = useState<string>(searchParams.get('highlight') || '');
+  const [debouncedSearch, setDebouncedSearch] = useState<string>(
+    searchParams.get('highlight') || ''
+  );
   const [dateFrom, setDateFrom] = useState<string>('');
   const [dateTo, setDateTo] = useState<string>('');
 
   const [selectedOrder, setSelectedOrder] = useState<Order | null>(null);
-  const [updatingStatus, setUpdatingStatus] = useState(false);
+  const [updatingOrderId, setUpdatingOrderId] = useState<number | null>(null);
   const [statusError, setStatusError] = useState<string | null>(null);
   const [customWhatsappMsg, setCustomWhatsappMsg] = useState<string>('');
   const [copiedMsg, setCopiedMsg] = useState(false);
 
+  // Soft-Delete Confirmation Modal State
+  const [orderToDelete, setOrderToDelete] = useState<Order | null>(null);
+  const [deletingOrder, setDeletingOrder] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+  const toastTimerRef = useRef<number | null>(null);
+
+  const showToast = useCallback((text: string, type: 'success' | 'error' = 'success') => {
+    setFeedback({ type, text });
+    if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
+    toastTimerRef.current = window.setTimeout(() => setFeedback(null), 5000);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
+    };
+  }, []);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setDebouncedSearch(searchTerm);
+      setPage(1);
+    }, 250);
+    return () => window.clearTimeout(timer);
+  }, [searchTerm]);
+
   useEffect(() => {
     const paramStatus = searchParams.get('status');
     const paramHighlight = searchParams.get('highlight');
-    if (paramStatus !== null) setStatusFilter(paramStatus || 'All');
-    if (paramHighlight !== null) setSearchTerm(paramHighlight);
+    if (paramStatus !== null) {
+      setStatusFilter(paramStatus || 'All');
+      setPage(1);
+    }
+    if (paramHighlight !== null) {
+      setSearchTerm(paramHighlight);
+      setDebouncedSearch(paramHighlight);
+      setPage(1);
+    }
   }, [searchParams]);
 
-  const loadOrders = useCallback(async (silent = false) => {
-    if (!silent) setLoading(true);
-    try {
-      const res = await api.getAdminOrders({
-        status: statusFilter,
-        search: searchTerm,
-        date_from: dateFrom || undefined,
-        date_to: dateTo || undefined,
-      });
-      setOrders(res.orders || []);
-      setLoadError(null);
-      setSelectedOrder((prevSelected) => {
-        if (!prevSelected) return null;
-        const refreshed = (res.orders || []).find((o) => o.id === prevSelected.id);
-        return refreshed || prevSelected;
-      });
-    } catch (err: any) {
-      if (!silent) {
-        setLoadError(err?.message || 'Failed to load orders.');
+  const loadOrders = useCallback(
+    async (silent = false) => {
+      if (!silent) setLoading(true);
+      try {
+        const res = await api.getAdminOrders({
+          status: statusFilter,
+          search: debouncedSearch,
+          date_from: dateFrom || undefined,
+          date_to: dateTo || undefined,
+          page,
+          limit: 15,
+        });
+        const fetchedOrders = res.orders || [];
+        setOrders(fetchedOrders);
+        if (res.pagination) {
+          setPagination(res.pagination);
+        } else {
+          setPagination({
+            page,
+            limit: 15,
+            total: fetchedOrders.length,
+            total_pages: 1,
+          });
+        }
+        setLoadError(null);
+        setSelectedOrder((prevSelected) => {
+          if (!prevSelected) return null;
+          const refreshed = fetchedOrders.find((o) => o.id === prevSelected.id);
+          return refreshed || prevSelected;
+        });
+      } catch (err: any) {
+        if (!silent) {
+          setLoadError(err?.message || 'Failed to load orders.');
+        }
+      } finally {
+        if (!silent) setLoading(false);
       }
-    } finally {
-      if (!silent) setLoading(false);
-    }
-  }, [statusFilter, searchTerm, dateFrom, dateTo]);
+    },
+    [statusFilter, debouncedSearch, dateFrom, dateTo, page]
+  );
 
   useEffect(() => {
     loadOrders(false);
   }, [loadOrders]);
 
   useEffect(() => {
-    const handleSync = () => {
+    const handleStorage = () => {
       loadOrders(true);
     };
-    window.addEventListener('rer-store-sync', handleSync);
-    window.addEventListener('storage', handleSync);
-    window.addEventListener('focus', handleSync);
+    window.addEventListener('storage', handleStorage);
     return () => {
-      window.removeEventListener('rer-store-sync', handleSync);
-      window.removeEventListener('storage', handleSync);
-      window.removeEventListener('focus', handleSync);
+      window.removeEventListener('storage', handleStorage);
     };
   }, [loadOrders]);
 
@@ -156,27 +221,78 @@ export const AdminOrdersPage: React.FC = () => {
     newStatus: OrderStatus,
     openWhatsApp = false
   ) => {
-    setUpdatingStatus(true);
+    if (updatingOrderId !== null) return;
+    setUpdatingOrderId(orderId);
     setStatusError(null);
     setLoadError(null);
     try {
       const res = await api.updateOrderStatus(orderId, newStatus);
       const updated = res.order;
-      setOrders((prev) => prev.map((o) => (o.id === orderId ? updated : o)));
+      setOrders((prev) => {
+        if (statusFilter !== 'All' && updated.status !== statusFilter) {
+          return prev.filter((o) => o.id !== orderId);
+        }
+        return prev.map((o) => (o.id === orderId ? updated : o));
+      });
       setSelectedOrder((prev) => (prev && prev.id === orderId ? updated : prev));
       setCustomWhatsappMsg(buildDetailedClientMessage(updated));
+      showToast(`Order #${updated.order_number} updated to ${updated.status}.`, 'success');
       if (openWhatsApp) {
         const msg = buildDetailedClientMessage(updated);
         const url = getCustomerWhatsAppLink(updated.customer_phone, msg);
         window.open(url, '_blank', 'noopener,noreferrer');
       }
-      await refreshStorefront();
     } catch (err: any) {
       const msg = err?.message || 'Failed to update order status';
       setStatusError(msg);
       setLoadError(msg);
+      showToast(msg, 'error');
     } finally {
-      setUpdatingStatus(false);
+      setUpdatingOrderId(null);
+    }
+  };
+
+  const openDeleteOrderModal = (order: Order) => {
+    if (!canDeleteOrder) {
+      showToast('Only administrators can delete orders.', 'error');
+      return;
+    }
+    setDeleteError(null);
+    setOrderToDelete(order);
+  };
+
+  const confirmDeleteOrder = async () => {
+    if (!orderToDelete || deletingOrder) return;
+    if (!canDeleteOrder) {
+      setDeleteError('Only administrators can delete orders.');
+      return;
+    }
+    setDeletingOrder(true);
+    setDeleteError(null);
+    try {
+      const targetId = orderToDelete.id;
+      const res = await api.deleteOrder(targetId);
+      setOrders((prev) => prev.filter((o) => o.id !== targetId));
+      setPagination((prev) => {
+        const nextTotal = Math.max(0, prev.total - 1);
+        const nextTotalPages = Math.max(1, Math.ceil(nextTotal / prev.limit));
+        return {
+          ...prev,
+          total: nextTotal,
+          total_pages: nextTotalPages,
+        };
+      });
+      if (selectedOrder?.id === targetId) {
+        setSelectedOrder(null);
+      }
+      setOrderToDelete(null);
+      showToast(res.message || `Order #${orderToDelete.order_number} deleted.`, 'success');
+    } catch (err: any) {
+      const msg = err?.message || 'Failed to delete order.';
+      setDeleteError(msg);
+      showToast(msg, 'error');
+    } finally {
+      setDeletingOrder(false);
     }
   };
 
@@ -209,7 +325,33 @@ export const AdminOrdersPage: React.FC = () => {
         </button>
       </div>
 
-      {loadError && (
+      {feedback && (
+        <div
+          className={`p-3.5 rounded-xs text-xs font-semibold flex items-center justify-between gap-2 no-print ${
+            feedback.type === 'success'
+              ? 'bg-[#2E6F73]/15 text-[#2E6F73] border border-[#2E6F73]/30'
+              : 'bg-red-50 text-red-700 border border-red-200'
+          }`}
+        >
+          <div className="flex items-center gap-2">
+            {feedback.type === 'success' ? (
+              <Check className="w-4 h-4 shrink-0" />
+            ) : (
+              <AlertTriangle className="w-4 h-4 shrink-0" />
+            )}
+            <span>{feedback.text}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setFeedback(null)}
+            className="underline cursor-pointer shrink-0"
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
+
+      {loadError && !feedback && (
         <div className="p-4 bg-red-50 border border-red-200 text-red-700 text-xs font-semibold rounded-xs flex items-center justify-between gap-2 no-print">
           <span>{loadError}</span>
           <button
@@ -238,7 +380,10 @@ export const AdminOrdersPage: React.FC = () => {
         <div className="lg:col-span-3">
           <select
             value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value)}
+            onChange={(e) => {
+              setStatusFilter(e.target.value);
+              setPage(1);
+            }}
             aria-label="Filter by order status"
             className="w-full py-2 px-3 bg-[#FAF6F0] border border-[#E5D9C5] rounded-xs text-xs font-semibold text-[#161F33]"
           >
@@ -256,7 +401,10 @@ export const AdminOrdersPage: React.FC = () => {
           <input
             type="date"
             value={dateFrom}
-            onChange={(e) => setDateFrom(e.target.value)}
+            onChange={(e) => {
+              setDateFrom(e.target.value);
+              setPage(1);
+            }}
             className="w-full py-2 px-2 bg-[#FAF6F0] border border-[#E5D9C5] rounded-xs text-xs"
             title="From Date"
           />
@@ -267,7 +415,10 @@ export const AdminOrdersPage: React.FC = () => {
           <input
             type="date"
             value={dateTo}
-            onChange={(e) => setDateTo(e.target.value)}
+            onChange={(e) => {
+              setDateTo(e.target.value);
+              setPage(1);
+            }}
             className="w-full py-2 px-2 bg-[#FAF6F0] border border-[#E5D9C5] rounded-xs text-xs"
             title="To Date"
           />
@@ -278,9 +429,11 @@ export const AdminOrdersPage: React.FC = () => {
             type="button"
             onClick={() => {
               setSearchTerm('');
+              setDebouncedSearch('');
               setStatusFilter('All');
               setDateFrom('');
               setDateTo('');
+              setPage(1);
             }}
             className="text-xs text-[#8C2D56] hover:underline font-medium cursor-pointer"
           >
@@ -357,17 +510,19 @@ export const AdminOrdersPage: React.FC = () => {
                         {ord.status}
                       </span>
                     </td>
-                    <td className="py-3.5 px-4 text-right whitespace-nowrap space-x-2">
+                    <td className="py-3.5 px-4 text-right whitespace-nowrap space-x-1.5">
                       {ord.status === 'Pending' ? (
                         <button
                           type="button"
-                          disabled={updatingStatus}
+                          disabled={updatingOrderId === ord.id}
                           onClick={() => handleStatusUpdate(ord.id, 'Confirmed', true)}
                           className="px-2.5 py-1.5 bg-[#2E6F73] hover:bg-[#23585B] text-white rounded-xs font-semibold inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
                           title="Confirm Order & Send Detailed Product Message to Client WhatsApp"
                         >
                           <CheckCircle2 className="w-3.5 h-3.5" />
-                          <span>Confirm &amp; WhatsApp Client</span>
+                          <span>
+                            {updatingOrderId === ord.id ? 'Confirming...' : 'Confirm & WhatsApp'}
+                          </span>
                         </button>
                       ) : ord.status !== 'Cancelled' ? (
                         <a
@@ -381,22 +536,73 @@ export const AdminOrdersPage: React.FC = () => {
                           title={`Send Detailed WhatsApp Confirmation to ${ord.customer_phone}`}
                         >
                           <MessageCircle className="w-3.5 h-3.5" />
-                          <span>Send Detail WhatsApp</span>
+                          <span>WhatsApp</span>
                         </a>
                       ) : null}
                       <button
                         type="button"
                         onClick={() => handleOpenOrder(ord)}
-                        className="px-3 py-1.5 bg-[#3A1042] hover:bg-[#8C2D56] text-white rounded-xs font-semibold inline-flex items-center gap-1 cursor-pointer"
+                        className="px-2.5 py-1.5 bg-[#3A1042] hover:bg-[#8C2D56] text-white rounded-xs font-semibold inline-flex items-center gap-1 cursor-pointer"
                       >
                         <Eye className="w-3.5 h-3.5" />
                         <span>Details</span>
                       </button>
+                      {canDeleteOrder && (
+                        <button
+                          type="button"
+                          disabled={deletingOrder && orderToDelete?.id === ord.id}
+                          onClick={() => openDeleteOrderModal(ord)}
+                          className="p-1.5 text-red-600 hover:bg-red-50 border border-red-200 rounded-xs inline-flex items-center justify-center cursor-pointer align-middle disabled:opacity-50"
+                          title={`Delete Order #${ord.order_number}`}
+                          aria-label={`Delete Order ${ord.order_number}`}
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      )}
                     </td>
                   </tr>
                 ))}
               </tbody>
             </table>
+          </div>
+        )}
+
+        {/* Pagination Footer */}
+        {!loading && pagination.total > 0 && (
+          <div className="px-4 py-3 bg-[#FAF6F0] border-t border-[#E5D9C5] flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-[#161F33]/75">
+            <span>
+              Showing{' '}
+              <strong>{(pagination.page - 1) * pagination.limit + 1}</strong>–
+              <strong>
+                {Math.min(pagination.page * pagination.limit, pagination.total)}
+              </strong>{' '}
+              of <strong>{pagination.total}</strong> orders
+            </span>
+            {pagination.total_pages > 1 && (
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  disabled={pagination.page <= 1}
+                  onClick={() => setPage((p) => Math.max(1, p - 1))}
+                  className="px-2.5 py-1 bg-white border border-[#E5D9C5] rounded-xs font-semibold inline-flex items-center gap-1 hover:border-[#3A1042] disabled:opacity-40 cursor-pointer"
+                >
+                  <ChevronLeft className="w-3.5 h-3.5" />
+                  <span>Prev</span>
+                </button>
+                <span className="font-mono font-bold text-[#3A1042]">
+                  Page {pagination.page} / {pagination.total_pages}
+                </span>
+                <button
+                  type="button"
+                  disabled={pagination.page >= pagination.total_pages}
+                  onClick={() => setPage((p) => Math.min(pagination.total_pages, p + 1))}
+                  className="px-2.5 py-1 bg-white border border-[#E5D9C5] rounded-xs font-semibold inline-flex items-center gap-1 hover:border-[#3A1042] disabled:opacity-40 cursor-pointer"
+                >
+                  <span>Next</span>
+                  <ChevronRight className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            )}
           </div>
         )}
       </div>
@@ -421,6 +627,17 @@ export const AdminOrdersPage: React.FC = () => {
                 </h3>
               </div>
               <div className="flex items-center gap-2">
+                {canDeleteOrder && (
+                  <button
+                    type="button"
+                    disabled={deletingOrder}
+                    onClick={() => openDeleteOrderModal(selectedOrder)}
+                    className="px-3 py-1.5 bg-red-600 hover:bg-red-700 text-white rounded-xs text-xs font-semibold flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                    <span>Delete Order</span>
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() => window.print()}
@@ -481,15 +698,17 @@ export const AdminOrdersPage: React.FC = () => {
                     <button
                       key={st}
                       type="button"
-                      disabled={updatingStatus || selectedOrder.status === st}
+                      disabled={updatingOrderId === selectedOrder.id || selectedOrder.status === st}
                       onClick={() => handleStatusUpdate(selectedOrder.id, st)}
-                      className={`px-3 py-1.5 rounded-xs text-xs font-semibold transition-all cursor-pointer ${
+                      className={`px-3 py-1.5 rounded-xs text-xs font-semibold transition-all cursor-pointer disabled:opacity-55 ${
                         selectedOrder.status === st
                           ? 'bg-[#3A1042] text-white shadow-xs'
                           : 'bg-white border border-[#E5D9C5] text-[#161F33] hover:border-[#3A1042]'
                       }`}
                     >
-                      {st}
+                      {updatingOrderId === selectedOrder.id && selectedOrder.status !== st
+                        ? '...'
+                        : st}
                     </button>
                   ))}
                 </div>
@@ -499,21 +718,27 @@ export const AdminOrdersPage: React.FC = () => {
                     <>
                       <button
                         type="button"
-                        disabled={updatingStatus}
+                        disabled={updatingOrderId === selectedOrder.id}
                         onClick={() => handleStatusUpdate(selectedOrder.id, 'Confirmed', true)}
-                        className="px-4 py-2 bg-[#2E6F73] hover:bg-[#23585B] text-white text-xs font-semibold uppercase tracking-wider rounded-xs flex items-center gap-1.5 cursor-pointer"
+                        className="px-4 py-2 bg-[#2E6F73] hover:bg-[#23585B] text-white text-xs font-semibold uppercase tracking-wider rounded-xs flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
                       >
                         <CheckCircle2 className="w-4 h-4" />
-                        <span>Confirm & Send WhatsApp to Client</span>
+                        <span>
+                          {updatingOrderId === selectedOrder.id
+                            ? 'Confirming...'
+                            : 'Confirm & Send WhatsApp to Client'}
+                        </span>
                       </button>
                       <button
                         type="button"
-                        disabled={updatingStatus}
+                        disabled={updatingOrderId === selectedOrder.id}
                         onClick={() => handleStatusUpdate(selectedOrder.id, 'Cancelled')}
-                        className="px-4 py-2 bg-red-600 hover:bg-red-700 text-white text-xs font-semibold uppercase tracking-wider rounded-xs flex items-center gap-1.5 cursor-pointer"
+                        className="px-4 py-2 bg-red-600 hover:bg-red-700 text-white text-xs font-semibold uppercase tracking-wider rounded-xs flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
                       >
                         <XCircle className="w-4 h-4" />
-                        <span>Reject / Cancel</span>
+                        <span>
+                          {updatingOrderId === selectedOrder.id ? 'Updating...' : 'Reject / Cancel'}
+                        </span>
                       </button>
                     </>
                   )}
@@ -663,7 +888,10 @@ export const AdminOrdersPage: React.FC = () => {
                     target="_blank"
                     rel="noopener noreferrer"
                     onClick={() => {
-                      if (selectedOrder.status === 'Pending') {
+                      if (
+                        selectedOrder.status === 'Pending' &&
+                        updatingOrderId !== selectedOrder.id
+                      ) {
                         handleStatusUpdate(selectedOrder.id, 'Confirmed', false);
                       }
                     }}
@@ -678,7 +906,10 @@ export const AdminOrdersPage: React.FC = () => {
                     target="_blank"
                     rel="noopener noreferrer"
                     onClick={() => {
-                      if (selectedOrder.status === 'Pending') {
+                      if (
+                        selectedOrder.status === 'Pending' &&
+                        updatingOrderId !== selectedOrder.id
+                      ) {
                         handleStatusUpdate(selectedOrder.id, 'Confirmed', false);
                       }
                     }}
@@ -689,6 +920,84 @@ export const AdminOrdersPage: React.FC = () => {
                   </a>
                 </div>
               </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Soft-Delete Order Confirmation Modal */}
+      {orderToDelete && (
+        <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 no-print">
+          <div
+            onClick={() => {
+              if (!deletingOrder) setOrderToDelete(null);
+            }}
+            className="fixed inset-0 bg-[#161F33]/65 backdrop-blur-xs"
+          />
+          <div className="relative z-10 w-full max-w-md bg-white border-2 border-red-500 rounded-xs p-6 shadow-2xl space-y-4">
+            <div className="flex items-center gap-3 text-red-700">
+              <AlertTriangle className="w-6 h-6 shrink-0" />
+              <h3 className="font-serif-editorial text-2xl font-bold">
+                Delete Order #{orderToDelete.order_number}?
+              </h3>
+            </div>
+
+            <div className="text-xs text-[#161F33]/85 space-y-2 leading-relaxed">
+              <p>
+                Are you sure you want to delete Order{' '}
+                <strong className="font-mono text-[#3A1042]">#{orderToDelete.order_number}</strong>{' '}
+                for <strong>{orderToDelete.customer_name}</strong> (
+                <strong>{formatPrice(orderToDelete.total_amount)}</strong>)?
+              </p>
+              <div className="p-3 bg-[#FAF6F0] border border-[#E5D9C5] rounded-xs text-[11px] space-y-1">
+                <p>
+                  <strong>Current Status:</strong> {orderToDelete.status}
+                </p>
+                <p>
+                  <strong>Stock Handling:</strong>{' '}
+                  {orderToDelete.status === 'Shipped' || orderToDelete.status === 'Delivered'
+                    ? 'Items were already shipped/delivered — inventory stock will NOT be restored.'
+                    : orderToDelete.status === 'Cancelled' || orderToDelete.stock_restored
+                      ? 'Stock was already restored/released when cancelled — no duplicate stock change.'
+                      : orderToDelete.stock_deducted
+                        ? 'Order is unshipped — deducted units will be restored to available stock.'
+                        : 'Pending reservation will be released.'}
+                </p>
+                <p className="text-[#161F33]/65">
+                  This order will be soft-deleted (hidden from lists, totals, and sales reports, while
+                  remaining recoverable in the database).
+                </p>
+              </div>
+            </div>
+
+            {deleteError && (
+              <div className="p-3 bg-red-50 border border-red-200 text-red-700 text-xs font-medium rounded-xs">
+                {deleteError}
+              </div>
+            )}
+
+            <div className="flex items-center justify-end gap-3 pt-2">
+              <button
+                type="button"
+                disabled={deletingOrder}
+                onClick={() => setOrderToDelete(null)}
+                className="px-4 py-2 border border-[#E5D9C5] rounded-xs text-xs font-semibold hover:bg-[#FAF6F0] cursor-pointer disabled:opacity-50"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={deletingOrder}
+                onClick={confirmDeleteOrder}
+                className="px-5 py-2 bg-red-600 hover:bg-red-700 text-white rounded-xs text-xs font-semibold uppercase tracking-wider flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                <span>
+                  {deletingOrder
+                    ? 'Deleting...'
+                    : `Yes, Delete #${orderToDelete.order_number}`}
+                </span>
+              </button>
             </div>
           </div>
         </div>

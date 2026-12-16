@@ -397,10 +397,9 @@ const memoryState: {
 };
 
 let d1Initialized = false;
-let d1StateHydrated = false;
 
 /**
- * Ensures Cloudflare D1 tables exist if `env.DB` binding is configured in `wrangler.toml`.
+ * Ensures Cloudflare D1 tables, soft-delete columns, and performance indexes exist when `env.DB` is bound.
  */
 async function ensureD1Schema(db: any): Promise<void> {
   if (!db || d1Initialized) return;
@@ -434,12 +433,35 @@ async function ensureD1Schema(db: any): Promise<void> {
           status TEXT NOT NULL DEFAULT 'Pending',
           stock_deducted INTEGER NOT NULL DEFAULT 0,
           stock_reserved INTEGER NOT NULL DEFAULT 1,
+          stock_restored INTEGER NOT NULL DEFAULT 0,
+          deleted_at TEXT DEFAULT NULL,
+          deleted_by TEXT DEFAULT NULL,
           whatsapp_message TEXT NOT NULL DEFAULT '',
           created_at TEXT NOT NULL DEFAULT (datetime('now')),
           updated_at TEXT NOT NULL DEFAULT (datetime('now'))
         )`
       )
       .run();
+
+    // Safe migration for existing D1 orders tables missing soft-delete columns
+    const orderColsRes = await db.prepare('PRAGMA table_info(orders)').all();
+    const orderCols = (orderColsRes?.results || []).map((c: any) => c.name);
+    if (!orderCols.includes('stock_restored')) {
+      await db
+        .prepare('ALTER TABLE orders ADD COLUMN stock_restored INTEGER NOT NULL DEFAULT 0')
+        .run();
+      await db
+        .prepare(
+          "UPDATE orders SET stock_restored = 1 WHERE status = 'Cancelled' AND stock_deducted = 0 AND stock_reserved = 0"
+        )
+        .run();
+    }
+    if (!orderCols.includes('deleted_at')) {
+      await db.prepare('ALTER TABLE orders ADD COLUMN deleted_at TEXT DEFAULT NULL').run();
+    }
+    if (!orderCols.includes('deleted_by')) {
+      await db.prepare('ALTER TABLE orders ADD COLUMN deleted_by TEXT DEFAULT NULL').run();
+    }
 
     await db
       .prepare(
@@ -476,6 +498,19 @@ async function ensureD1Schema(db: any): Promise<void> {
       )
       .run();
 
+    // Performance indexes on D1 tables
+    await db
+      .prepare(
+        'CREATE INDEX IF NOT EXISTS idx_orders_deleted_status_created ON orders(deleted_at, status, created_at DESC)'
+      )
+      .run();
+    await db
+      .prepare('CREATE INDEX IF NOT EXISTS idx_order_items_order_id ON order_items(order_id)')
+      .run();
+    await db
+      .prepare('CREATE INDEX IF NOT EXISTS idx_product_reviews_slug ON product_reviews(product_slug)')
+      .run();
+
     d1Initialized = true;
   } catch (err: any) {
     console.error('[Cloudflare Worker D1 Init Error]', {
@@ -486,7 +521,7 @@ async function ensureD1Schema(db: any): Promise<void> {
 }
 
 async function hydrateAppStateFromD1(db: any): Promise<void> {
-  if (!db || d1StateHydrated) return;
+  if (!db) return;
   await ensureD1Schema(db);
   try {
     const rowsRes = await db.prepare('SELECT key, value FROM app_state').all();
@@ -507,7 +542,6 @@ async function hydrateAppStateFromD1(db: any): Promise<void> {
         // skip corrupted entry
       }
     }
-    d1StateHydrated = true;
   } catch (err: any) {
     console.error('[Cloudflare Worker D1 Hydrate Error]', { message: err?.message });
   }
@@ -593,44 +627,64 @@ function verifyAdminToken(
 }
 
 /**
- * Hydrates in-memory orders from Cloudflare D1 (`env.DB`) if bound.
+ * Hydrates active (non-deleted) orders from Cloudflare D1 (`env.DB`) in batched queries (no N+1).
  */
 async function loadOrdersFromD1IfAvailable(db: any): Promise<any[]> {
-  if (!db) return memoryState.orders;
+  if (!db) return memoryState.orders.filter((o) => !o.deleted_at);
   await ensureD1Schema(db);
   try {
     const ordersRes = await db
-      .prepare('SELECT * FROM orders ORDER BY id DESC LIMIT 200')
+      .prepare('SELECT * FROM orders WHERE deleted_at IS NULL ORDER BY id DESC LIMIT 500')
       .all();
     const rows = ordersRes?.results || [];
-    if (rows.length === 0) return memoryState.orders;
+    if (rows.length === 0) {
+      memoryState.orders = [];
+      return [];
+    }
 
-    const hydrated: any[] = [];
-    for (const o of rows) {
+    // Batch-fetch order_items in chunks of 50 order IDs (eliminates N+1 D1 round-trips)
+    const itemsByOrderId = new Map<number, any[]>();
+    const allIds = rows.map((r: any) => Number(r.id)).filter((id: number) => id > 0);
+    const CHUNK = 50;
+    for (let i = 0; i < allIds.length; i += CHUNK) {
+      const slice = allIds.slice(i, i + CHUNK);
+      const placeholders = slice.map(() => '?').join(',');
       const itemsRes = await db
-        .prepare('SELECT * FROM order_items WHERE order_id = ? ORDER BY id ASC')
-        .bind(o.id)
+        .prepare(
+          `SELECT * FROM order_items WHERE order_id IN (${placeholders}) ORDER BY order_id ASC, id ASC`
+        )
+        .bind(...slice)
         .all();
-      const resolvedItems = itemsRes?.results || [];
+      for (const item of itemsRes?.results || []) {
+        const oid = Number(item.order_id);
+        const list = itemsByOrderId.get(oid) || [];
+        list.push(item);
+        itemsByOrderId.set(oid, list);
+      }
+    }
+
+    const hydrated = rows.map((o: any) => {
+      const resolvedItems = itemsByOrderId.get(Number(o.id)) || [];
       const msgs = buildOrderWhatsAppLinks(o, resolvedItems);
-      hydrated.push({
+      return {
         ...o,
         subtotal: Number(o.subtotal),
         shipping_charges: Number(o.shipping_charges),
         total_amount: Number(o.total_amount),
         stock_deducted: Boolean(o.stock_deducted),
         stock_reserved: Boolean(o.stock_reserved),
+        stock_restored: Boolean(o.stock_restored),
         items: resolvedItems,
         ...msgs,
-      });
-    }
+      };
+    });
     memoryState.orders = hydrated;
     return hydrated;
   } catch (err: any) {
     console.error('[Cloudflare Worker D1 Read Orders Error]', {
       message: err?.message,
     });
-    return memoryState.orders;
+    return memoryState.orders.filter((o) => !o.deleted_at);
   }
 }
 
@@ -937,11 +991,22 @@ export default {
         });
       }
 
+      // Health check endpoint
+      if (pathname === '/api/health' && method === 'GET') {
+        return jsonResponse({
+          ok: true,
+          persisted: Boolean(env.DB),
+          storage: env.DB ? 'cloudflare-d1' : 'memory',
+          timestamp: new Date().toISOString(),
+        });
+      }
+
       // 1. Storefront Init
       if (pathname === '/api/storefront/init' && method === 'GET') {
         const published = memoryState.products.filter((p) => p.is_published);
         const categories = Array.from(new Set(published.map((p) => p.category)));
         return jsonResponse({
+          persisted: Boolean(env.DB),
           settings: memoryState.settings,
           products: published,
           categories,
@@ -979,7 +1044,7 @@ export default {
         } else if (sort === 'price_desc') {
           list.sort((a, b) => b.effective_price - a.effective_price);
         }
-        return jsonResponse({ products: list });
+        return jsonResponse({ persisted: Boolean(env.DB), products: list });
       }
 
       // 2.5 Product Reviews
@@ -1058,7 +1123,7 @@ export default {
         );
         if (!product) return jsonResponse({ error: 'Product not found' }, 404);
         const relatedProducts = all.filter((p) => p.id !== product.id);
-        return jsonResponse({ product, relatedProducts });
+        return jsonResponse({ persisted: Boolean(env.DB), product, relatedProducts });
       }
 
       // 4. Create Order (Checkout Submission + D1 / Memory Persistence + Structured Logging)
@@ -1162,11 +1227,34 @@ export default {
             ? 0
             : memoryState.settings.shipping_charges;
         const totalAmount = subtotal + shipping;
-        const orderNumber = `RER-${1001 + memoryState.orders.length}`;
+
+        let nextSeq =
+          1001 +
+          memoryState.orders.reduce((max, o) => {
+            const m = String(o.order_number || '').match(/(\d+)$/);
+            const num = m ? Number(m[1]) : 0;
+            return Math.max(max, num >= 1001 ? num - 1000 : o.id || 0);
+          }, 0);
+        if (env.DB) {
+          await ensureD1Schema(env.DB);
+          const maxRow = await env.DB.prepare(
+            'SELECT COALESCE(MAX(id), 0) as max_id FROM orders'
+          ).first();
+          nextSeq = Math.max(nextSeq, 1001 + Number(maxRow?.max_id || 0));
+          while (
+            await env.DB.prepare('SELECT id FROM orders WHERE order_number = ?')
+              .bind(`RER-${nextSeq}`)
+              .first()
+          ) {
+            nextSeq += 1;
+          }
+        }
+        const orderNumber = `RER-${nextSeq}`;
         const nowStr = new Date().toISOString().replace('T', ' ').slice(0, 19);
 
         const baseOrder = {
-          id: memoryState.orders.length + 1,
+          id:
+            memoryState.orders.reduce((max, o) => Math.max(max, Number(o.id || 0)), 0) + 1,
           order_number: orderNumber,
           customer_name: customerName,
           customer_phone: customerPhone,
@@ -1181,6 +1269,9 @@ export default {
           status: 'Pending',
           stock_deducted: false,
           stock_reserved: true,
+          stock_restored: false,
+          deleted_at: null,
+          deleted_by: null,
           items: resolvedItems,
           created_at: nowStr,
           updated_at: nowStr,
@@ -1318,7 +1409,9 @@ export default {
           pathname.slice('/api/orders/lookup/'.length)
         );
         const order = memoryState.orders.find(
-          (o) => o.order_number.toUpperCase() === orderNumber.trim().toUpperCase()
+          (o) =>
+            !o.deleted_at &&
+            o.order_number.toUpperCase() === orderNumber.trim().toUpperCase()
         );
         if (!order) {
           return jsonResponse(
@@ -1430,13 +1523,20 @@ export default {
         });
       }
 
-      // Enforce authentication for all protected /api/admin/* endpoints
+      // Enforce authentication & admin role for all protected /api/admin/* endpoints
       if (pathname.startsWith('/api/admin/')) {
         const authedAdmin = verifyAdminToken(request, env);
         if (!authedAdmin) {
           return jsonResponse(
             { error: 'Authentication required. Please log in as Administrator.' },
             401
+          );
+        }
+        const adminRole = String(authedAdmin.role || '').toLowerCase();
+        if (adminRole !== 'super_admin' && adminRole !== 'admin') {
+          return jsonResponse(
+            { error: 'Forbidden: Administrator permissions are required.' },
+            403
           );
         }
 
@@ -1456,12 +1556,13 @@ export default {
             range === '7d' ? 7 : range === '30d' ? 30 : range === '90d' ? 90 : null;
           const cutoffMs = daysLimit ? nowMs - daysLimit * 24 * 60 * 60 * 1000 : null;
 
+          const activeOrders = memoryState.orders.filter((o) => !o.deleted_at);
           const filteredOrders = cutoffMs
-            ? memoryState.orders.filter((o) => {
+            ? activeOrders.filter((o) => {
                 const t = new Date(String(o.created_at || '').replace(' ', 'T')).getTime();
                 return !isNaN(t) && t >= cutoffMs;
               })
-            : memoryState.orders;
+            : activeOrders;
 
           const confirmedStatuses = ['Confirmed', 'Processing', 'Shipped', 'Delivered'];
           const confirmedOrders = filteredOrders.filter((o) =>
@@ -1521,9 +1622,50 @@ export default {
 
         // 8. Admin Products CRUD
         if (pathname === '/api/admin/products' && method === 'GET') {
+          const search = (urlObj.searchParams.get('search') || '').trim().toLowerCase();
+          const category = (urlObj.searchParams.get('category') || '').trim();
+          const pageParam = urlObj.searchParams.get('page')
+            ? Math.max(1, Number(urlObj.searchParams.get('page')) || 1)
+            : null;
+          const limitParam = urlObj.searchParams.get('limit')
+            ? Math.min(100, Math.max(1, Number(urlObj.searchParams.get('limit')) || 20))
+            : null;
+
+          const categories = Array.from(
+            new Set(memoryState.products.map((p) => p.category).filter(Boolean))
+          );
+          let list = [...memoryState.products];
+          if (category && category !== 'All') {
+            list = list.filter((p) => p.category.toLowerCase() === category.toLowerCase());
+          }
+          if (search) {
+            list = list.filter(
+              (p) =>
+                p.name.toLowerCase().includes(search) ||
+                p.sku.toLowerCase().includes(search) ||
+                p.category.toLowerCase().includes(search) ||
+                p.color_name.toLowerCase().includes(search)
+            );
+          }
+
+          const total = list.length;
+          if (pageParam && limitParam) {
+            const totalPages = Math.max(1, Math.ceil(total / limitParam));
+            const safePage = Math.min(pageParam, totalPages);
+            const start = (safePage - 1) * limitParam;
+            return jsonResponse({
+              persisted: Boolean(env.DB),
+              products: list.slice(start, start + limitParam),
+              categories,
+              pagination: { page: safePage, limit: limitParam, total, total_pages: totalPages },
+            });
+          }
+
           return jsonResponse({
             persisted: Boolean(env.DB),
-            products: memoryState.products,
+            products: list,
+            categories,
+            pagination: { page: 1, limit: Math.max(total, 1), total, total_pages: 1 },
           });
         }
 
@@ -1560,7 +1702,7 @@ export default {
             body.discounted_price !== ''
               ? Number(body.discounted_price)
               : null;
-          if (discPrice !== null && (isNaN(discPrice) || discPrice < 0 || discPrice >= regPrice)) {
+          if (discPrice !== null && (isNaN(discPrice) || discPrice <= 0 || discPrice >= regPrice)) {
             return jsonResponse(
               {
                 error:
@@ -1683,7 +1825,7 @@ export default {
                 ? Number(body.discounted_price)
                 : null
               : existing.discounted_price;
-          if (discPrice !== null && (isNaN(discPrice) || discPrice < 0 || discPrice >= regPrice)) {
+          if (discPrice !== null && (isNaN(discPrice) || discPrice <= 0 || discPrice >= regPrice)) {
             return jsonResponse(
               {
                 error:
@@ -1798,10 +1940,22 @@ export default {
 
         // 9. Admin Inventory
         if (pathname === '/api/admin/inventory' && method === 'GET') {
+          const txPage = Math.max(1, Number(urlObj.searchParams.get('tx_page')) || 1);
+          const txLimit = Math.min(100, Math.max(1, Number(urlObj.searchParams.get('tx_limit')) || 25));
+          const totalTx = memoryState.transactions.length;
+          const totalTxPages = Math.max(1, Math.ceil(totalTx / txLimit));
+          const safeTxPage = Math.min(txPage, totalTxPages);
+          const start = (safeTxPage - 1) * txLimit;
           return jsonResponse({
             persisted: Boolean(env.DB),
             products: memoryState.products,
-            transactions: memoryState.transactions,
+            transactions: memoryState.transactions.slice(start, start + txLimit),
+            tx_pagination: {
+              page: safeTxPage,
+              limit: txLimit,
+              total: totalTx,
+              total_pages: totalTxPages,
+            },
           });
         }
 
@@ -1929,11 +2083,13 @@ export default {
         // 10. Admin Orders
         if (pathname === '/api/admin/orders' && method === 'GET') {
           await loadOrdersFromD1IfAvailable(env.DB);
-          let orders = [...memoryState.orders];
+          let orders = memoryState.orders.filter((o) => !o.deleted_at);
           const status = urlObj.searchParams.get('status');
           const search = urlObj.searchParams.get('search');
           const dateFrom = urlObj.searchParams.get('date_from');
           const dateTo = urlObj.searchParams.get('date_to');
+          const pageParam = urlObj.searchParams.get('page');
+          const limitParam = urlObj.searchParams.get('limit');
           if (status && status !== 'All') {
             orders = orders.filter((o) => o.status === status);
           }
@@ -1953,14 +2109,35 @@ export default {
                 String(o.city || '').toLowerCase().includes(q)
             );
           }
-          return jsonResponse({ persisted: Boolean(env.DB), orders });
+          const total = orders.length;
+          const hasPagination = Boolean(pageParam || limitParam);
+          const parsedLimit = hasPagination
+            ? Math.min(100, Math.max(1, Number(limitParam) || 15))
+            : Math.max(total, 1);
+          const totalPages = Math.max(1, Math.ceil(total / parsedLimit));
+          const parsedPage = hasPagination
+            ? Math.min(Math.max(1, Number(pageParam) || 1), totalPages)
+            : 1;
+          const start = (parsedPage - 1) * parsedLimit;
+          const pagedOrders = hasPagination ? orders.slice(start, start + parsedLimit) : orders;
+
+          return jsonResponse({
+            persisted: Boolean(env.DB),
+            orders: pagedOrders,
+            pagination: {
+              page: parsedPage,
+              limit: parsedLimit,
+              total,
+              total_pages: totalPages,
+            },
+          });
         }
 
         const orderStatusMatch = pathname.match(/^\/api\/admin\/orders\/(\d+)\/status$/);
         if (orderStatusMatch && method === 'PATCH') {
           await loadOrdersFromD1IfAvailable(env.DB);
           const id = Number(orderStatusMatch[1]);
-          const idx = memoryState.orders.findIndex((o) => o.id === id);
+          const idx = memoryState.orders.findIndex((o) => o.id === id && !o.deleted_at);
           if (idx === -1) return jsonResponse({ error: 'Order not found' }, 404);
           const order = memoryState.orders[idx];
           const status = body.status;
@@ -1985,7 +2162,6 @@ export default {
           const isCancelling = status === 'Cancelled';
 
           if (isConfirming && !order.stock_deducted) {
-            // Check stock availability first
             for (const item of order.items || []) {
               const p = memoryState.products.find((pr) => pr.id === item.product_id);
               if (p && p.inventory.available_stock < item.quantity) {
@@ -2042,68 +2218,72 @@ export default {
             }
             order.stock_deducted = true;
             order.stock_reserved = false;
+            order.stock_restored = false;
           } else if (isCancelling) {
-            for (const item of order.items || []) {
-              const p = memoryState.products.find((pr) => pr.id === item.product_id);
-              if (p && p.inventory.size_stock) {
-                const prevAvail = p.inventory.available_stock;
-                const prevRes = p.inventory.reserved_stock;
-                const sz = item.selected_size || 'Small';
-                if (order.stock_deducted) {
-                  p.inventory.size_stock[sz] = (p.inventory.size_stock[sz] || 0) + item.quantity;
-                  p.inventory.available_stock = Object.values(p.inventory.size_stock).reduce(
-                    (s: number, n: any) => s + Number(n || 0),
-                    0
-                  );
-                  p.inventory.sold_quantity = Math.max(0, p.inventory.sold_quantity - item.quantity);
-                  p.inventory.stock_status = computeStockStatus(
-                    p.inventory.available_stock,
-                    p.inventory.low_stock_threshold
-                  );
-                  memoryState.transactions.unshift({
-                    id: Date.now() + p.id,
-                    product_id: p.id,
-                    product_name: p.name,
-                    product_sku: p.sku,
-                    order_id: order.id,
-                    order_number: order.order_number,
-                    change_type: 'order_cancelled',
-                    quantity_delta: item.quantity,
-                    previous_available: prevAvail,
-                    new_available: p.inventory.available_stock,
-                    previous_reserved: prevRes,
-                    new_reserved: prevRes,
-                    note: `Order #${order.order_number} cancelled — restored ${item.quantity} unit(s)`,
-                    performed_by: authedAdmin.name,
-                    created_at: new Date().toISOString().replace('T', ' ').slice(0, 19),
-                  });
-                } else if (order.stock_reserved) {
-                  p.inventory.reserved_stock = Math.max(
-                    0,
-                    p.inventory.reserved_stock - item.quantity
-                  );
-                  memoryState.transactions.unshift({
-                    id: Date.now() + p.id,
-                    product_id: p.id,
-                    product_name: p.name,
-                    product_sku: p.sku,
-                    order_id: order.id,
-                    order_number: order.order_number,
-                    change_type: 'order_cancelled',
-                    quantity_delta: 0,
-                    previous_available: prevAvail,
-                    new_available: prevAvail,
-                    previous_reserved: prevRes,
-                    new_reserved: p.inventory.reserved_stock,
-                    note: `Pending Order #${order.order_number} cancelled — released ${item.quantity} reserved unit(s)`,
-                    performed_by: authedAdmin.name,
-                    created_at: new Date().toISOString().replace('T', ' ').slice(0, 19),
-                  });
+            if (!order.stock_restored) {
+              for (const item of order.items || []) {
+                const p = memoryState.products.find((pr) => pr.id === item.product_id);
+                if (p && p.inventory.size_stock) {
+                  const prevAvail = p.inventory.available_stock;
+                  const prevRes = p.inventory.reserved_stock;
+                  const sz = item.selected_size || 'Small';
+                  if (order.stock_deducted) {
+                    p.inventory.size_stock[sz] = (p.inventory.size_stock[sz] || 0) + item.quantity;
+                    p.inventory.available_stock = Object.values(p.inventory.size_stock).reduce(
+                      (s: number, n: any) => s + Number(n || 0),
+                      0
+                    );
+                    p.inventory.sold_quantity = Math.max(0, p.inventory.sold_quantity - item.quantity);
+                    p.inventory.stock_status = computeStockStatus(
+                      p.inventory.available_stock,
+                      p.inventory.low_stock_threshold
+                    );
+                    memoryState.transactions.unshift({
+                      id: Date.now() + p.id,
+                      product_id: p.id,
+                      product_name: p.name,
+                      product_sku: p.sku,
+                      order_id: order.id,
+                      order_number: order.order_number,
+                      change_type: 'order_cancelled',
+                      quantity_delta: item.quantity,
+                      previous_available: prevAvail,
+                      new_available: p.inventory.available_stock,
+                      previous_reserved: prevRes,
+                      new_reserved: prevRes,
+                      note: `Order #${order.order_number} cancelled — restored ${item.quantity} unit(s)`,
+                      performed_by: authedAdmin.name,
+                      created_at: new Date().toISOString().replace('T', ' ').slice(0, 19),
+                    });
+                  } else if (order.stock_reserved) {
+                    p.inventory.reserved_stock = Math.max(
+                      0,
+                      p.inventory.reserved_stock - item.quantity
+                    );
+                    memoryState.transactions.unshift({
+                      id: Date.now() + p.id,
+                      product_id: p.id,
+                      product_name: p.name,
+                      product_sku: p.sku,
+                      order_id: order.id,
+                      order_number: order.order_number,
+                      change_type: 'order_cancelled',
+                      quantity_delta: 0,
+                      previous_available: prevAvail,
+                      new_available: prevAvail,
+                      previous_reserved: prevRes,
+                      new_reserved: p.inventory.reserved_stock,
+                      note: `Pending Order #${order.order_number} cancelled — released ${item.quantity} reserved unit(s)`,
+                      performed_by: authedAdmin.name,
+                      created_at: new Date().toISOString().replace('T', ' ').slice(0, 19),
+                    });
+                  }
                 }
               }
             }
             order.stock_deducted = false;
             order.stock_reserved = false;
+            order.stock_restored = true;
           }
 
           order.status = status;
@@ -2117,13 +2297,14 @@ export default {
           if (env.DB) {
             await env.DB.prepare(
               `UPDATE orders
-               SET status = ?, stock_deducted = ?, stock_reserved = ?, updated_at = datetime('now')
+               SET status = ?, stock_deducted = ?, stock_reserved = ?, stock_restored = ?, updated_at = datetime('now')
                WHERE id = ?`
             )
               .bind(
                 refreshedOrder.status,
                 refreshedOrder.stock_deducted ? 1 : 0,
                 refreshedOrder.stock_reserved ? 1 : 0,
+                refreshedOrder.stock_restored ? 1 : 0,
                 refreshedOrder.id
               )
               .run();
@@ -2132,6 +2313,154 @@ export default {
           await saveAppStateToD1(env.DB, 'transactions', memoryState.transactions);
 
           return jsonResponse({ persisted: Boolean(env.DB), order: refreshedOrder });
+        }
+
+        // Soft-Delete Order (Admin Only + Smart Stock Restoration)
+        const orderDeleteMatch = pathname.match(/^\/api\/admin\/orders\/(\d+)$/);
+        if (orderDeleteMatch && method === 'DELETE') {
+          await loadOrdersFromD1IfAvailable(env.DB);
+          const id = Number(orderDeleteMatch[1]);
+          const idx = memoryState.orders.findIndex((o) => o.id === id && !o.deleted_at);
+          if (idx === -1) {
+            return jsonResponse({ error: 'Order not found or already deleted.' }, 404);
+          }
+
+          const order = memoryState.orders[idx];
+          const isShippedOrDelivered =
+            order.status === 'Shipped' || order.status === 'Delivered';
+          const alreadyRestored =
+            Boolean(order.stock_restored) || order.status === 'Cancelled';
+
+          let stockAction:
+            | 'restored_available'
+            | 'released_reserved'
+            | 'kept_shipped'
+            | 'already_restored'
+            | 'none' = 'none';
+          let restoredUnits = 0;
+
+          if (isShippedOrDelivered) {
+            stockAction = 'kept_shipped';
+          } else if (alreadyRestored) {
+            stockAction = 'already_restored';
+          } else if (order.stock_deducted) {
+            for (const item of order.items || []) {
+              const p = memoryState.products.find((pr) => pr.id === item.product_id);
+              if (p && p.inventory.size_stock) {
+                const prevAvail = p.inventory.available_stock;
+                const prevRes = p.inventory.reserved_stock;
+                const sz = item.selected_size || 'Small';
+                p.inventory.size_stock[sz] = (p.inventory.size_stock[sz] || 0) + item.quantity;
+                p.inventory.available_stock = Object.values(p.inventory.size_stock).reduce(
+                  (s: number, n: any) => s + Number(n || 0),
+                  0
+                );
+                p.inventory.sold_quantity = Math.max(0, p.inventory.sold_quantity - item.quantity);
+                p.inventory.stock_status = computeStockStatus(
+                  p.inventory.available_stock,
+                  p.inventory.low_stock_threshold
+                );
+                memoryState.transactions.unshift({
+                  id: Date.now() + p.id,
+                  product_id: p.id,
+                  product_name: p.name,
+                  product_sku: p.sku,
+                  order_id: order.id,
+                  order_number: order.order_number,
+                  change_type: 'order_deleted',
+                  quantity_delta: item.quantity,
+                  previous_available: prevAvail,
+                  new_available: p.inventory.available_stock,
+                  previous_reserved: prevRes,
+                  new_reserved: prevRes,
+                  note: `Order #${order.order_number} deleted (${order.status}, unshipped) — restored ${item.quantity} unit(s)`,
+                  performed_by: authedAdmin.name,
+                  created_at: new Date().toISOString().replace('T', ' ').slice(0, 19),
+                });
+                restoredUnits += Number(item.quantity || 0);
+              }
+            }
+            order.stock_deducted = false;
+            order.stock_reserved = false;
+            order.stock_restored = true;
+            stockAction = 'restored_available';
+          } else if (order.stock_reserved) {
+            for (const item of order.items || []) {
+              const p = memoryState.products.find((pr) => pr.id === item.product_id);
+              if (p) {
+                const prevAvail = p.inventory.available_stock;
+                const prevRes = p.inventory.reserved_stock;
+                p.inventory.reserved_stock = Math.max(
+                  0,
+                  p.inventory.reserved_stock - item.quantity
+                );
+                memoryState.transactions.unshift({
+                  id: Date.now() + p.id,
+                  product_id: p.id,
+                  product_name: p.name,
+                  product_sku: p.sku,
+                  order_id: order.id,
+                  order_number: order.order_number,
+                  change_type: 'order_deleted',
+                  quantity_delta: 0,
+                  previous_available: prevAvail,
+                  new_available: prevAvail,
+                  previous_reserved: prevRes,
+                  new_reserved: p.inventory.reserved_stock,
+                  note: `Pending Order #${order.order_number} deleted — released ${item.quantity} reserved unit(s)`,
+                  performed_by: authedAdmin.name,
+                  created_at: new Date().toISOString().replace('T', ' ').slice(0, 19),
+                });
+                restoredUnits += Number(item.quantity || 0);
+              }
+            }
+            order.stock_reserved = false;
+            order.stock_restored = true;
+            stockAction = 'released_reserved';
+          }
+
+          const deletedAt = new Date().toISOString().replace('T', ' ').slice(0, 19);
+          const deletedBy = authedAdmin.email || authedAdmin.name || 'Admin';
+
+          if (env.DB) {
+            await env.DB.prepare(
+              `UPDATE orders
+               SET deleted_at = ?, deleted_by = ?, stock_deducted = ?, stock_reserved = ?, stock_restored = ?, updated_at = datetime('now')
+               WHERE id = ?`
+            )
+              .bind(
+                deletedAt,
+                deletedBy,
+                order.stock_deducted ? 1 : 0,
+                order.stock_reserved ? 1 : 0,
+                order.stock_restored ? 1 : 0,
+                id
+              )
+              .run();
+          }
+
+          memoryState.orders = memoryState.orders.filter((o) => o.id !== id);
+          await saveAppStateToD1(env.DB, 'products', memoryState.products);
+          await saveAppStateToD1(env.DB, 'transactions', memoryState.transactions);
+
+          const actionDetail =
+            stockAction === 'restored_available'
+              ? `Restored ${restoredUnits} unit(s) to available stock.`
+              : stockAction === 'released_reserved'
+                ? `Released ${restoredUnits} reserved unit(s).`
+                : stockAction === 'kept_shipped'
+                  ? 'Stock was not restored because this order was already shipped/delivered.'
+                  : 'Stock was already restored previously.';
+
+          return jsonResponse({
+            persisted: Boolean(env.DB),
+            deleted: true,
+            id,
+            order_number: order.order_number,
+            stock_action: stockAction,
+            restored_units: restoredUnits,
+            message: `Order #${order.order_number} deleted successfully. ${actionDetail}`,
+          });
         }
 
         // 11. Admin Settings

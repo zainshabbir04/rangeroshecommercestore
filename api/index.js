@@ -1096,7 +1096,7 @@ export default function handler(req, res) {
 
     // 10. Admin Orders
     if (pathname === '/api/admin/orders' && method === 'GET') {
-      let orders = [...state.orders];
+      let orders = state.orders.filter((o) => !o.deleted_at);
       const status = urlObj.searchParams.get('status');
       const search = urlObj.searchParams.get('search');
       if (status && status !== 'All') {
@@ -1117,7 +1117,7 @@ export default function handler(req, res) {
     const orderStatusMatch = pathname.match(/^\/api\/admin\/orders\/(\d+)\/status$/);
     if (orderStatusMatch && method === 'PATCH') {
       const id = Number(orderStatusMatch[1]);
-      const idx = state.orders.findIndex((o) => o.id === id);
+      const idx = state.orders.findIndex((o) => o.id === id && !o.deleted_at);
       if (idx === -1) return res.status(404).json({ error: 'Order not found' });
       const order = state.orders[idx];
       const status = body.status;
@@ -1142,12 +1142,53 @@ export default function handler(req, res) {
         }
         order.stock_deducted = true;
         order.stock_reserved = false;
+        order.stock_restored = false;
       }
 
       order.status = status;
       state.orders[idx] = order;
       saveCloudState(state);
       return res.status(200).json({ order });
+    }
+
+    const orderDeleteMatch = pathname.match(/^\/api\/admin\/orders\/(\d+)$/);
+    if (orderDeleteMatch && method === 'DELETE') {
+      const id = Number(orderDeleteMatch[1]);
+      const idx = state.orders.findIndex((o) => o.id === id && !o.deleted_at);
+      if (idx === -1) return res.status(404).json({ error: 'Order not found or already deleted.' });
+      const order = state.orders[idx];
+      const isShipped = order.status === 'Shipped' || order.status === 'Delivered';
+      const alreadyRestored = Boolean(order.stock_restored) || order.status === 'Cancelled';
+      if (!isShipped && !alreadyRestored) {
+        for (const item of order.items || []) {
+          const p = state.products.find((pr) => pr.id === item.product_id);
+          if (p && p.inventory.size_stock) {
+            const sz = item.selected_size || 'Small';
+            if (order.stock_deducted) {
+              p.inventory.size_stock[sz] = (p.inventory.size_stock[sz] || 0) + item.quantity;
+              p.inventory.available_stock = Object.values(p.inventory.size_stock).reduce(
+                (s, n) => s + n,
+                0
+              );
+              p.inventory.sold_quantity = Math.max(0, p.inventory.sold_quantity - item.quantity);
+            } else if (order.stock_reserved) {
+              p.inventory.reserved_stock = Math.max(0, p.inventory.reserved_stock - item.quantity);
+            }
+          }
+        }
+        order.stock_deducted = false;
+        order.stock_reserved = false;
+        order.stock_restored = true;
+      }
+      order.deleted_at = new Date().toISOString();
+      state.orders[idx] = order;
+      saveCloudState(state);
+      return res.status(200).json({
+        deleted: true,
+        id,
+        order_number: order.order_number,
+        message: `Order #${order.order_number} deleted successfully.`,
+      });
     }
 
     // 11. Admin Settings

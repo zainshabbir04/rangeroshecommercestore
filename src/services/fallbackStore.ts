@@ -740,7 +740,7 @@ export const fallbackStore = {
   },
 
   lookupOrder(orderNumber: string) {
-    const orders = getOrders();
+    const orders = getOrders().filter((o) => !o.deleted_at);
     const order = orders.find(
       (o) => o.order_number.toUpperCase() === orderNumber.trim().toUpperCase()
     );
@@ -839,7 +839,7 @@ export const fallbackStore = {
 
   getDashboard(range = 'all'): DashboardData {
     const products = getProducts();
-    const allOrders = getOrders();
+    const allOrders = getOrders().filter((o) => !o.deleted_at);
     const daysLimit =
       range === '7d' ? 7 : range === '30d' ? 30 : range === '90d' ? 90 : null;
     const cutoffMs = daysLimit ? Date.now() - daysLimit * 24 * 60 * 60 * 1000 : null;
@@ -1165,8 +1165,10 @@ export const fallbackStore = {
     search?: string;
     date_from?: string;
     date_to?: string;
+    page?: number;
+    limit?: number;
   }) {
-    let orders = getOrders();
+    let orders = getOrders().filter((o) => !o.deleted_at);
     if (params?.status && params.status !== 'All') {
       orders = orders.filter((o) => o.status === params.status);
     }
@@ -1186,7 +1188,150 @@ export const fallbackStore = {
           String(o.city || '').toLowerCase().includes(q)
       );
     }
-    return { orders };
+    const total = orders.length;
+    const hasPagination = Boolean(params?.page || params?.limit);
+    const limit = hasPagination ? Math.max(1, Number(params?.limit) || 15) : Math.max(total, 1);
+    const totalPages = Math.max(1, Math.ceil(total / limit));
+    const page = hasPagination ? Math.min(Math.max(1, Number(params?.page) || 1), totalPages) : 1;
+    const start = (page - 1) * limit;
+    return {
+      orders: hasPagination ? orders.slice(start, start + limit) : orders,
+      pagination: { page, limit, total, total_pages: totalPages },
+    };
+  },
+
+  deleteOrder(id: number) {
+    const orders = getOrders();
+    const products = getProducts();
+    const txs = getTransactions();
+    const idx = orders.findIndex((o) => o.id === Number(id) && !o.deleted_at);
+    if (idx === -1) throw new Error('Order not found or already deleted.');
+    const order = orders[idx];
+    const isShipped = order.status === 'Shipped' || order.status === 'Delivered';
+    const alreadyRestored = Boolean(order.stock_restored) || order.status === 'Cancelled';
+    let stockAction:
+      | 'restored_available'
+      | 'released_reserved'
+      | 'kept_shipped'
+      | 'already_restored'
+      | 'none' = 'none';
+    let restoredUnits = 0;
+
+    if (isShipped) {
+      stockAction = 'kept_shipped';
+    } else if (alreadyRestored) {
+      stockAction = 'already_restored';
+    } else if (order.stock_deducted) {
+      for (const item of order.items || []) {
+        const p = products.find((pr) => pr.id === item.product_id);
+        if (p && p.inventory.size_stock) {
+          const prevAvail = p.inventory.available_stock;
+          const prevRes = p.inventory.reserved_stock;
+          const sz = item.selected_size || 'Small';
+          p.inventory.size_stock[sz] = (p.inventory.size_stock[sz] || 0) + item.quantity;
+          p.inventory.available_stock = Object.values(p.inventory.size_stock).reduce(
+            (s, n) => s + n,
+            0
+          );
+          p.inventory.sold_quantity = Math.max(0, p.inventory.sold_quantity - item.quantity);
+          p.inventory.stock_status = computeStockStatus(
+            p.inventory.available_stock,
+            p.inventory.low_stock_threshold
+          );
+          txs.unshift({
+            id: Date.now() + p.id,
+            product_id: p.id,
+            product_name: p.name,
+            product_sku: p.sku,
+            order_id: order.id,
+            order_number: order.order_number,
+            change_type: 'order_deleted',
+            quantity_delta: item.quantity,
+            previous_available: prevAvail,
+            new_available: p.inventory.available_stock,
+            previous_reserved: prevRes,
+            new_reserved: prevRes,
+            note: `Order #${order.order_number} deleted (${order.status}, unshipped) — restored ${item.quantity} unit(s)`,
+            performed_by: 'Admin',
+            created_at: new Date().toISOString().replace('T', ' ').slice(0, 19),
+          });
+          markProductModified(p.id);
+          restoredUnits += Number(item.quantity || 0);
+        }
+      }
+      order.stock_deducted = false;
+      order.stock_reserved = false;
+      order.stock_restored = true;
+      stockAction = 'restored_available';
+    } else if (order.stock_reserved) {
+      for (const item of order.items || []) {
+        const p = products.find((pr) => pr.id === item.product_id);
+        if (p) {
+          const prevAvail = p.inventory.available_stock;
+          const prevRes = p.inventory.reserved_stock;
+          p.inventory.reserved_stock = Math.max(0, p.inventory.reserved_stock - item.quantity);
+          txs.unshift({
+            id: Date.now() + p.id,
+            product_id: p.id,
+            product_name: p.name,
+            product_sku: p.sku,
+            order_id: order.id,
+            order_number: order.order_number,
+            change_type: 'order_deleted',
+            quantity_delta: 0,
+            previous_available: prevAvail,
+            new_available: prevAvail,
+            previous_reserved: prevRes,
+            new_reserved: p.inventory.reserved_stock,
+            note: `Pending Order #${order.order_number} deleted — released ${item.quantity} reserved unit(s)`,
+            performed_by: 'Admin',
+            created_at: new Date().toISOString().replace('T', ' ').slice(0, 19),
+          });
+          markProductModified(p.id);
+          restoredUnits += Number(item.quantity || 0);
+        }
+      }
+      order.stock_reserved = false;
+      order.stock_restored = true;
+      stockAction = 'released_reserved';
+    }
+
+    order.deleted_at = new Date().toISOString().replace('T', ' ').slice(0, 19);
+    order.deleted_by = 'Admin';
+    orders[idx] = order;
+    saveToStorage(STORAGE_KEYS.ORDERS, orders);
+    saveToStorage(STORAGE_KEYS.PRODUCTS, products);
+    saveToStorage(STORAGE_KEYS.TRANSACTIONS, txs);
+
+    const actionDetail =
+      stockAction === 'restored_available'
+        ? `Restored ${restoredUnits} unit(s) to available stock.`
+        : stockAction === 'released_reserved'
+          ? `Released ${restoredUnits} reserved unit(s).`
+          : stockAction === 'kept_shipped'
+            ? 'Stock was not restored because this order was already shipped/delivered.'
+            : 'Stock was already restored previously.';
+
+    return {
+      deleted: true,
+      id: order.id,
+      order_number: order.order_number,
+      stock_action: stockAction,
+      restored_units: restoredUnits,
+      message: `Order #${order.order_number} deleted successfully. ${actionDetail}`,
+    };
+  },
+
+  markOrderDeletedLocal(id: number) {
+    const orders = getOrders();
+    const idx = orders.findIndex((o) => o.id === Number(id));
+    if (idx >= 0) {
+      orders[idx] = {
+        ...orders[idx],
+        deleted_at: new Date().toISOString(),
+      };
+      saveToStorage(STORAGE_KEYS.ORDERS, orders);
+    }
   },
 
   updateOrderStatus(id: number, status: any) {
@@ -1270,4 +1415,11 @@ export const fallbackStore = {
   getDirtyMeta,
   clearProductDirty,
   clearSettingsDirty,
+  clearAllDirty() {
+    saveDirtyMeta({
+      settingsModified: false,
+      productsModified: {},
+      deletedProductIds: {},
+    });
+  },
 };

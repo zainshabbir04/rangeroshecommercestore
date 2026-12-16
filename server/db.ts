@@ -63,7 +63,9 @@ export function parseSizeStock(
 export function initializeDatabase(): void {
   const schemaPath = path.resolve(ROOT_DIR, 'supabase', 'schema.sql');
   const schemaSql = fs.readFileSync(schemaPath, 'utf-8');
-  db.exec(schemaSql);
+  // Execute table creation first; indexes referencing migrated columns are created right after migrations
+  const [tablesPart] = schemaSql.split('-- PERFORMANCE INDEXES');
+  db.exec(tablesPart || schemaSql);
 
   // Safe migration: ensure inventory table has size_stock_json column
   const invCols = db.prepare(`PRAGMA table_info(inventory)`).all() as Array<{ name: string }>;
@@ -83,6 +85,33 @@ export function initializeDatabase(): void {
   if (!settingsCols.some((c) => c.name === 'coming_soon_mode')) {
     db.exec(`ALTER TABLE store_settings ADD COLUMN coming_soon_mode INTEGER NOT NULL DEFAULT 0;`);
   }
+
+  // Safe migration: ensure orders table has soft-delete & stock restoration tracking columns
+  const orderCols = db.prepare(`PRAGMA table_info(orders)`).all() as Array<{ name: string }>;
+  if (!orderCols.some((c) => c.name === 'stock_restored')) {
+    db.exec(`ALTER TABLE orders ADD COLUMN stock_restored INTEGER NOT NULL DEFAULT 0;`);
+    db.exec(`UPDATE orders SET stock_restored = 1 WHERE status = 'Cancelled' AND stock_deducted = 0 AND stock_reserved = 0;`);
+  }
+  if (!orderCols.some((c) => c.name === 'deleted_at')) {
+    db.exec(`ALTER TABLE orders ADD COLUMN deleted_at TEXT DEFAULT NULL;`);
+  }
+  if (!orderCols.some((c) => c.name === 'deleted_by')) {
+    db.exec(`ALTER TABLE orders ADD COLUMN deleted_by TEXT DEFAULT NULL;`);
+  }
+
+  // Ensure secondary performance indexes exist on both new and migrated databases
+  db.exec(`
+    CREATE INDEX IF NOT EXISTS idx_product_images_product_id ON product_images(product_id, is_primary DESC, sort_order ASC);
+    CREATE INDEX IF NOT EXISTS idx_product_variants_product_id ON product_variants(product_id);
+    CREATE INDEX IF NOT EXISTS idx_inventory_transactions_product_id ON inventory_transactions(product_id, id DESC);
+    CREATE INDEX IF NOT EXISTS idx_inventory_transactions_order_id ON inventory_transactions(order_id);
+    CREATE INDEX IF NOT EXISTS idx_customers_phone ON customers(phone);
+    CREATE INDEX IF NOT EXISTS idx_orders_deleted_status_created ON orders(deleted_at, status, created_at DESC);
+    CREATE INDEX IF NOT EXISTS idx_orders_customer_id ON orders(customer_id);
+    CREATE INDEX IF NOT EXISTS idx_orders_customer_phone ON orders(customer_phone);
+    CREATE INDEX IF NOT EXISTS idx_order_items_order_id ON order_items(order_id);
+    CREATE INDEX IF NOT EXISTS idx_product_reviews_slug ON product_reviews(product_slug);
+  `);
 
   // Sync original logo and product images/videos to public/assets non-destructively
   const assetMap = syncOriginalAssetsToPublic(ROOT_DIR);

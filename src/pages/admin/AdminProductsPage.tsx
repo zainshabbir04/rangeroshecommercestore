@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import {
   Plus,
   Minus,
@@ -13,10 +13,12 @@ import {
   AlertTriangle,
   Image as ImageIcon,
   Video,
+  Search,
+  ChevronLeft,
+  ChevronRight,
 } from 'lucide-react';
 import { Product, STANDARD_SIZES } from '../../types';
 import { api, formatPrice } from '../../services/api';
-import { useStore } from '../../context/StoreContext';
 import { UniversalVideoPlayer } from '../../components/common/UniversalVideoPlayer';
 
 interface ProductFormState {
@@ -92,9 +94,12 @@ const SHORT_SIZE_LABEL: Record<string, string> = {
 };
 
 export const AdminProductsPage: React.FC = () => {
-  const { refreshStorefront } = useStore();
   const [products, setProducts] = useState<Product[]>([]);
   const [loading, setLoading] = useState(true);
+  const [searchTerm, setSearchTerm] = useState('');
+  const [categoryFilter, setCategoryFilter] = useState('All');
+  const [page, setPage] = useState(1);
+  const pageSize = 10;
 
   const [editorOpen, setEditorOpen] = useState(false);
   const [form, setForm] = useState<ProductFormState>(EMPTY_FORM);
@@ -103,6 +108,8 @@ export const AdminProductsPage: React.FC = () => {
   const [uploadingVideo, setUploadingVideo] = useState(false);
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
+  const [busyStockKey, setBusyStockKey] = useState<string | null>(null);
+  const [busyToggleKey, setBusyToggleKey] = useState<string | null>(null);
 
   // Confirmation Dialog state for Delete Product
   const [productToDelete, setProductToDelete] = useState<Product | null>(null);
@@ -111,11 +118,19 @@ export const AdminProductsPage: React.FC = () => {
     type: 'success' | 'error';
     text: string;
   } | null>(null);
+  const toastTimerRef = useRef<number | null>(null);
 
-  const showToast = (text: string, type: 'success' | 'error' = 'success') => {
+  const showToast = useCallback((text: string, type: 'success' | 'error' = 'success') => {
     setSaveFeedback({ type, text });
-    setTimeout(() => setSaveFeedback(null), 4500);
-  };
+    if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
+    toastTimerRef.current = window.setTimeout(() => setSaveFeedback(null), 4500);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
+    };
+  }, []);
 
   const loadProducts = useCallback(async (silent = false) => {
     if (!silent) setLoading(true);
@@ -129,25 +144,47 @@ export const AdminProductsPage: React.FC = () => {
     } finally {
       if (!silent) setLoading(false);
     }
-  }, []);
+  }, [showToast]);
 
   useEffect(() => {
     loadProducts(false);
   }, [loadProducts]);
 
   useEffect(() => {
-    const handleSync = () => {
+    const handleStorage = () => {
       loadProducts(true);
     };
-    window.addEventListener('rer-store-sync', handleSync);
-    window.addEventListener('storage', handleSync);
-    window.addEventListener('focus', handleSync);
+    window.addEventListener('storage', handleStorage);
     return () => {
-      window.removeEventListener('rer-store-sync', handleSync);
-      window.removeEventListener('storage', handleSync);
-      window.removeEventListener('focus', handleSync);
+      window.removeEventListener('storage', handleStorage);
     };
   }, [loadProducts]);
+
+  const categories = React.useMemo(
+    () => Array.from(new Set(products.map((p) => p.category).filter(Boolean))),
+    [products]
+  );
+
+  const filteredProducts = React.useMemo(() => {
+    const q = searchTerm.trim().toLowerCase();
+    return products.filter((p) => {
+      if (categoryFilter !== 'All' && p.category !== categoryFilter) return false;
+      if (!q) return true;
+      return (
+        p.name.toLowerCase().includes(q) ||
+        p.sku.toLowerCase().includes(q) ||
+        p.category.toLowerCase().includes(q) ||
+        p.color_name.toLowerCase().includes(q)
+      );
+    });
+  }, [products, searchTerm, categoryFilter]);
+
+  const totalPages = Math.max(1, Math.ceil(filteredProducts.length / pageSize));
+  const safePage = Math.min(page, totalPages);
+  const paginatedProducts = React.useMemo(() => {
+    const start = (safePage - 1) * pageSize;
+    return filteredProducts.slice(start, start + pageSize);
+  }, [filteredProducts, safePage]);
 
   const openCreateModal = () => {
     const existingSkus = new Set(products.map((p) => String(p.sku || '').toUpperCase()));
@@ -232,6 +269,9 @@ export const AdminProductsPage: React.FC = () => {
   ) => {
     const currentVal = Number(prod.inventory.size_stock?.[size] ?? 0);
     if (mode === 'decrease' && currentVal <= 0) return;
+    const key = `${prod.id}::${size}`;
+    if (busyStockKey === key) return;
+    setBusyStockKey(key);
     try {
       const res = await api.adjustInventory(prod.id, {
         mode,
@@ -240,9 +280,12 @@ export const AdminProductsPage: React.FC = () => {
         note: `Quick ${mode} (1 unit) for ${size} from Products table`,
       });
       setProducts((prev) => prev.map((p) => (p.id === prod.id ? res.product : p)));
-      await refreshStorefront();
+      const nextVal = Number(res.product.inventory.size_stock?.[size] ?? 0);
+      showToast(`Updated ${size} stock for "${prod.name}" to ${nextVal} units.`);
     } catch (err: any) {
       showToast(err?.message || `Failed to update ${size} stock for "${prod.name}".`, 'error');
+    } finally {
+      setBusyStockKey(null);
     }
   };
 
@@ -379,8 +422,6 @@ export const AdminProductsPage: React.FC = () => {
       }
 
       setEditorOpen(false);
-      await loadProducts(true);
-      await refreshStorefront();
     } catch (err: any) {
       setFormError(err.message || 'Failed to save product');
     } finally {
@@ -392,6 +433,9 @@ export const AdminProductsPage: React.FC = () => {
     prod: Product,
     field: 'is_published' | 'is_featured'
   ) => {
+    const key = `${prod.id}::${field}`;
+    if (busyToggleKey === key) return;
+    setBusyToggleKey(key);
     try {
       const res = await api.updateProduct(prod.id, {
         [field]: !prod[field],
@@ -400,14 +444,15 @@ export const AdminProductsPage: React.FC = () => {
       showToast(
         `Updated "${prod.name}" (${field === 'is_published' ? (!prod.is_published ? 'Published' : 'Unpublished') : !prod.is_featured ? 'Featured' : 'Unfeatured'}).`
       );
-      await refreshStorefront();
     } catch (err: any) {
       showToast(err?.message || `Failed to update "${prod.name}".`, 'error');
+    } finally {
+      setBusyToggleKey(null);
     }
   };
 
   const confirmDeleteProduct = async () => {
-    if (!productToDelete) return;
+    if (!productToDelete || deleting) return;
     setDeleting(true);
     try {
       const deletedName = productToDelete.name;
@@ -415,7 +460,6 @@ export const AdminProductsPage: React.FC = () => {
       setProducts((prev) => prev.filter((p) => p.id !== productToDelete.id));
       setProductToDelete(null);
       showToast(`Deleted "${deletedName}" from the catalog.`);
-      await refreshStorefront();
     } catch (err: any) {
       showToast(err?.message || 'Failed to delete product.', 'error');
     } finally {
@@ -448,21 +492,84 @@ export const AdminProductsPage: React.FC = () => {
 
       {saveFeedback && (
         <div
-          className={`p-3.5 rounded-xs text-xs font-semibold flex items-center gap-2 ${
+          className={`p-3.5 rounded-xs text-xs font-semibold flex items-center justify-between gap-2 ${
             saveFeedback.type === 'success'
               ? 'bg-[#2E6F73]/15 text-[#2E6F73] border border-[#2E6F73]/30'
               : 'bg-red-50 text-red-700 border border-red-200'
           }`}
         >
-          <Check className="w-4 h-4 shrink-0" />
-          <span>{saveFeedback.text}</span>
+          <div className="flex items-center gap-2">
+            {saveFeedback.type === 'success' ? (
+              <Check className="w-4 h-4 shrink-0" />
+            ) : (
+              <AlertTriangle className="w-4 h-4 shrink-0" />
+            )}
+            <span>{saveFeedback.text}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setSaveFeedback(null)}
+            className="underline cursor-pointer shrink-0"
+          >
+            Dismiss
+          </button>
         </div>
       )}
+
+      {/* Search & Category Filter Bar */}
+      <div className="bg-white border border-[#E5D9C5] p-3.5 rounded-xs flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
+        <div className="relative flex-1">
+          <Search className="w-4 h-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2" />
+          <input
+            type="text"
+            value={searchTerm}
+            onChange={(e) => {
+              setSearchTerm(e.target.value);
+              setPage(1);
+            }}
+            placeholder="Search products by Name, SKU, Category, or Color..."
+            className="w-full pl-9 pr-3 py-2 bg-[#FAF6F0] border border-[#E5D9C5] rounded-xs text-xs focus:outline-none focus:border-[#3A1042]"
+          />
+        </div>
+        <select
+          value={categoryFilter}
+          onChange={(e) => {
+            setCategoryFilter(e.target.value);
+            setPage(1);
+          }}
+          aria-label="Filter products by category"
+          className="py-2 px-3 bg-[#FAF6F0] border border-[#E5D9C5] rounded-xs text-xs font-semibold text-[#161F33] sm:w-56"
+        >
+          <option value="All">All Categories ({products.length})</option>
+          {categories.map((cat) => (
+            <option key={cat} value={cat}>
+              {cat}
+            </option>
+          ))}
+        </select>
+        {(searchTerm || categoryFilter !== 'All') && (
+          <button
+            type="button"
+            onClick={() => {
+              setSearchTerm('');
+              setCategoryFilter('All');
+              setPage(1);
+            }}
+            className="text-xs text-[#8C2D56] font-semibold hover:underline cursor-pointer px-2"
+          >
+            Reset
+          </button>
+        )}
+      </div>
 
       {/* Products Table */}
       <div className="bg-white border border-[#E5D9C5] rounded-xs overflow-hidden">
         {loading ? (
           <div className="p-12 text-center text-xs text-[#161F33]/60">Loading catalog...</div>
+        ) : paginatedProducts.length === 0 ? (
+          <div className="p-12 text-center text-xs text-[#161F33]/65">
+            No products match your current filter.
+          </div>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse text-xs">
@@ -479,7 +586,7 @@ export const AdminProductsPage: React.FC = () => {
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#E5D9C5]">
-                {products.map((prod) => (
+                {paginatedProducts.map((prod) => (
                   <tr key={prod.id} className="hover:bg-[#FAF6F0]/70 transition-colors">
                     <td className="py-3 px-3">
                       <div className="flex items-center gap-2.5">
@@ -528,6 +635,7 @@ export const AdminProductsPage: React.FC = () => {
                       <div className="grid grid-cols-2 gap-1">
                         {STANDARD_SIZES.map((sz) => {
                           const st = Number(prod.inventory.size_stock?.[sz] ?? 0);
+                          const isStockBusy = busyStockKey === `${prod.id}::${sz}`;
                           return (
                             <div
                               key={sz}
@@ -540,7 +648,7 @@ export const AdminProductsPage: React.FC = () => {
                               <div className="inline-flex items-center gap-0.5 shrink-0">
                                 <button
                                   type="button"
-                                  disabled={st <= 0}
+                                  disabled={isStockBusy || st <= 0}
                                   onClick={() => handleQuickTableSizeDelta(prod, sz, 'decrease')}
                                   className="w-5 h-5 rounded bg-[#8C2D56] hover:bg-[#6e2142] disabled:opacity-35 text-white flex items-center justify-center cursor-pointer"
                                   title={`Decrease ${sz}`}
@@ -556,8 +664,9 @@ export const AdminProductsPage: React.FC = () => {
                                 </span>
                                 <button
                                   type="button"
+                                  disabled={isStockBusy}
                                   onClick={() => handleQuickTableSizeDelta(prod, sz, 'increase')}
-                                  className="w-5 h-5 rounded bg-[#2E6F73] hover:bg-[#23585B] text-white flex items-center justify-center cursor-pointer"
+                                  className="w-5 h-5 rounded bg-[#2E6F73] hover:bg-[#23585B] disabled:opacity-35 text-white flex items-center justify-center cursor-pointer"
                                   title={`Increase ${sz}`}
                                 >
                                   <Plus className="w-2.5 h-2.5" />
@@ -586,8 +695,9 @@ export const AdminProductsPage: React.FC = () => {
                     <td className="py-3 px-2 text-center">
                       <button
                         type="button"
+                        disabled={busyToggleKey === `${prod.id}::is_featured`}
                         onClick={() => handleQuickToggle(prod, 'is_featured')}
-                        className={`p-1.5 rounded-full cursor-pointer transition-colors ${
+                        className={`p-1.5 rounded-full cursor-pointer transition-colors disabled:opacity-45 ${
                           prod.is_featured
                             ? 'bg-[#B8862D]/20 text-[#B8862D]'
                             : 'bg-gray-100 text-gray-400'
@@ -601,8 +711,9 @@ export const AdminProductsPage: React.FC = () => {
                     <td className="py-3 px-2 text-center">
                       <button
                         type="button"
+                        disabled={busyToggleKey === `${prod.id}::is_published`}
                         onClick={() => handleQuickToggle(prod, 'is_published')}
-                        className={`p-1.5 rounded-full cursor-pointer transition-colors ${
+                        className={`p-1.5 rounded-full cursor-pointer transition-colors disabled:opacity-45 ${
                           prod.is_published
                             ? 'bg-[#2E6F73]/15 text-[#2E6F73]'
                             : 'bg-gray-100 text-gray-400'
@@ -639,6 +750,41 @@ export const AdminProductsPage: React.FC = () => {
                 ))}
               </tbody>
             </table>
+          </div>
+        )}
+
+        {!loading && filteredProducts.length > 0 && (
+          <div className="px-4 py-3 bg-[#FAF6F0] border-t border-[#E5D9C5] flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-[#161F33]/75">
+            <span>
+              Showing <strong>{(safePage - 1) * pageSize + 1}</strong>–
+              <strong>{Math.min(safePage * pageSize, filteredProducts.length)}</strong> of{' '}
+              <strong>{filteredProducts.length}</strong> products
+            </span>
+            {totalPages > 1 && (
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  disabled={safePage <= 1}
+                  onClick={() => setPage((p) => Math.max(1, p - 1))}
+                  className="px-2.5 py-1 bg-white border border-[#E5D9C5] rounded-xs font-semibold inline-flex items-center gap-1 hover:border-[#3A1042] disabled:opacity-40 cursor-pointer"
+                >
+                  <ChevronLeft className="w-3.5 h-3.5" />
+                  <span>Prev</span>
+                </button>
+                <span className="font-mono font-bold text-[#3A1042]">
+                  Page {safePage} / {totalPages}
+                </span>
+                <button
+                  type="button"
+                  disabled={safePage >= totalPages}
+                  onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                  className="px-2.5 py-1 bg-white border border-[#E5D9C5] rounded-xs font-semibold inline-flex items-center gap-1 hover:border-[#3A1042] disabled:opacity-40 cursor-pointer"
+                >
+                  <span>Next</span>
+                  <ChevronRight className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            )}
           </div>
         )}
       </div>
@@ -709,11 +855,17 @@ export const AdminProductsPage: React.FC = () => {
                   <input
                     type="text"
                     required
+                    list="rer-product-categories"
                     value={form.category}
                     onChange={(e) => setForm({ ...form, category: e.target.value })}
                     placeholder="2-Piece Stitched Suit"
                     className="w-full p-2.5 bg-[#FAF6F0] border border-[#E5D9C5] rounded-xs"
                   />
+                  <datalist id="rer-product-categories">
+                    {categories.map((c) => (
+                      <option key={c} value={c} />
+                    ))}
+                  </datalist>
                 </div>
 
                 <div>
@@ -1134,15 +1286,16 @@ export const AdminProductsPage: React.FC = () => {
               <div className="flex items-center justify-end gap-3 pt-4 border-t border-[#E5D9C5]">
                 <button
                   type="button"
+                  disabled={saving}
                   onClick={() => setEditorOpen(false)}
-                  className="px-5 py-2.5 border border-[#E5D9C5] rounded-xs font-semibold hover:bg-[#FAF6F0] cursor-pointer"
+                  className="px-5 py-2.5 border border-[#E5D9C5] rounded-xs font-semibold hover:bg-[#FAF6F0] cursor-pointer disabled:opacity-50"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  disabled={saving}
-                  className="px-6 py-2.5 bg-[#3A1042] hover:bg-[#8C2D56] text-white font-semibold uppercase tracking-wider rounded-xs flex items-center gap-1.5 cursor-pointer"
+                  disabled={saving || uploadingImages || uploadingVideo}
+                  className="px-6 py-2.5 bg-[#3A1042] hover:bg-[#8C2D56] text-white font-semibold uppercase tracking-wider rounded-xs flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
                 >
                   <Check className="w-4 h-4" />
                   <span>{saving ? 'Saving...' : 'Save Product'}</span>

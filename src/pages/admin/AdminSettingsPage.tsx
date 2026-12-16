@@ -13,12 +13,13 @@ function normalizeSocialUrl(val?: string): string {
 }
 
 export const AdminSettingsPage: React.FC = () => {
-  const { settings, refreshStorefront } = useStore();
+  const { settings } = useStore();
   const { admin } = useAuth();
   const [form, setForm] = useState<Partial<StoreSettings>>({});
   const [paymentMethodsText, setPaymentMethodsText] = useState('');
   const [saving, setSaving] = useState(false);
   const [uploadingLogo, setUploadingLogo] = useState(false);
+  const [restoringLogo, setRestoringLogo] = useState(false);
   const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(
     null
   );
@@ -66,7 +67,7 @@ export const AdminSettingsPage: React.FC = () => {
 
   const handleLogoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = e.target.files;
-    if (!files || files.length === 0) return;
+    if (!files || files.length === 0 || uploadingLogo) return;
     setUploadingLogo(true);
     setFeedback(null);
     try {
@@ -76,7 +77,6 @@ export const AdminSettingsPage: React.FC = () => {
         const updatedForm = { ...form, logo_url: uploadedLogoUrl };
         setForm(updatedForm);
         await api.updateSettings(updatedForm);
-        await refreshStorefront();
         setFeedback({
           type: 'success',
           text: 'New logo uploaded and immediately applied to the Storefront & Admin Dashboard!',
@@ -91,25 +91,40 @@ export const AdminSettingsPage: React.FC = () => {
   };
 
   const handleRestoreOriginalLogo = async () => {
+    if (restoringLogo || uploadingLogo) return;
+    setRestoringLogo(true);
+    setFeedback(null);
     const defaultLogo = '/assets/logo/rang-e-rosh-logo-v2.jpg';
     const updatedForm = { ...form, logo_url: defaultLogo };
     setForm(updatedForm);
     try {
       await api.updateSettings(updatedForm);
-      await refreshStorefront();
       setFeedback({
         type: 'success',
         text: 'Original Rang e Rosh logo restored across Storefront & Admin Dashboard!',
       });
     } catch (err: any) {
       setFeedback({ type: 'error', text: err.message || 'Failed to restore logo' });
+    } finally {
+      setRestoringLogo(false);
     }
   };
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
-    setSaving(true);
+    if (saving) return;
     setFeedback(null);
+
+    const whatsappDigits = String(form.whatsapp_number || '').replace(/\D/g, '');
+    if (whatsappDigits.length < 10) {
+      setFeedback({
+        type: 'error',
+        text: 'Please enter a valid WhatsApp order confirmation number (at least 10 digits).',
+      });
+      return;
+    }
+
+    setSaving(true);
     try {
       const methods = paymentMethodsText
         .split(',')
@@ -140,7 +155,6 @@ export const AdminSettingsPage: React.FC = () => {
         setForm(res.settings);
         setPaymentMethodsText((res.settings.payment_methods || []).join(', '));
       }
-      await refreshStorefront();
       setFeedback({
         type: 'success',
         text: 'Store settings and homepage promotional content updated successfully!',
@@ -194,17 +208,28 @@ export const AdminSettingsPage: React.FC = () => {
               className="w-20 h-20 rounded-full object-contain bg-[#FAF6F0] p-1 border-2 border-[#B8862D]"
             />
             <div className="space-y-2">
-              <label className="px-4 py-2 bg-[#3A1042] hover:bg-[#8C2D56] text-white rounded-xs font-semibold uppercase tracking-wider inline-flex items-center gap-1.5 cursor-pointer">
+              <label
+                className={`px-4 py-2 bg-[#3A1042] hover:bg-[#8C2D56] text-white rounded-xs font-semibold uppercase tracking-wider inline-flex items-center gap-1.5 ${
+                  uploadingLogo ? 'opacity-50 pointer-events-none' : 'cursor-pointer'
+                }`}
+              >
                 <Upload className="w-3.5 h-3.5" />
                 <span>{uploadingLogo ? 'Uploading...' : 'Upload New Logo'}</span>
-                <input type="file" accept="image/*" onChange={handleLogoUpload} className="hidden" />
+                <input
+                  type="file"
+                  accept="image/*"
+                  disabled={uploadingLogo}
+                  onChange={handleLogoUpload}
+                  className="hidden"
+                />
               </label>
               <button
                 type="button"
+                disabled={restoringLogo || uploadingLogo}
                 onClick={handleRestoreOriginalLogo}
-                className="ml-3 text-[#8C2D56] hover:underline font-medium cursor-pointer"
+                className="ml-3 text-[#8C2D56] hover:underline font-medium cursor-pointer disabled:opacity-50"
               >
-                Restore Original Rang e Rosh Logo
+                {restoringLogo ? 'Restoring Logo...' : 'Restore Original Rang e Rosh Logo'}
               </button>
             </div>
           </div>
@@ -539,8 +564,8 @@ export const AdminSettingsPage: React.FC = () => {
         <div className="flex justify-end">
           <button
             type="submit"
-            disabled={saving}
-            className="px-8 py-3.5 bg-[#3A1042] hover:bg-[#8C2D56] text-white text-xs font-semibold uppercase tracking-[0.16em] rounded-xs flex items-center gap-2 cursor-pointer shadow-md"
+            disabled={saving || uploadingLogo || restoringLogo}
+            className="px-8 py-3.5 bg-[#3A1042] hover:bg-[#8C2D56] text-white text-xs font-semibold uppercase tracking-[0.16em] rounded-xs flex items-center gap-2 cursor-pointer shadow-md disabled:opacity-50"
           >
             <Save className="w-4 h-4 text-[#D8B572]" />
             <span>{saving ? 'Saving Configuration...' : 'Save All Store Settings'}</span>
@@ -670,7 +695,7 @@ export const AdminSettingsPage: React.FC = () => {
             <button
               type="submit"
               disabled={changingPassword}
-              className="px-6 py-3 bg-[#2E6F73] hover:bg-[#23585B] text-white text-xs font-semibold uppercase tracking-[0.14em] rounded-xs flex items-center gap-2 cursor-pointer shadow-sm"
+              className="px-6 py-3 bg-[#2E6F73] hover:bg-[#23585B] text-white text-xs font-semibold uppercase tracking-[0.14em] rounded-xs flex items-center gap-2 cursor-pointer shadow-sm disabled:opacity-50"
             >
               <KeyRound className="w-4 h-4" />
               <span>{changingPassword ? 'Updating Password...' : 'Change Admin Password'}</span>
