@@ -1,11 +1,20 @@
-import React, { useState, useEffect } from 'react';
-import { Check, Upload, Save, AlertCircle, KeyRound, Lock } from 'lucide-react';
+import React, { useState, useEffect, useRef } from 'react';
+import { Check, Upload, Save, AlertCircle, KeyRound, Lock, Globe } from 'lucide-react';
 import { StoreSettings } from '../../types';
 import { api } from '../../services/api';
 import { useStore } from '../../context/StoreContext';
+import { useAuth } from '../../context/AuthContext';
+
+function normalizeSocialUrl(val?: string): string {
+  const trimmed = String(val || '').trim();
+  if (!trimmed) return '';
+  if (/^https?:\/\//i.test(trimmed)) return trimmed;
+  return `https://${trimmed}`;
+}
 
 export const AdminSettingsPage: React.FC = () => {
   const { settings, refreshStorefront } = useStore();
+  const { admin } = useAuth();
   const [form, setForm] = useState<Partial<StoreSettings>>({});
   const [paymentMethodsText, setPaymentMethodsText] = useState('');
   const [saving, setSaving] = useState(false);
@@ -13,6 +22,7 @@ export const AdminSettingsPage: React.FC = () => {
   const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(
     null
   );
+  const hasLoadedInitialRef = useRef(false);
 
   // Admin Password Change State
   const [currentPassword, setCurrentPassword] = useState('');
@@ -25,7 +35,30 @@ export const AdminSettingsPage: React.FC = () => {
   } | null>(null);
 
   useEffect(() => {
-    if (settings) {
+    let active = true;
+    api
+      .getSettings()
+      .then((res) => {
+        if (!active || !res?.settings) return;
+        hasLoadedInitialRef.current = true;
+        setForm(res.settings);
+        setPaymentMethodsText((res.settings.payment_methods || []).join(', '));
+      })
+      .catch(() => {
+        if (active && settings && !hasLoadedInitialRef.current) {
+          hasLoadedInitialRef.current = true;
+          setForm(settings);
+          setPaymentMethodsText((settings.payment_methods || []).join(', '));
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (settings && !hasLoadedInitialRef.current) {
+      hasLoadedInitialRef.current = true;
       setForm(settings);
       setPaymentMethodsText((settings.payment_methods || []).join(', '));
     }
@@ -95,10 +128,18 @@ export const AdminSettingsPage: React.FC = () => {
         }
       }
 
-      await api.updateSettings({
+      const res = await api.updateSettings({
         ...form,
+        instagram_url: normalizeSocialUrl(form.instagram_url),
+        facebook_url: normalizeSocialUrl(form.facebook_url),
+        youtube_url: normalizeSocialUrl(form.youtube_url),
+        tiktok_url: normalizeSocialUrl(form.tiktok_url),
         payment_methods: methods,
       });
+      if (res?.settings) {
+        setForm(res.settings);
+        setPaymentMethodsText((res.settings.payment_methods || []).join(', '));
+      }
       await refreshStorefront();
       setFeedback({
         type: 'success',
@@ -231,6 +272,31 @@ export const AdminSettingsPage: React.FC = () => {
                 placeholder="rangerosh.official@gmail.com"
                 className="w-full p-2.5 bg-[#FAF6F0] border border-[#E5D9C5] rounded-xs"
               />
+            </div>
+
+            <div className="sm:col-span-2 p-4 bg-[#FAF6F0] border border-[#D8B572]/70 rounded-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="space-y-0.5">
+                <div className="flex items-center gap-1.5 font-bold uppercase tracking-wider text-[#3A1042]">
+                  <Globe className="w-4 h-4 text-[#B8862D]" />
+                  <span>Storefront Pre-Launch &ldquo;Coming Soon&rdquo; Mode</span>
+                </div>
+                <p className="text-[11px] text-[#161F33]/70">
+                  When enabled, public visitors on <strong>rangerosh.com</strong> see only the
+                  &ldquo;Coming Soon&rdquo; banner. Disable this when you are ready to launch the
+                  full live e-commerce store.
+                </p>
+              </div>
+              <label className="inline-flex items-center gap-2.5 cursor-pointer shrink-0">
+                <input
+                  type="checkbox"
+                  checked={form.coming_soon_mode ?? true}
+                  onChange={(e) => setForm({ ...form, coming_soon_mode: e.target.checked })}
+                  className="w-4 h-4 accent-[#3A1042]"
+                />
+                <span className="font-bold text-[#3A1042]">
+                  {form.coming_soon_mode ?? true ? 'Coming Soon Only' : 'Full Storefront Live'}
+                </span>
+              </label>
             </div>
           </div>
         </div>
@@ -399,7 +465,7 @@ export const AdminSettingsPage: React.FC = () => {
                 Instagram URL
               </label>
               <input
-                type="url"
+                type="text"
                 value={form.instagram_url || ''}
                 onChange={(e) => setForm({ ...form, instagram_url: e.target.value })}
                 className="w-full p-2.5 bg-[#FAF6F0] border border-[#E5D9C5] rounded-xs"
@@ -411,7 +477,7 @@ export const AdminSettingsPage: React.FC = () => {
                 Facebook URL
               </label>
               <input
-                type="url"
+                type="text"
                 value={form.facebook_url || ''}
                 onChange={(e) => setForm({ ...form, facebook_url: e.target.value })}
                 className="w-full p-2.5 bg-[#FAF6F0] border border-[#E5D9C5] rounded-xs"
@@ -423,7 +489,7 @@ export const AdminSettingsPage: React.FC = () => {
                 YouTube URL
               </label>
               <input
-                type="url"
+                type="text"
                 value={form.youtube_url || ''}
                 onChange={(e) => setForm({ ...form, youtube_url: e.target.value })}
                 className="w-full p-2.5 bg-[#FAF6F0] border border-[#E5D9C5] rounded-xs"
@@ -435,7 +501,7 @@ export const AdminSettingsPage: React.FC = () => {
                 TikTok URL
               </label>
               <input
-                type="url"
+                type="text"
                 value={form.tiktok_url || ''}
                 onChange={(e) => setForm({ ...form, tiktok_url: e.target.value })}
                 className="w-full p-2.5 bg-[#FAF6F0] border border-[#E5D9C5] rounded-xs"
@@ -449,13 +515,7 @@ export const AdminSettingsPage: React.FC = () => {
               <input
                 type="text"
                 placeholder="e.g. DC4QQU3C77U0A5LSPG3G"
-                value={
-                  form.tiktok_pixel_id ??
-                  ((typeof localStorage !== 'undefined'
-                    ? localStorage.getItem('rer_tiktok_pixel_id')
-                    : null) ||
-                    'DC4QQU3C77U0A5LSPG3G')
-                }
+                value={form.tiktok_pixel_id ?? 'DC4QQU3C77U0A5LSPG3G'}
                 onChange={(e) => setForm({ ...form, tiktok_pixel_id: e.target.value })}
                 className="w-full p-2.5 bg-[#FAF6F0] border border-[#3A1042]/40 rounded-xs font-mono"
               />
@@ -467,7 +527,8 @@ export const AdminSettingsPage: React.FC = () => {
               </label>
               <input
                 type="text"
-                value={form.meta_pixel_id || '2635132979997484'}
+                placeholder="e.g. 2635132979997484"
+                value={form.meta_pixel_id ?? '2635132979997484'}
                 onChange={(e) => setForm({ ...form, meta_pixel_id: e.target.value })}
                 className="w-full p-2.5 bg-[#FAF6F0] border border-[#2E6F73]/40 rounded-xs font-mono"
               />
@@ -532,6 +593,7 @@ export const AdminSettingsPage: React.FC = () => {
             setChangingPassword(true);
             try {
               const res = await api.changeAdminPassword({
+                email: admin?.email,
                 current_password: currentPassword,
                 new_password: newPassword.trim(),
               });

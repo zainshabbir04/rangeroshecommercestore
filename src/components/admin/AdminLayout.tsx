@@ -63,7 +63,7 @@ export const AdminLayout: React.FC = () => {
 
       {/* Sidebar */}
       <aside
-        className={`fixed lg:static inset-y-0 left-0 z-50 w-68 bg-[#161F33] text-[#FAF6F0] flex flex-col justify-between border-r border-[#B8862D]/40 transition-transform duration-300 no-print ${
+        className={`fixed lg:sticky lg:top-0 lg:h-screen inset-y-0 left-0 z-50 w-68 shrink-0 bg-[#161F33] text-[#FAF6F0] flex flex-col justify-between border-r border-[#B8862D]/40 overflow-y-auto transition-transform duration-300 no-print ${
           sidebarOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'
         }`}
       >

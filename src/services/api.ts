@@ -151,7 +151,24 @@ async function request<T>(
 
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
-      if ((res.status === 404 || res.status === 502 || res.status === 503) && fallbackFn) {
+      if (
+        res.status === 401 &&
+        url.startsWith('/api/admin/') &&
+        !url.startsWith('/api/admin/login') &&
+        !url.startsWith('/api/admin/change-password')
+      ) {
+        setAdminToken(null);
+        if (typeof window !== 'undefined') {
+          window.dispatchEvent(new CustomEvent('rer-admin-unauthorized'));
+        }
+        throw new Error(data.error || 'Admin session expired. Please sign in again.');
+      }
+
+      if (
+        ((res.status === 502 || res.status === 503) ||
+          (res.status === 404 && !data?.error)) &&
+        fallbackFn
+      ) {
         return await fallbackFn();
       }
       throw new Error(data.error || `Request failed with status ${res.status}`);
@@ -359,15 +376,26 @@ export const api = {
 
   // Admin Dashboard
   getDashboard: async (range = 'all') => {
-    const res = await request<DashboardData>(
+    const res = await request<DashboardData & { persisted?: boolean }>(
       `/api/admin/dashboard?range=${encodeURIComponent(range)}`,
       {},
-      () => fallbackStore.getDashboard()
+      () => fallbackStore.getDashboard(range)
     );
+    // When backed by a durable database (SQLite / Cloudflare D1), trust the server response directly
+    if (res?.persisted) {
+      return res;
+    }
     try {
-      const localOrders = fallbackStore.getAdminOrders().orders || [];
+      const daysLimit =
+        range === '7d' ? 7 : range === '30d' ? 30 : range === '90d' ? 90 : null;
+      const cutoffMs = daysLimit ? Date.now() - daysLimit * 24 * 60 * 60 * 1000 : null;
+      const localOrders = (fallbackStore.getAdminOrders().orders || []).filter((o) => {
+        if (!cutoffMs) return true;
+        const t = new Date(String(o.created_at || '').replace(' ', 'T')).getTime();
+        return !isNaN(t) && t >= cutoffMs;
+      });
       const mergedAllOrders = mergeOrdersList(res.recent_orders || [], localOrders);
-      const mergedProducts = mergeProductsWithAdminEdits(
+      const allKnownProducts = mergeProductsWithAdminEdits(
         res.top_selling_products || fallbackStore.getAdminProducts().products || []
       );
       const confirmedStatuses = ['Confirmed', 'Processing', 'Shipped', 'Delivered'];
@@ -376,32 +404,51 @@ export const api = {
       const cancelledOrders = mergedAllOrders.filter((o) => o.status === 'Cancelled');
       const totalSales = confirmedOrders.reduce((s, o) => s + Number(o.total_amount || 0), 0);
       const pendingSales = pendingOrders.reduce((s, o) => s + Number(o.total_amount || 0), 0);
-      const lowStockProducts = mergedProducts.filter(
+      const lowStockProducts = allKnownProducts.filter(
         (p) => p.inventory.stock_status === 'Low Stock'
       );
-      const outOfStockProducts = mergedProducts.filter(
+      const outOfStockProducts = allKnownProducts.filter(
         (p) => p.inventory.stock_status === 'Out of Stock'
       );
+
+      const dailyMap = new Map<string, { date: string; order_count: number; revenue: number }>();
+      for (const o of mergedAllOrders) {
+        const day = String(o.created_at || '').slice(0, 10);
+        if (!day) continue;
+        const entry = dailyMap.get(day) || { date: day, order_count: 0, revenue: 0 };
+        entry.order_count += 1;
+        if (o.status !== 'Cancelled') {
+          entry.revenue += Number(o.total_amount || 0);
+        }
+        dailyMap.set(day, entry);
+      }
+      const dailyAnalytics =
+        res.daily_analytics && res.daily_analytics.length > 0
+          ? res.daily_analytics
+          : Array.from(dailyMap.values())
+              .sort((a, b) => a.date.localeCompare(b.date))
+              .slice(-30);
 
       return {
         ...res,
         summary: {
           ...res.summary,
-          total_products: mergedProducts.length,
-          total_orders: Math.max(res.summary?.total_orders || 0, mergedAllOrders.length),
-          confirmed_orders: Math.max(res.summary?.confirmed_orders || 0, confirmedOrders.length),
-          pending_orders: Math.max(res.summary?.pending_orders || 0, pendingOrders.length),
-          cancelled_orders: Math.max(res.summary?.cancelled_orders || 0, cancelledOrders.length),
-          total_sales: Math.max(res.summary?.total_sales || 0, totalSales),
-          pending_sales: Math.max(res.summary?.pending_sales || 0, pendingSales),
+          total_products: Math.max(res.summary?.total_products || 0, allKnownProducts.length),
+          total_orders: mergedAllOrders.length,
+          confirmed_orders: confirmedOrders.length,
+          pending_orders: pendingOrders.length,
+          cancelled_orders: cancelledOrders.length,
+          total_sales: totalSales,
+          pending_sales: pendingSales,
           low_stock_count: lowStockProducts.length,
           out_of_stock_count: outOfStockProducts.length,
         },
         low_stock_products: lowStockProducts,
         out_of_stock_products: outOfStockProducts,
-        top_selling_products: [...mergedProducts].sort(
+        top_selling_products: [...allKnownProducts].sort(
           (a, b) => b.inventory.sold_quantity - a.inventory.sold_quantity
         ),
+        daily_analytics: dailyAnalytics,
         recent_orders: mergedAllOrders.slice(0, 15),
       };
     } catch {
@@ -411,9 +458,14 @@ export const api = {
 
   // Admin Products
   getAdminProducts: async () => {
-    const res = await request<{ products: Product[] }>('/api/admin/products', {}, () =>
-      fallbackStore.getAdminProducts()
+    const res = await request<{ products: Product[]; persisted?: boolean }>(
+      '/api/admin/products',
+      {},
+      () => fallbackStore.getAdminProducts()
     );
+    if (res?.persisted) {
+      return { products: res.products || [] };
+    }
     return {
       products: mergeProductsWithAdminEdits(res.products || []),
     };
@@ -421,7 +473,7 @@ export const api = {
 
   createProduct: async (payload: any) => {
     let usedFallback = false;
-    const res = await request<{ product: Product }>(
+    const res = await request<{ product: Product; persisted?: boolean }>(
       '/api/admin/products',
       {
         method: 'POST',
@@ -434,7 +486,7 @@ export const api = {
     );
     if (!usedFallback && res?.product) {
       try {
-        fallbackStore.syncProduct(res.product, true);
+        fallbackStore.syncProduct(res.product, !res.persisted);
       } catch {
         // keep local fallback in sync
       }
@@ -445,7 +497,7 @@ export const api = {
 
   updateProduct: async (id: number, payload: any) => {
     let usedFallback = false;
-    const res = await request<{ product: Product }>(
+    const res = await request<{ product: Product; persisted?: boolean }>(
       `/api/admin/products/${id}`,
       {
         method: 'PUT',
@@ -456,15 +508,11 @@ export const api = {
         return fallbackStore.updateProduct(id, payload);
       }
     );
-    if (!usedFallback) {
+    if (!usedFallback && res?.product) {
       try {
-        // Always apply the admin's payload directly to local persistent storage first,
-        // so even if a serverless instance cold-starts on the next request, the exact edit is preserved.
-        fallbackStore.updateProduct(id, payload);
+        fallbackStore.syncProduct(res.product, !res.persisted);
       } catch {
-        if (res?.product) {
-          fallbackStore.syncProduct(res.product, true);
-        }
+        // keep local fallback in sync
       }
     }
     emitStoreSync();
@@ -473,7 +521,7 @@ export const api = {
 
   deleteProduct: async (id: number) => {
     let usedFallback = false;
-    const res = await request<{ message: string }>(
+    const res = await request<{ message: string; persisted?: boolean }>(
       `/api/admin/products/${id}`,
       {
         method: 'DELETE',
@@ -485,7 +533,7 @@ export const api = {
     );
     if (!usedFallback) {
       try {
-        fallbackStore.deleteProduct(id);
+        fallbackStore.deleteProduct(id, !res?.persisted);
       } catch {
         // keep local fallback in sync
       }
@@ -551,15 +599,21 @@ export const api = {
 
   // Admin Inventory
   getInventory: async () => {
-    const res = await request<{ products: Product[]; transactions: InventoryTransaction[] }>(
-      '/api/admin/inventory',
-      {},
-      () => fallbackStore.getInventory()
-    );
+    const res = await request<{
+      products: Product[];
+      transactions: InventoryTransaction[];
+      persisted?: boolean;
+    }>('/api/admin/inventory', {}, () => fallbackStore.getInventory());
+    if (res?.persisted) {
+      return {
+        products: res.products || [],
+        transactions: res.transactions || [],
+      };
+    }
     const localInv = fallbackStore.getInventory();
     const seenTxIds = new Set<string>();
     const mergedTxs: InventoryTransaction[] = [];
-    for (const tx of [...(localInv.transactions || []), ...(res.transactions || [])]) {
+    for (const tx of [...(res.transactions || []), ...(localInv.transactions || [])]) {
       const key = `${tx.product_id}-${tx.change_type}-${tx.created_at}-${tx.note}`;
       if (!seenTxIds.has(key)) {
         seenTxIds.add(key);
@@ -584,7 +638,7 @@ export const api = {
     }
   ) => {
     let usedFallback = false;
-    const res = await request<{ product: Product }>(
+    const res = await request<{ product: Product; persisted?: boolean }>(
       `/api/admin/inventory/${productId}/adjust`,
       {
         method: 'POST',
@@ -595,15 +649,11 @@ export const api = {
         return fallbackStore.adjustInventory(productId, payload);
       }
     );
-    if (!usedFallback) {
+    if (!usedFallback && res?.product) {
       try {
-        const localAdjusted = fallbackStore.adjustInventory(productId, payload);
-        emitStoreSync();
-        return localAdjusted;
+        fallbackStore.syncProduct(res.product, !res.persisted);
       } catch {
-        if (res?.product) {
-          fallbackStore.syncProduct(res.product, true);
-        }
+        // keep local fallback in sync
       }
     }
     emitStoreSync();
@@ -623,11 +673,14 @@ export const api = {
     if (params?.date_from) qs.set('date_from', params.date_from);
     if (params?.date_to) qs.set('date_to', params.date_to);
     const queryStr = qs.toString();
-    const res = await request<{ orders: Order[] }>(
+    const res = await request<{ orders: Order[]; persisted?: boolean }>(
       `/api/admin/orders${queryStr ? `?${queryStr}` : ''}`,
       {},
       () => fallbackStore.getAdminOrders(params)
     );
+    if (res?.persisted) {
+      return { orders: res.orders || [] };
+    }
     try {
       const localOrders = fallbackStore.getAdminOrders(params).orders || [];
       return {
@@ -640,7 +693,7 @@ export const api = {
 
   updateOrderStatus: async (id: number, status: string) => {
     let usedFallback = false;
-    const res = await request<{ order: Order }>(
+    const res = await request<{ order: Order; persisted?: boolean }>(
       `/api/admin/orders/${id}/status`,
       {
         method: 'PATCH',
@@ -651,13 +704,11 @@ export const api = {
         return fallbackStore.updateOrderStatus(id, status);
       }
     );
-    if (!usedFallback) {
+    if (!usedFallback && res?.order) {
       try {
-        fallbackStore.updateOrderStatus(id, status);
+        fallbackStore.syncOrder(res.order);
       } catch {
-        if (res?.order) {
-          fallbackStore.syncOrder(res.order);
-        }
+        // keep local fallback in sync
       }
     }
     emitStoreSync();
@@ -666,9 +717,14 @@ export const api = {
 
   // Admin Settings
   getSettings: async () => {
-    const res = await request<{ settings: StoreSettings }>('/api/admin/settings', {}, () =>
-      fallbackStore.getSettings()
+    const res = await request<{ settings: StoreSettings; persisted?: boolean }>(
+      '/api/admin/settings',
+      {},
+      () => fallbackStore.getSettings()
     );
+    if (res?.persisted) {
+      return { settings: res.settings };
+    }
     return {
       settings: mergeSettingsWithAdminEdits(res.settings),
     };
@@ -676,7 +732,7 @@ export const api = {
 
   updateSettings: async (payload: Partial<StoreSettings>) => {
     let usedFallback = false;
-    const res = await request<{ settings: StoreSettings }>(
+    const res = await request<{ settings: StoreSettings; persisted?: boolean }>(
       '/api/admin/settings',
       {
         method: 'PUT',
@@ -687,9 +743,9 @@ export const api = {
         return fallbackStore.updateSettings(payload);
       }
     );
-    if (!usedFallback) {
+    if (!usedFallback && res?.settings) {
       try {
-        fallbackStore.updateSettings(payload);
+        fallbackStore.updateSettings(res.settings, !res.persisted);
       } catch {
         // keep local fallback in sync
       }

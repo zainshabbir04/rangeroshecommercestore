@@ -84,6 +84,13 @@ const EMPTY_FORM: ProductFormState = {
   colors_input: '',
 };
 
+const SHORT_SIZE_LABEL: Record<string, string> = {
+  Small: 'S',
+  Medium: 'M',
+  Large: 'L',
+  'Extra Large': 'XL',
+};
+
 export const AdminProductsPage: React.FC = () => {
   const { refreshStorefront } = useStore();
   const [products, setProducts] = useState<Product[]>([]);
@@ -107,28 +114,30 @@ export const AdminProductsPage: React.FC = () => {
 
   const showToast = (text: string, type: 'success' | 'error' = 'success') => {
     setSaveFeedback({ type, text });
-    setTimeout(() => setSaveFeedback(null), 4000);
+    setTimeout(() => setSaveFeedback(null), 4500);
   };
 
-  const loadProducts = useCallback(async () => {
-    setLoading(true);
+  const loadProducts = useCallback(async (silent = false) => {
+    if (!silent) setLoading(true);
     try {
       const res = await api.getAdminProducts();
-      setProducts(res.products);
-    } catch {
-      // handled gracefully
+      setProducts(res.products || []);
+    } catch (err: any) {
+      if (!silent) {
+        showToast(err?.message || 'Failed to load products catalog.', 'error');
+      }
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   }, []);
 
   useEffect(() => {
-    loadProducts();
+    loadProducts(false);
   }, [loadProducts]);
 
   useEffect(() => {
     const handleSync = () => {
-      loadProducts();
+      loadProducts(true);
     };
     window.addEventListener('rer-store-sync', handleSync);
     window.addEventListener('storage', handleSync);
@@ -141,10 +150,16 @@ export const AdminProductsPage: React.FC = () => {
   }, [loadProducts]);
 
   const openCreateModal = () => {
-    const nextNum = products.length + 1;
+    const existingSkus = new Set(products.map((p) => String(p.sku || '').toUpperCase()));
+    let nextNum = products.length + 1;
+    let candidateSku = `RER-PRET-${String(nextNum).padStart(2, '0')}`;
+    while (existingSkus.has(candidateSku)) {
+      nextNum += 1;
+      candidateSku = `RER-PRET-${String(nextNum).padStart(2, '0')}`;
+    }
     setForm({
       ...EMPTY_FORM,
-      sku: `RER-PRET-0${nextNum}`,
+      sku: candidateSku,
     });
     setFormError(null);
     setEditorOpen(true);
@@ -226,8 +241,8 @@ export const AdminProductsPage: React.FC = () => {
       });
       setProducts((prev) => prev.map((p) => (p.id === prod.id ? res.product : p)));
       await refreshStorefront();
-    } catch {
-      // handled gracefully
+    } catch (err: any) {
+      showToast(err?.message || `Failed to update ${size} stock for "${prod.name}".`, 'error');
     }
   };
 
@@ -340,6 +355,19 @@ export const AdminProductsPage: React.FC = () => {
         colors: colors.length > 0 ? colors : [form.color_name.trim()].filter(Boolean),
       };
 
+      const regPriceNum = Number(form.regular_price);
+      if (isNaN(regPriceNum) || regPriceNum <= 0) {
+        setFormError('Regular price must be greater than 0.');
+        setSaving(false);
+        return;
+      }
+      const discPriceNum = form.discounted_price.trim() ? Number(form.discounted_price) : null;
+      if (discPriceNum !== null && (isNaN(discPriceNum) || discPriceNum <= 0 || discPriceNum >= regPriceNum)) {
+        setFormError('Discounted price must be greater than 0 and less than the regular price.');
+        setSaving(false);
+        return;
+      }
+
       if (form.id) {
         const res = await api.updateProduct(form.id, payload);
         setProducts((prev) => prev.map((p) => (p.id === form.id ? res.product : p)));
@@ -351,7 +379,7 @@ export const AdminProductsPage: React.FC = () => {
       }
 
       setEditorOpen(false);
-      await loadProducts();
+      await loadProducts(true);
       await refreshStorefront();
     } catch (err: any) {
       setFormError(err.message || 'Failed to save product');
@@ -372,10 +400,9 @@ export const AdminProductsPage: React.FC = () => {
       showToast(
         `Updated "${prod.name}" (${field === 'is_published' ? (!prod.is_published ? 'Published' : 'Unpublished') : !prod.is_featured ? 'Featured' : 'Unfeatured'}).`
       );
-      await loadProducts();
       await refreshStorefront();
-    } catch {
-      // handled gracefully
+    } catch (err: any) {
+      showToast(err?.message || `Failed to update "${prod.name}".`, 'error');
     }
   };
 
@@ -385,12 +412,12 @@ export const AdminProductsPage: React.FC = () => {
     try {
       const deletedName = productToDelete.name;
       await api.deleteProduct(productToDelete.id);
+      setProducts((prev) => prev.filter((p) => p.id !== productToDelete.id));
       setProductToDelete(null);
       showToast(`Deleted "${deletedName}" from the catalog.`);
-      await loadProducts();
       await refreshStorefront();
-    } catch {
-      // handled gracefully
+    } catch (err: any) {
+      showToast(err?.message || 'Failed to delete product.', 'error');
     } finally {
       setDeleting(false);
     }
@@ -441,44 +468,46 @@ export const AdminProductsPage: React.FC = () => {
             <table className="w-full text-left border-collapse text-xs">
               <thead>
                 <tr className="bg-[#F3ECE0] border-b border-[#E5D9C5] text-[#161F33]/75 uppercase tracking-wider">
-                  <th className="py-3.5 px-4">Product</th>
-                  <th className="py-3.5 px-4">SKU & Category</th>
-                  <th className="py-3.5 px-4">Pricing</th>
-                  <th className="py-3.5 px-4">Variants (Sizes / Color)</th>
-                  <th className="py-3.5 px-4">Stock Status</th>
-                  <th className="py-3.5 px-4 text-center">Featured</th>
-                  <th className="py-3.5 px-4 text-center">Published</th>
-                  <th className="py-3.5 px-4 text-right">Actions</th>
+                  <th className="py-3 px-3">Product</th>
+                  <th className="py-3 px-3">SKU &amp; Category</th>
+                  <th className="py-3 px-3">Pricing</th>
+                  <th className="py-3 px-3">Sizes &amp; Color</th>
+                  <th className="py-3 px-3">Stock</th>
+                  <th className="py-3 px-2 text-center">Featured</th>
+                  <th className="py-3 px-2 text-center">Published</th>
+                  <th className="py-3 px-3 text-right">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#E5D9C5]">
                 {products.map((prod) => (
                   <tr key={prod.id} className="hover:bg-[#FAF6F0]/70 transition-colors">
-                    <td className="py-3.5 px-4">
-                      <div className="flex items-center gap-3">
+                    <td className="py-3 px-3">
+                      <div className="flex items-center gap-2.5">
                         <img
                           src={prod.primary_image}
                           alt={prod.name}
-                          className="w-12 h-16 rounded-xs object-cover object-top border border-[#E5D9C5] shrink-0"
+                          className="w-10 h-14 rounded-xs object-cover object-top border border-[#E5D9C5] shrink-0"
                         />
-                        <div>
-                          <div className="font-serif-editorial text-xl font-bold text-[#161F33]">
+                        <div className="min-w-0">
+                          <div className="font-serif-editorial text-lg font-bold text-[#161F33] leading-tight">
                             {prod.name}
                           </div>
-                          <div className="text-[11px] text-[#8C2D56]">
+                          <div className="text-[11px] text-[#8C2D56] whitespace-nowrap">
                             {prod.images.length} photos
-                            {prod.video_url ? ' + 1 video' : ''}
+                            {prod.video_url ? ' + video' : ''}
                           </div>
                         </div>
                       </div>
                     </td>
 
-                    <td className="py-3.5 px-4">
-                      <div className="font-mono font-semibold text-[#3A1042]">{prod.sku}</div>
+                    <td className="py-3 px-3">
+                      <div className="font-mono font-semibold text-[#3A1042] whitespace-nowrap">
+                        {prod.sku}
+                      </div>
                       <div className="text-[11px] text-[#161F33]/65">{prod.category}</div>
                     </td>
 
-                    <td className="py-3.5 px-4 whitespace-nowrap">
+                    <td className="py-3 px-3 whitespace-nowrap">
                       <div className="font-bold text-[#3A1042]">
                         {formatPrice(prod.effective_price)}
                       </div>
@@ -489,8 +518,11 @@ export const AdminProductsPage: React.FC = () => {
                       )}
                     </td>
 
-                    <td className="py-3.5 px-4 min-w-[270px]">
-                      <div className="truncate font-semibold text-[#161F33] mb-1.5">
+                    <td className="py-3 px-3 w-[225px] max-w-[235px]">
+                      <div
+                        className="truncate font-semibold text-[#161F33] mb-1.5 text-[11px]"
+                        title={prod.color_name}
+                      >
                         {prod.color_name}
                       </div>
                       <div className="grid grid-cols-2 gap-1">
@@ -499,12 +531,13 @@ export const AdminProductsPage: React.FC = () => {
                           return (
                             <div
                               key={sz}
-                              className="flex items-center justify-between gap-1 px-2 py-1 rounded bg-[#FAF6F0] border border-[#E5D9C5]"
+                              title={`${sz}: ${st} in stock`}
+                              className="flex items-center justify-between gap-1 px-1.5 py-1 rounded bg-[#FAF6F0] border border-[#E5D9C5]"
                             >
-                              <span className="text-[10px] font-bold text-[#161F33] truncate">
-                                {sz}
+                              <span className="text-[10px] font-bold text-[#161F33]">
+                                {SHORT_SIZE_LABEL[sz] || sz}
                               </span>
-                              <div className="inline-flex items-center gap-1 shrink-0">
+                              <div className="inline-flex items-center gap-0.5 shrink-0">
                                 <button
                                   type="button"
                                   disabled={st <= 0}
@@ -515,7 +548,7 @@ export const AdminProductsPage: React.FC = () => {
                                   <Minus className="w-2.5 h-2.5" />
                                 </button>
                                 <span
-                                  className={`min-w-[18px] text-center font-mono text-[11px] font-extrabold ${
+                                  className={`min-w-[16px] text-center font-mono text-[11px] font-extrabold ${
                                     st <= 0 ? 'text-red-600' : 'text-[#3A1042]'
                                   }`}
                                 >
@@ -536,9 +569,9 @@ export const AdminProductsPage: React.FC = () => {
                       </div>
                     </td>
 
-                    <td className="py-3.5 px-4 whitespace-nowrap">
+                    <td className="py-3 px-3 whitespace-nowrap">
                       <span
-                        className={`px-2.5 py-1 rounded-xs text-[10px] font-semibold uppercase tracking-wider ${
+                        className={`px-2 py-1 rounded-xs text-[10px] font-semibold uppercase tracking-wider inline-block ${
                           prod.inventory.stock_status === 'Out of Stock'
                             ? 'bg-red-100 text-red-700'
                             : prod.inventory.stock_status === 'Low Stock'
@@ -550,7 +583,7 @@ export const AdminProductsPage: React.FC = () => {
                       </span>
                     </td>
 
-                    <td className="py-3.5 px-4 text-center">
+                    <td className="py-3 px-2 text-center">
                       <button
                         type="button"
                         onClick={() => handleQuickToggle(prod, 'is_featured')}
@@ -565,7 +598,7 @@ export const AdminProductsPage: React.FC = () => {
                       </button>
                     </td>
 
-                    <td className="py-3.5 px-4 text-center">
+                    <td className="py-3 px-2 text-center">
                       <button
                         type="button"
                         onClick={() => handleQuickToggle(prod, 'is_published')}
@@ -584,11 +617,11 @@ export const AdminProductsPage: React.FC = () => {
                       </button>
                     </td>
 
-                    <td className="py-3.5 px-4 text-right whitespace-nowrap space-x-2">
+                    <td className="py-3 px-3 text-right whitespace-nowrap space-x-1.5">
                       <button
                         type="button"
                         onClick={() => openEditModal(prod)}
-                        className="px-3 py-1.5 bg-[#3A1042] hover:bg-[#8C2D56] text-white rounded-xs font-semibold inline-flex items-center gap-1 cursor-pointer"
+                        className="px-2.5 py-1.5 bg-[#3A1042] hover:bg-[#8C2D56] text-white rounded-xs font-semibold inline-flex items-center gap-1 cursor-pointer"
                       >
                         <Edit3 className="w-3.5 h-3.5" />
                         <span>Edit</span>
@@ -596,7 +629,7 @@ export const AdminProductsPage: React.FC = () => {
                       <button
                         type="button"
                         onClick={() => setProductToDelete(prod)}
-                        className="p-1.5 text-red-600 hover:bg-red-50 rounded-xs cursor-pointer"
+                        className="p-1.5 text-red-600 hover:bg-red-50 rounded-xs cursor-pointer align-middle"
                         title="Delete Product"
                       >
                         <Trash2 className="w-4 h-4" />

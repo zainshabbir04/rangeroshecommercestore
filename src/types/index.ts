@@ -99,6 +99,7 @@ export interface StoreSettings {
   facebook_url: string;
   tiktok_pixel_id?: string;
   meta_pixel_id?: string;
+  coming_soon_mode?: boolean;
   payment_methods: string[];
   updated_at: string;
 }

@@ -72,26 +72,30 @@ export const AdminDashboardPage: React.FC = () => {
   const [range, setRange] = useState<'all' | '7d' | '30d' | '90d'>('all');
   const [loading, setLoading] = useState(true);
   const [confirmingId, setConfirmingId] = useState<number | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
 
-  const loadDashboard = useCallback(async () => {
-    setLoading(true);
+  const loadDashboard = useCallback(async (silent = false) => {
+    if (!silent) setLoading(true);
     try {
       const res = await api.getDashboard(range);
       setData(res);
-    } catch {
-      // handled gracefully
+      setActionError(null);
+    } catch (err: any) {
+      if (!silent) {
+        setActionError(err?.message || 'Failed to load dashboard data.');
+      }
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   }, [range]);
 
   useEffect(() => {
-    loadDashboard();
+    loadDashboard(false);
   }, [loadDashboard]);
 
   useEffect(() => {
     const handleSync = () => {
-      loadDashboard();
+      loadDashboard(true);
     };
     window.addEventListener('rer-store-sync', handleSync);
     window.addEventListener('storage', handleSync);
@@ -104,19 +108,24 @@ export const AdminDashboardPage: React.FC = () => {
   }, [loadDashboard]);
 
   const handleConfirmAndSendWhatsApp = async (ord: Order) => {
+    setActionError(null);
     const waUrl = buildClientWhatsappUrl(ord);
-    window.open(waUrl, '_blank', 'noopener,noreferrer');
 
-    if (ord.status !== 'Confirmed') {
+    if (ord.status === 'Pending') {
       setConfirmingId(ord.id);
       try {
         await api.updateOrderStatus(ord.id, 'Confirmed');
-        await loadDashboard();
-      } catch {
-        // handled
+        window.open(waUrl, '_blank', 'noopener,noreferrer');
+        await loadDashboard(true);
+      } catch (err: any) {
+        setActionError(
+          err?.message || `Failed to confirm Order #${ord.order_number}. WhatsApp was not sent.`
+        );
       } finally {
         setConfirmingId(null);
       }
+    } else {
+      window.open(waUrl, '_blank', 'noopener,noreferrer');
     }
   };
 
@@ -176,14 +185,30 @@ export const AdminDashboardPage: React.FC = () => {
 
           <button
             type="button"
-            onClick={loadDashboard}
+            onClick={() => loadDashboard(false)}
             className="p-2 bg-[#FAF6F0] border border-[#E5D9C5] hover:border-[#3A1042] rounded-xs text-[#161F33] cursor-pointer"
             title="Refresh data"
           >
-            <RefreshCw className="w-4 h-4" />
+            <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
           </button>
         </div>
       </div>
+
+      {actionError && (
+        <div className="p-4 bg-red-50 border border-red-200 text-red-700 text-xs font-semibold rounded-xs flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <AlertTriangle className="w-4 h-4 shrink-0" />
+            <span>{actionError}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setActionError(null)}
+            className="underline cursor-pointer"
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
 
       {/* 7 Required Summary Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
@@ -391,7 +416,7 @@ export const AdminDashboardPage: React.FC = () => {
                 <tbody className="divide-y divide-[#E5D9C5]/60">
                   {data.recent_orders.map((ord) => (
                     <tr key={ord.id || ord.order_number} className="hover:bg-[#FAF6F0]/60 align-top">
-                      <td className="py-3 pr-3">
+                      <td className="py-3 pr-3 whitespace-nowrap">
                         <div className="font-mono font-bold text-[#3A1042]">
                           #{ord.order_number}
                         </div>
@@ -444,29 +469,35 @@ export const AdminDashboardPage: React.FC = () => {
                       </td>
                       <td className="py-3 pl-3 text-right">
                         <div className="flex flex-wrap items-center justify-end gap-1.5">
-                          <button
-                            type="button"
-                            disabled={confirmingId === ord.id}
-                            onClick={() => handleConfirmAndSendWhatsApp(ord)}
-                            className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-xs text-[10px] font-bold text-white cursor-pointer ${
-                              ord.status === 'Pending'
-                                ? 'bg-[#2E6F73] hover:bg-[#23585B]'
-                                : 'bg-[#25D366] hover:bg-[#1ebe5d]'
-                            }`}
-                            title={`Confirm order & send detailed product message to ${ord.customer_phone}`}
-                          >
-                            {ord.status === 'Pending' ? (
-                              <>
-                                <CheckCircle2 className="w-3 h-3" />
-                                <span>Confirm &amp; WhatsApp Client</span>
-                              </>
-                            ) : (
-                              <>
-                                <MessageCircle className="w-3 h-3" />
-                                <span>Send Detail WhatsApp</span>
-                              </>
-                            )}
-                          </button>
+                          {ord.status !== 'Cancelled' && (
+                            <button
+                              type="button"
+                              disabled={confirmingId === ord.id}
+                              onClick={() => handleConfirmAndSendWhatsApp(ord)}
+                              className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-xs text-[10px] font-bold text-white cursor-pointer disabled:opacity-50 ${
+                                ord.status === 'Pending'
+                                  ? 'bg-[#2E6F73] hover:bg-[#23585B]'
+                                  : 'bg-[#25D366] hover:bg-[#1ebe5d]'
+                              }`}
+                              title={
+                                ord.status === 'Pending'
+                                  ? `Confirm order & send detailed product message to ${ord.customer_phone}`
+                                  : `Send detailed WhatsApp message to ${ord.customer_phone}`
+                              }
+                            >
+                              {ord.status === 'Pending' ? (
+                                <>
+                                  <CheckCircle2 className="w-3 h-3" />
+                                  <span>Confirm &amp; WhatsApp Client</span>
+                                </>
+                              ) : (
+                                <>
+                                  <MessageCircle className="w-3 h-3" />
+                                  <span>Send Detail WhatsApp</span>
+                                </>
+                              )}
+                            </button>
+                          )}
                           <Link
                             to={`/admin/orders?highlight=${ord.order_number}`}
                             className="px-2 py-1 border border-[#3A1042] text-[#3A1042] hover:bg-[#3A1042] hover:text-white rounded-xs text-[10px] font-semibold transition-colors"

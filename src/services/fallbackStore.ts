@@ -51,6 +51,9 @@ const DEFAULT_SETTINGS: StoreSettings = {
   youtube_url: 'https://www.youtube.com/@RangeRosh',
   tiktok_url: 'https://www.tiktok.com/@rangerosh',
   facebook_url: 'https://www.facebook.com/RangeRosh/',
+  tiktok_pixel_id: 'DC4QQU3C77U0A5LSPG3G',
+  meta_pixel_id: '2635132979997484',
+  coming_soon_mode: true,
   payment_methods: ['Cash on Delivery (COD)', 'Bank Transfer (Confirm via WhatsApp)'],
   updated_at: new Date().toISOString(),
 };
@@ -502,6 +505,19 @@ function markSettingsModified(): void {
   saveDirtyMeta(meta);
 }
 
+function clearProductDirty(productId: number): void {
+  const meta = getDirtyMeta();
+  delete meta.productsModified[String(productId)];
+  delete meta.deletedProductIds[String(productId)];
+  saveDirtyMeta(meta);
+}
+
+function clearSettingsDirty(): void {
+  const meta = getDirtyMeta();
+  meta.settingsModified = false;
+  saveDirtyMeta(meta);
+}
+
 export const fallbackStore = {
   getStorefrontInit() {
     const settings = getSettings();
@@ -821,17 +837,42 @@ export const fallbackStore = {
     };
   },
 
-  getDashboard(): DashboardData {
+  getDashboard(range = 'all'): DashboardData {
     const products = getProducts();
-    const orders = getOrders();
+    const allOrders = getOrders();
+    const daysLimit =
+      range === '7d' ? 7 : range === '30d' ? 30 : range === '90d' ? 90 : null;
+    const cutoffMs = daysLimit ? Date.now() - daysLimit * 24 * 60 * 60 * 1000 : null;
+    const orders = cutoffMs
+      ? allOrders.filter((o) => {
+          const t = new Date(String(o.created_at || '').replace(' ', 'T')).getTime();
+          return !isNaN(t) && t >= cutoffMs;
+        })
+      : allOrders;
+
     const confirmedStatuses = ['Confirmed', 'Processing', 'Shipped', 'Delivered'];
     const confirmedOrders = orders.filter((o) => confirmedStatuses.includes(o.status));
     const pendingOrders = orders.filter((o) => o.status === 'Pending');
     const cancelledOrders = orders.filter((o) => o.status === 'Cancelled');
-    const totalSales = confirmedOrders.reduce((s, o) => s + o.total_amount, 0);
-    const pendingSales = pendingOrders.reduce((s, o) => s + o.total_amount, 0);
+    const totalSales = confirmedOrders.reduce((s, o) => s + Number(o.total_amount || 0), 0);
+    const pendingSales = pendingOrders.reduce((s, o) => s + Number(o.total_amount || 0), 0);
     const lowStock = products.filter((p) => p.inventory.stock_status === 'Low Stock');
     const outOfStock = products.filter((p) => p.inventory.stock_status === 'Out of Stock');
+
+    const dailyMap = new Map<string, { date: string; order_count: number; revenue: number }>();
+    for (const o of orders) {
+      const day = String(o.created_at || '').slice(0, 10);
+      if (!day) continue;
+      const entry = dailyMap.get(day) || { date: day, order_count: 0, revenue: 0 };
+      entry.order_count += 1;
+      if (o.status !== 'Cancelled') {
+        entry.revenue += Number(o.total_amount || 0);
+      }
+      dailyMap.set(day, entry);
+    }
+    const dailyAnalytics = Array.from(dailyMap.values())
+      .sort((a, b) => a.date.localeCompare(b.date))
+      .slice(-30);
 
     return {
       summary: {
@@ -850,7 +891,7 @@ export const fallbackStore = {
       top_selling_products: [...products].sort(
         (a, b) => b.inventory.sold_quantity - a.inventory.sold_quantity
       ),
-      daily_analytics: [],
+      daily_analytics: dailyAnalytics,
       recent_orders: orders.slice(0, 15),
     };
   },
@@ -897,8 +938,8 @@ export const fallbackStore = {
       is_featured: Boolean(payload.is_featured),
       is_new_arrival: Boolean(payload.is_new_arrival),
       is_published: Boolean(payload.is_published),
-      primary_image: imgs[0] || '/assets/logo/website-logo.jpg',
-      secondary_image: imgs[1] || imgs[0] || '/assets/logo/website-logo.jpg',
+      primary_image: imgs[0] || OFFICIAL_LOGO_URL,
+      secondary_image: imgs[1] || imgs[0] || OFFICIAL_LOGO_URL,
       images: imgs.map((url: string, idx: number) => ({
         id: idx + 1,
         image_url: url,
@@ -1009,13 +1050,19 @@ export const fallbackStore = {
     saveToStorage(STORAGE_KEYS.PRODUCTS, products);
     if (isAdminEdit) {
       markProductModified(prod.id);
+    } else {
+      clearProductDirty(prod.id);
     }
   },
 
-  deleteProduct(id: number) {
+  deleteProduct(id: number, markDirty = true) {
     const products = getProducts().filter((p) => p.id !== Number(id));
     saveToStorage(STORAGE_KEYS.PRODUCTS, products);
-    markProductDeleted(Number(id));
+    if (markDirty) {
+      markProductDeleted(Number(id));
+    } else {
+      clearProductDirty(Number(id));
+    }
     return { message: 'Product deleted successfully.' };
   },
 
@@ -1048,16 +1095,28 @@ export const fallbackStore = {
     };
     const qty = Math.max(0, Math.floor(Number(payload.quantity) || 0));
 
-    if (payload.size && STANDARD_SIZES.includes(payload.size as any)) {
+    if (payload.size_stock && typeof payload.size_stock === 'object') {
+      for (const s of STANDARD_SIZES) {
+        if (payload.size_stock[s] !== undefined) {
+          sizeStock[s] = Math.max(0, Math.floor(Number(payload.size_stock[s]) || 0));
+        }
+      }
+    } else if (payload.size && STANDARD_SIZES.includes(payload.size as any)) {
       const cur = Number(sizeStock[payload.size] ?? 0);
       if (payload.mode === 'set') sizeStock[payload.size] = qty;
       else if (payload.mode === 'increase') sizeStock[payload.size] = cur + qty;
-      else if (payload.mode === 'decrease') sizeStock[payload.size] = Math.max(0, cur - qty);
+      else if (payload.mode === 'decrease') {
+        if (cur - qty < 0) throw new Error(`Cannot decrease ${payload.size} stock below 0.`);
+        sizeStock[payload.size] = cur - qty;
+      }
     } else {
       let nextTotal = prevAvail;
       if (payload.mode === 'set') nextTotal = qty;
       else if (payload.mode === 'increase') nextTotal = prevAvail + qty;
-      else if (payload.mode === 'decrease') nextTotal = Math.max(0, prevAvail - qty);
+      else if (payload.mode === 'decrease') {
+        if (prevAvail - qty < 0) throw new Error('Cannot decrease available stock below 0.');
+        nextTotal = prevAvail - qty;
+      }
       Object.assign(sizeStock, distributeStock(nextTotal));
     }
 
@@ -1111,13 +1170,20 @@ export const fallbackStore = {
     if (params?.status && params.status !== 'All') {
       orders = orders.filter((o) => o.status === params.status);
     }
+    if (params?.date_from) {
+      orders = orders.filter((o) => String(o.created_at || '').slice(0, 10) >= params.date_from!);
+    }
+    if (params?.date_to) {
+      orders = orders.filter((o) => String(o.created_at || '').slice(0, 10) <= params.date_to!);
+    }
     if (params?.search?.trim()) {
       const q = params.search.trim().toLowerCase();
       orders = orders.filter(
         (o) =>
-          o.order_number.toLowerCase().includes(q) ||
-          o.customer_name.toLowerCase().includes(q) ||
-          o.customer_phone.toLowerCase().includes(q)
+          String(o.order_number || '').toLowerCase().includes(q) ||
+          String(o.customer_name || '').toLowerCase().includes(q) ||
+          String(o.customer_phone || '').toLowerCase().includes(q) ||
+          String(o.city || '').toLowerCase().includes(q)
       );
     }
     return { orders };
@@ -1182,7 +1248,7 @@ export const fallbackStore = {
     return { settings: getSettings() };
   },
 
-  updateSettings(payload: Partial<StoreSettings>) {
+  updateSettings(payload: Partial<StoreSettings>, markDirty = true) {
     const cleanWa = String(payload.whatsapp_number || getSettings().whatsapp_number || '')
       .replace(/\D/g, '')
       .replace(/^0/, '92');
@@ -1193,9 +1259,15 @@ export const fallbackStore = {
       updated_at: new Date().toISOString(),
     };
     saveToStorage(STORAGE_KEYS.SETTINGS, updated);
-    markSettingsModified();
+    if (markDirty) {
+      markSettingsModified();
+    } else {
+      clearSettingsDirty();
+    }
     return { settings: updated };
   },
 
   getDirtyMeta,
+  clearProductDirty,
+  clearSettingsDirty,
 };

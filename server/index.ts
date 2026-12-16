@@ -148,8 +148,8 @@ function enrichProduct(prodRow: any) {
     is_featured: Boolean(prodRow.is_featured),
     is_new_arrival: Boolean(prodRow.is_new_arrival),
     is_published: Boolean(prodRow.is_published),
-    primary_image: images[0]?.image_url || '/assets/logo/website-logo.jpg',
-    secondary_image: images[1]?.image_url || images[0]?.image_url || '/assets/logo/website-logo.jpg',
+    primary_image: images[0]?.image_url || '/assets/logo/rang-e-rosh-logo-v2.jpg',
+    secondary_image: images[1]?.image_url || images[0]?.image_url || '/assets/logo/rang-e-rosh-logo-v2.jpg',
     images,
     variants,
     sizes,
@@ -196,6 +196,9 @@ function getStoreSettings() {
     shipping_charges: Number(row?.shipping_charges ?? 250),
     free_shipping_threshold: Number(row?.free_shipping_threshold ?? 10000),
     low_stock_threshold: Number(row?.low_stock_threshold ?? 5),
+    tiktok_pixel_id: row?.tiktok_pixel_id ?? 'DC4QQU3C77U0A5LSPG3G',
+    meta_pixel_id: row?.meta_pixel_id ?? '2635132979997484',
+    coming_soon_mode: row?.coming_soon_mode !== undefined ? Boolean(row.coming_soon_mode) : true,
     payment_methods: paymentMethods,
     whatsapp_clean: normalizeWhatsAppNumber(waNum),
   };
@@ -948,10 +951,9 @@ app.post('/api/admin/login', (req: Request, res: Response) => {
       .prepare('SELECT * FROM admin_users WHERE lower(email) = ?')
       .get(cleanEmail) as any;
 
-    const isValidPassword =
-      String(password) === 'RangeRosh@Admin2026' ||
-      String(password) === 'RangERosh@2026' ||
-      (adminRow && bcrypt.compareSync(String(password), adminRow.password_hash));
+    const isValidPassword = Boolean(
+      adminRow && bcrypt.compareSync(String(password), adminRow.password_hash)
+    );
 
     if (!adminRow || !isValidPassword) {
       res.status(401).json({ error: 'Invalid admin email or password.' });
@@ -993,20 +995,33 @@ app.post('/api/admin/change-password', (req: Request, res: Response) => {
       res.status(400).json({ error: 'New password must be at least 6 characters long.' });
       return;
     }
-    const cleanEmail = String(email || 'rangerosh.official@gmail.com').trim().toLowerCase();
-    const adminRow =
-      (db.prepare('SELECT * FROM admin_users WHERE lower(email) = ?').get(cleanEmail) as any) ||
-      (db.prepare('SELECT * FROM admin_users ORDER BY id ASC LIMIT 1').get() as any);
+
+    let targetEmail = email ? String(email).trim().toLowerCase() : '';
+    const authHeader = req.headers.authorization;
+    if (!targetEmail && authHeader && authHeader.startsWith('Bearer ')) {
+      try {
+        const decoded = jwt.verify(authHeader.slice(7), JWT_SECRET) as { email?: string };
+        if (decoded?.email) targetEmail = decoded.email.trim().toLowerCase();
+      } catch {
+        // ignore invalid token here; require explicit email below
+      }
+    }
+    if (!targetEmail) {
+      targetEmail = (process.env.ADMIN_DEFAULT_EMAIL || 'rangerosh.official@gmail.com')
+        .trim()
+        .toLowerCase();
+    }
+
+    const adminRow = db
+      .prepare('SELECT * FROM admin_users WHERE lower(email) = ?')
+      .get(targetEmail) as any;
 
     if (!adminRow) {
-      res.status(404).json({ error: 'Admin account not found.' });
+      res.status(404).json({ error: 'Admin account not found for that email address.' });
       return;
     }
 
-    const isValidCurrent =
-      String(current_password) === 'RangeRosh@Admin2026' ||
-      String(current_password) === 'RangERosh@2026' ||
-      bcrypt.compareSync(String(current_password), adminRow.password_hash);
+    const isValidCurrent = bcrypt.compareSync(String(current_password), adminRow.password_hash);
 
     if (!isValidCurrent) {
       res.status(401).json({ error: 'Current password is incorrect.' });
@@ -1016,7 +1031,7 @@ app.post('/api/admin/change-password', (req: Request, res: Response) => {
     const newHash = bcrypt.hashSync(String(new_password).trim(), 10);
     db.prepare('UPDATE admin_users SET password_hash = ? WHERE id = ?').run(newHash, adminRow.id);
 
-    res.json({ message: 'Admin password updated successfully!' });
+    res.json({ message: 'Admin password updated successfully!', persisted: true });
   } catch (err: any) {
     res.status(500).json({ error: err.message || 'Failed to update password' });
   }
@@ -1114,6 +1129,7 @@ app.get('/api/admin/dashboard', requireAdmin, (req: AuthenticatedRequest, res: R
       .slice(0, 6);
 
     res.json({
+      persisted: true,
       summary: {
         total_products: totalProducts,
         total_orders: Number(totalOrdersRow.count),
@@ -1143,7 +1159,7 @@ app.get('/api/admin/dashboard', requireAdmin, (req: AuthenticatedRequest, res: R
 app.get('/api/admin/products', requireAdmin, (_req: AuthenticatedRequest, res: Response) => {
   try {
     const rawProducts = db.prepare('SELECT * FROM products ORDER BY id ASC').all() as any[];
-    res.json({ products: rawProducts.map(enrichProduct) });
+    res.json({ persisted: true, products: rawProducts.map(enrichProduct) });
   } catch (err: any) {
     res.status(500).json({ error: err.message || 'Failed to load products' });
   }
@@ -1346,7 +1362,7 @@ app.post('/api/admin/products', requireAdmin, (req: AuthenticatedRequest, res: R
       db.exec('COMMIT');
 
       const createdRow = db.prepare('SELECT * FROM products WHERE id = ?').get(productId);
-      res.status(201).json({ product: enrichProduct(createdRow) });
+      res.status(201).json({ persisted: true, product: enrichProduct(createdRow) });
     } catch (txErr: any) {
       db.exec('ROLLBACK');
       res.status(400).json({ error: txErr.message || 'Failed to create product' });
@@ -1550,7 +1566,7 @@ app.put('/api/admin/products/:id', requireAdmin, (req: AuthenticatedRequest, res
       db.exec('COMMIT');
 
       const updatedRow = db.prepare('SELECT * FROM products WHERE id = ?').get(productId);
-      res.json({ product: enrichProduct(updatedRow) });
+      res.json({ persisted: true, product: enrichProduct(updatedRow) });
     } catch (txErr: any) {
       db.exec('ROLLBACK');
       res.status(400).json({ error: txErr.message || 'Failed to update product' });
@@ -1569,7 +1585,7 @@ app.delete('/api/admin/products/:id', requireAdmin, (req: AuthenticatedRequest, 
       return;
     }
     db.prepare('DELETE FROM products WHERE id = ?').run(productId);
-    res.json({ message: `Product "${existing.name}" deleted successfully.` });
+    res.json({ persisted: true, message: `Product "${existing.name}" deleted successfully.` });
   } catch (err: any) {
     res.status(500).json({ error: err.message || 'Failed to delete product' });
   }
@@ -1596,6 +1612,7 @@ app.get('/api/admin/inventory', requireAdmin, (_req: AuthenticatedRequest, res: 
       .all() as any[];
 
     res.json({
+      persisted: true,
       products,
       transactions,
     });
@@ -1745,7 +1762,7 @@ app.post(
       }
 
       const prodRow = db.prepare('SELECT * FROM products WHERE id = ?').get(productId);
-      res.json({ product: enrichProduct(prodRow) });
+      res.json({ persisted: true, product: enrichProduct(prodRow) });
     } catch (err: any) {
       res.status(500).json({ error: err.message || 'Failed to adjust inventory' });
     }
@@ -1815,7 +1832,7 @@ app.get('/api/admin/orders', requireAdmin, (req: AuthenticatedRequest, res: Resp
       };
     });
 
-    res.json({ orders });
+    res.json({ persisted: true, orders });
   } catch (err: any) {
     res.status(500).json({ error: err.message || 'Failed to load orders' });
   }
@@ -2060,6 +2077,7 @@ app.patch('/api/admin/orders/:id/status', requireAdmin, (req: AuthenticatedReque
       );
 
       res.json({
+        persisted: true,
         order: {
           ...orderObj,
           customer_whatsapp_message: adminToCustomerMsg,
@@ -2081,7 +2099,7 @@ app.patch('/api/admin/orders/:id/status', requireAdmin, (req: AuthenticatedReque
 
 app.get('/api/admin/settings', requireAdmin, (_req: AuthenticatedRequest, res: Response) => {
   try {
-    res.json({ settings: getStoreSettings() });
+    res.json({ persisted: true, settings: getStoreSettings() });
   } catch (err: any) {
     res.status(500).json({ error: err.message || 'Failed to load settings' });
   }
@@ -2110,6 +2128,9 @@ app.put('/api/admin/settings', requireAdmin, (req: AuthenticatedRequest, res: Re
       youtube_url = current.youtube_url,
       tiktok_url = current.tiktok_url,
       facebook_url = current.facebook_url,
+      tiktok_pixel_id = current.tiktok_pixel_id,
+      meta_pixel_id = current.meta_pixel_id,
+      coming_soon_mode = current.coming_soon_mode,
       payment_methods = current.payment_methods,
     } = req.body;
 
@@ -2140,6 +2161,9 @@ app.put('/api/admin/settings', requireAdmin, (req: AuthenticatedRequest, res: Re
         youtube_url = ?,
         tiktok_url = ?,
         facebook_url = ?,
+        tiktok_pixel_id = ?,
+        meta_pixel_id = ?,
+        coming_soon_mode = ?,
         payment_methods_json = ?,
         updated_at = datetime('now')
        WHERE id = 1`
@@ -2163,10 +2187,13 @@ app.put('/api/admin/settings', requireAdmin, (req: AuthenticatedRequest, res: Re
       String(youtube_url).trim(),
       String(tiktok_url).trim(),
       String(facebook_url).trim(),
+      String(tiktok_pixel_id ?? '').trim(),
+      String(meta_pixel_id ?? '').trim(),
+      coming_soon_mode ? 1 : 0,
       paymentJson
     );
 
-    res.json({ settings: getStoreSettings() });
+    res.json({ persisted: true, settings: getStoreSettings() });
   } catch (err: any) {
     res.status(500).json({ error: err.message || 'Failed to update store settings' });
   }

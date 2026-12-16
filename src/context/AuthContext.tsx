@@ -41,6 +41,17 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       });
   }, []);
 
+  useEffect(() => {
+    const handleUnauthorized = () => {
+      setAdminToken(null);
+      setAdmin(null);
+    };
+    window.addEventListener('rer-admin-unauthorized', handleUnauthorized);
+    return () => {
+      window.removeEventListener('rer-admin-unauthorized', handleUnauthorized);
+    };
+  }, []);
+
   const login = async (email: string, password: string) => {
     const res = await api.adminLogin(email, password);
     setAdminToken(res.token);

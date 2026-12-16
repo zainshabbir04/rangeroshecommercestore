@@ -42,6 +42,9 @@ const DEFAULT_SETTINGS: StoreSettings = {
   youtube_url: 'https://www.youtube.com/@RangeRosh',
   tiktok_url: 'https://www.tiktok.com/@rangerosh',
   facebook_url: 'https://www.facebook.com/RangeRosh/',
+  tiktok_pixel_id: 'DC4QQU3C77U0A5LSPG3G',
+  meta_pixel_id: '2635132979997484',
+  coming_soon_mode: true,
   payment_methods: ['Cash on Delivery (COD)', 'Bank Transfer (Confirm via WhatsApp)'],
   updated_at: '',
 };

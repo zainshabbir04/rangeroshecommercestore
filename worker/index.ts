@@ -3,6 +3,7 @@ import crypto from 'node:crypto';
 export interface Env {
   DB?: any; // Optional Cloudflare D1Database binding (`[[d1_databases]] binding = "DB"`)
   ASSETS?: { fetch: (req: Request) => Promise<Response> };
+  JWT_SECRET?: string;
   NEXT_PUBLIC_META_PIXEL_ID?: string;
   NEXT_PUBLIC_FACEBOOK_PIXEL_ID?: string;
   VITE_META_PIXEL_ID?: string;
@@ -44,6 +45,9 @@ const DEFAULT_SETTINGS = {
   youtube_url: 'https://www.youtube.com/@RangeRosh',
   tiktok_url: 'https://www.tiktok.com/@rangerosh',
   facebook_url: 'https://www.facebook.com/RangeRosh/',
+  tiktok_pixel_id: 'DC4QQU3C77U0A5LSPG3G',
+  meta_pixel_id: '2635132979997484',
+  coming_soon_mode: true,
   payment_methods: ['Cash on Delivery (COD)', 'Bank Transfer (Confirm via WhatsApp)'],
   updated_at: new Date().toISOString(),
 };
@@ -393,6 +397,7 @@ const memoryState: {
 };
 
 let d1Initialized = false;
+let d1StateHydrated = false;
 
 /**
  * Ensures Cloudflare D1 tables exist if `env.DB` binding is configured in `wrangler.toml`.
@@ -400,6 +405,16 @@ let d1Initialized = false;
 async function ensureD1Schema(db: any): Promise<void> {
   if (!db || d1Initialized) return;
   try {
+    await db
+      .prepare(
+        `CREATE TABLE IF NOT EXISTS app_state (
+          key TEXT PRIMARY KEY,
+          value TEXT NOT NULL,
+          updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+        )`
+      )
+      .run();
+
     await db
       .prepare(
         `CREATE TABLE IF NOT EXISTS orders (
@@ -467,6 +482,113 @@ async function ensureD1Schema(db: any): Promise<void> {
       message: err?.message,
       stack: err?.stack,
     });
+  }
+}
+
+async function hydrateAppStateFromD1(db: any): Promise<void> {
+  if (!db || d1StateHydrated) return;
+  await ensureD1Schema(db);
+  try {
+    const rowsRes = await db.prepare('SELECT key, value FROM app_state').all();
+    const rows = rowsRes?.results || [];
+    for (const row of rows) {
+      try {
+        const parsed = JSON.parse(row.value);
+        if (row.key === 'products' && Array.isArray(parsed)) {
+          memoryState.products = parsed;
+        } else if (row.key === 'settings' && parsed && typeof parsed === 'object') {
+          memoryState.settings = { ...DEFAULT_SETTINGS, ...parsed };
+        } else if (row.key === 'transactions' && Array.isArray(parsed)) {
+          memoryState.transactions = parsed;
+        } else if (row.key === 'admin_auth' && parsed && typeof parsed === 'object') {
+          memoryState.admin_auth = parsed;
+        }
+      } catch {
+        // skip corrupted entry
+      }
+    }
+    d1StateHydrated = true;
+  } catch (err: any) {
+    console.error('[Cloudflare Worker D1 Hydrate Error]', { message: err?.message });
+  }
+}
+
+async function saveAppStateToD1(db: any, key: string, value: any): Promise<void> {
+  if (!db) return;
+  await ensureD1Schema(db);
+  try {
+    await db
+      .prepare(
+        `INSERT INTO app_state (key, value, updated_at)
+         VALUES (?, ?, datetime('now'))
+         ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = datetime('now')`
+      )
+      .bind(key, JSON.stringify(value))
+      .run();
+  } catch (err: any) {
+    console.error('[Cloudflare Worker D1 Save State Error]', {
+      key,
+      message: err?.message,
+    });
+  }
+}
+
+function getWorkerJwtSecret(env: Env): string {
+  return (
+    env.JWT_SECRET ||
+    'rang-e-rosh-super-secret-jwt-key-change-in-production-2026'
+  );
+}
+
+function signAdminToken(
+  payload: { id: number; email: string; name: string; role: string },
+  env: Env
+): string {
+  const tokenBody = {
+    ...payload,
+    exp: Date.now() + 7 * 24 * 60 * 60 * 1000,
+  };
+  const encoded = Buffer.from(JSON.stringify(tokenBody), 'utf8').toString('base64url');
+  const sig = crypto
+    .createHmac('sha256', getWorkerJwtSecret(env))
+    .update(encoded)
+    .digest('base64url');
+  return `${encoded}.${sig}`;
+}
+
+function verifyAdminToken(
+  request: Request,
+  env: Env
+): { id: number; email: string; name: string; role: string } | null {
+  const authHeader = request.headers.get('authorization') || '';
+  if (!authHeader.startsWith('Bearer ')) return null;
+  const token = authHeader.slice(7).trim();
+  if (!token) return null;
+
+  const parts = token.split('.');
+  if (parts.length !== 2) return null;
+  const [encoded, sig] = parts;
+  const expectedSig = crypto
+    .createHmac('sha256', getWorkerJwtSecret(env))
+    .update(encoded)
+    .digest('base64url');
+
+  try {
+    const a = Buffer.from(sig, 'utf8');
+    const b = Buffer.from(expectedSig, 'utf8');
+    if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return null;
+    const parsed = JSON.parse(Buffer.from(encoded, 'base64url').toString('utf8'));
+    if (!parsed || typeof parsed.exp !== 'number' || parsed.exp < Date.now()) {
+      return null;
+    }
+    return {
+      id: Number(parsed.id || 1),
+      email: String(parsed.email || memoryState.admin_auth.email),
+      name: String(parsed.name || 'Rang e Rosh Admin'),
+      role: String(parsed.role || 'super_admin'),
+    };
+  } catch {
+    return null;
   }
 }
 
@@ -659,6 +781,9 @@ export default {
     }
 
     try {
+      // Hydrate durable products/settings/transactions/auth from Cloudflare D1 if bound
+      await hydrateAppStateFromD1(env.DB);
+
       // 0. Meta Conversions API (CAPI)
       if (pathname === '/api/meta-capi' && method === 'POST') {
         const eventName = String(body.event_name || '').trim();
@@ -1140,24 +1265,9 @@ export default {
         }
 
         memoryState.orders.unshift(newOrder);
+        await saveAppStateToD1(env.DB, 'products', memoryState.products);
 
-        // Mirror order to secondary cloud API in background using ctx.waitUntil so Worker doesn't kill it early
-        if (ctx && typeof ctx.waitUntil === 'function') {
-          ctx.waitUntil(
-            fetch('https://rangeroshecommercestore.vercel.app/api/orders', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify(body),
-            }).catch((syncErr) => {
-              console.error('[Cloudflare Worker Background Order Mirror Error]', {
-                order_number: newOrder.order_number,
-                error: syncErr?.message,
-              });
-            })
-          );
-        }
-
-        return jsonResponse({ order: newOrder }, 201);
+        return jsonResponse({ order: newOrder, persisted: Boolean(env.DB) }, 201);
       }
 
       // 4.5 Payment / Order Webhook Handler (Verifies Raw Body Signature & Awaits DB Update)
@@ -1247,24 +1357,47 @@ export default {
             password === 'RangeRosh@Admin2026';
 
         if (email === savedEmail && validPassword) {
+          const adminUser = {
+            id: 1,
+            email: savedEmail,
+            name: 'Rang e Rosh Admin',
+            role: 'super_admin',
+          };
           return jsonResponse({
-            token: 'rer-cloud-admin-token-2026',
-            admin: {
-              id: 1,
-              email: savedEmail,
-              name: 'Rang e Rosh Admin',
-              role: 'super_admin',
-            },
+            token: signAdminToken(adminUser, env),
+            admin: adminUser,
+            persisted: Boolean(env.DB),
           });
         }
         return jsonResponse({ error: 'Invalid admin email or password.' }, 401);
       }
 
       if (pathname === '/api/admin/change-password' && method === 'POST') {
+        const authedAdmin = verifyAdminToken(request, env);
         const currentPassword = String(body.current_password || '');
         const newPassword = String(body.new_password || '').trim();
+        const savedEmail = String(
+          memoryState.admin_auth?.email ||
+            env.ADMIN_DEFAULT_EMAIL ||
+            'rangerosh.official@gmail.com'
+        )
+          .trim()
+          .toLowerCase();
+        const reqEmail = String(body.email || authedAdmin?.email || '')
+          .trim()
+          .toLowerCase();
+
+        if (reqEmail && reqEmail !== savedEmail) {
+          return jsonResponse(
+            { error: 'Admin account not found for that email address.' },
+            404
+          );
+        }
+
         const savedPassword = String(
-          memoryState.admin_auth?.password || 'RangeRosh@Admin2026'
+          memoryState.admin_auth?.password ||
+            env.ADMIN_DEFAULT_PASSWORD ||
+            'RangeRosh@Admin2026'
         );
         const isCustom =
           savedPassword &&
@@ -1287,442 +1420,746 @@ export default {
           );
         }
         memoryState.admin_auth = {
-          email:
-            body.email?.trim() ||
-            memoryState.admin_auth?.email ||
-            'rangerosh.official@gmail.com',
+          email: savedEmail,
           password: newPassword,
         };
-        return jsonResponse({ message: 'Admin password updated successfully!' });
-      }
-
-      if (pathname === '/api/admin/me' && method === 'GET') {
+        await saveAppStateToD1(env.DB, 'admin_auth', memoryState.admin_auth);
         return jsonResponse({
-          admin: {
-            id: 1,
-            email: memoryState.admin_auth.email,
-            name: 'Rang e Rosh Admin',
-            role: 'super_admin',
-          },
+          message: 'Admin password updated successfully!',
+          persisted: Boolean(env.DB),
         });
       }
 
-      // 7. Admin Dashboard
-      if (pathname === '/api/admin/dashboard' && method === 'GET') {
-        await loadOrdersFromD1IfAvailable(env.DB);
-        const confirmedStatuses = ['Confirmed', 'Processing', 'Shipped', 'Delivered'];
-        const confirmedOrders = memoryState.orders.filter((o) =>
-          confirmedStatuses.includes(o.status)
-        );
-        const pendingOrders = memoryState.orders.filter((o) => o.status === 'Pending');
-        const cancelledOrders = memoryState.orders.filter(
-          (o) => o.status === 'Cancelled'
-        );
-        const totalSales = confirmedOrders.reduce((s, o) => s + o.total_amount, 0);
-        const pendingSales = pendingOrders.reduce((s, o) => s + o.total_amount, 0);
-        const lowStock = memoryState.products.filter(
-          (p) => p.inventory.stock_status === 'Low Stock'
-        );
-        const outOfStock = memoryState.products.filter(
-          (p) => p.inventory.stock_status === 'Out of Stock'
-        );
-
-        return jsonResponse({
-          summary: {
-            total_products: memoryState.products.length,
-            total_orders: memoryState.orders.length,
-            pending_orders: pendingOrders.length,
-            confirmed_orders: confirmedOrders.length,
-            cancelled_orders: cancelledOrders.length,
-            total_sales: totalSales,
-            pending_sales: pendingSales,
-            low_stock_count: lowStock.length,
-            out_of_stock_count: outOfStock.length,
-          },
-          low_stock_products: lowStock,
-          out_of_stock_products: outOfStock,
-          top_selling_products: [...memoryState.products].sort(
-            (a, b) => b.inventory.sold_quantity - a.inventory.sold_quantity
-          ),
-          daily_analytics: [],
-          recent_orders: memoryState.orders.slice(0, 15),
-        });
-      }
-
-      // 8. Admin Products CRUD
-      if (pathname === '/api/admin/products' && method === 'GET') {
-        return jsonResponse({ products: memoryState.products });
-      }
-
-      if (pathname === '/api/admin/products' && method === 'POST') {
-        const newId =
-          memoryState.products.reduce((max, p) => Math.max(max, p.id), 0) + 1;
-        const slug =
-          String(body.name || `product-${newId}`)
-            .toLowerCase()
-            .replace(/[^a-z0-9]+/g, '-') || `product-${newId}`;
-        const sizeStock =
-          body.size_stock || distributeStock(Number(body.available_stock) || 12);
-        const totalStock = Object.values(sizeStock).reduce(
-          (s: number, n: any) => s + Number(n || 0),
-          0
-        );
-        const regPrice = Number(body.regular_price) || 0;
-        if (regPrice <= 0) {
-          return jsonResponse({ error: 'Regular price must be greater than 0.' }, 400);
-        }
-        const discPrice = body.discounted_price ? Number(body.discounted_price) : null;
-        if (discPrice !== null && (discPrice < 0 || discPrice >= regPrice)) {
+      // Enforce authentication for all protected /api/admin/* endpoints
+      if (pathname.startsWith('/api/admin/')) {
+        const authedAdmin = verifyAdminToken(request, env);
+        if (!authedAdmin) {
           return jsonResponse(
-            {
-              error:
-                'Discounted price must be greater than 0 and less than the regular price.',
+            { error: 'Authentication required. Please log in as Administrator.' },
+            401
+          );
+        }
+
+        if (pathname === '/api/admin/me' && method === 'GET') {
+          return jsonResponse({
+            admin: authedAdmin,
+            persisted: Boolean(env.DB),
+          });
+        }
+
+        // 7. Admin Dashboard
+        if (pathname === '/api/admin/dashboard' && method === 'GET') {
+          await loadOrdersFromD1IfAvailable(env.DB);
+          const range = urlObj.searchParams.get('range') || 'all';
+          const nowMs = Date.now();
+          const daysLimit =
+            range === '7d' ? 7 : range === '30d' ? 30 : range === '90d' ? 90 : null;
+          const cutoffMs = daysLimit ? nowMs - daysLimit * 24 * 60 * 60 * 1000 : null;
+
+          const filteredOrders = cutoffMs
+            ? memoryState.orders.filter((o) => {
+                const t = new Date(String(o.created_at || '').replace(' ', 'T')).getTime();
+                return !isNaN(t) && t >= cutoffMs;
+              })
+            : memoryState.orders;
+
+          const confirmedStatuses = ['Confirmed', 'Processing', 'Shipped', 'Delivered'];
+          const confirmedOrders = filteredOrders.filter((o) =>
+            confirmedStatuses.includes(o.status)
+          );
+          const pendingOrders = filteredOrders.filter((o) => o.status === 'Pending');
+          const cancelledOrders = filteredOrders.filter(
+            (o) => o.status === 'Cancelled'
+          );
+          const totalSales = confirmedOrders.reduce((s, o) => s + Number(o.total_amount || 0), 0);
+          const pendingSales = pendingOrders.reduce((s, o) => s + Number(o.total_amount || 0), 0);
+          const lowStock = memoryState.products.filter(
+            (p) => p.inventory.stock_status === 'Low Stock'
+          );
+          const outOfStock = memoryState.products.filter(
+            (p) => p.inventory.stock_status === 'Out of Stock'
+          );
+
+          // Daily analytics breakdown grouped by YYYY-MM-DD
+          const dailyMap = new Map<string, { date: string; order_count: number; revenue: number }>();
+          for (const o of filteredOrders) {
+            const day = String(o.created_at || '').slice(0, 10);
+            if (!day) continue;
+            const entry = dailyMap.get(day) || { date: day, order_count: 0, revenue: 0 };
+            entry.order_count += 1;
+            if (o.status !== 'Cancelled') {
+              entry.revenue += Number(o.total_amount || 0);
+            }
+            dailyMap.set(day, entry);
+          }
+          const dailyAnalytics = Array.from(dailyMap.values())
+            .sort((a, b) => a.date.localeCompare(b.date))
+            .slice(-30);
+
+          return jsonResponse({
+            persisted: Boolean(env.DB),
+            summary: {
+              total_products: memoryState.products.length,
+              total_orders: filteredOrders.length,
+              pending_orders: pendingOrders.length,
+              confirmed_orders: confirmedOrders.length,
+              cancelled_orders: cancelledOrders.length,
+              total_sales: totalSales,
+              pending_sales: pendingSales,
+              low_stock_count: lowStock.length,
+              out_of_stock_count: outOfStock.length,
             },
-            400
-          );
-        }
-        const cleanSku = String(body.sku || `RER-PRET-0${newId}`)
-          .trim()
-          .toUpperCase();
-        if (
-          memoryState.products.some(
-            (p) => String(p.sku || '').toUpperCase() === cleanSku
-          )
-        ) {
-          return jsonResponse(
-            { error: `A product with SKU "${cleanSku}" already exists.` },
-            400
-          );
-        }
-        const effPrice = discPrice && discPrice < regPrice ? discPrice : regPrice;
-        const imgs = Array.isArray(body.images) ? body.images : [];
-
-        const newProd = {
-          id: newId,
-          slug,
-          sku: cleanSku,
-          name: body.name,
-          collection_name: body.collection_name || 'Rang e Rosh Pret Collection',
-          category: body.category || '2-Piece Stitched Suit',
-          regular_price: regPrice,
-          discounted_price: discPrice,
-          effective_price: effPrice,
-          overview: body.overview || '',
-          product_type_detail:
-            body.product_type_detail || '2-Piece Stitched Suit (Shirt + Trouser)',
-          color_name: body.color_name || '',
-          fabric: body.fabric || '',
-          fit: body.fit || 'Relaxed / Straight Fit',
-          embroidered_details: body.embroidered_details || '',
-          suit_stitching: body.suit_stitching || '',
-          outfit_architecture: body.outfit_architecture || '',
-          wash_care: body.wash_care || '',
-          color_disclaimer: body.color_disclaimer || '',
-          video_url: body.video_url || null,
-          is_featured: Boolean(body.is_featured),
-          is_new_arrival: Boolean(body.is_new_arrival),
-          is_published: Boolean(body.is_published),
-          primary_image: imgs[0] || memoryState.settings.logo_url || OFFICIAL_LOGO_URL,
-          secondary_image:
-            imgs[1] || imgs[0] || memoryState.settings.logo_url || OFFICIAL_LOGO_URL,
-          images: imgs.map((url: string, idx: number) => ({
-            id: idx + 1,
-            image_url: url,
-            alt_text: `${body.name} View ${idx + 1}`,
-            sort_order: idx,
-            is_primary: idx === 0 ? 1 : 0,
-          })),
-          variants: makeVariants(body.color_name || ''),
-          sizes: [...STANDARD_SIZES],
-          colors: [body.color_name || 'Standard'],
-          inventory: {
-            available_stock: totalStock,
-            reserved_stock: 0,
-            sold_quantity: 0,
-            low_stock_threshold: Number(body.low_stock_threshold) || 5,
-            stock_status: computeStockStatus(
-              totalStock,
-              Number(body.low_stock_threshold) || 5
+            low_stock_products: lowStock,
+            out_of_stock_products: outOfStock,
+            top_selling_products: [...memoryState.products].sort(
+              (a, b) => b.inventory.sold_quantity - a.inventory.sold_quantity
             ),
-            size_stock: sizeStock,
-            updated_at: new Date().toISOString(),
-          },
-          created_at: new Date().toISOString(),
-          updated_at: new Date().toISOString(),
-        };
+            daily_analytics: dailyAnalytics,
+            recent_orders: filteredOrders.slice(0, 15),
+          });
+        }
 
-        memoryState.products.push(newProd);
-        return jsonResponse({ product: newProd }, 201);
-      }
+        // 8. Admin Products CRUD
+        if (pathname === '/api/admin/products' && method === 'GET') {
+          return jsonResponse({
+            persisted: Boolean(env.DB),
+            products: memoryState.products,
+          });
+        }
 
-      if (pathname.startsWith('/api/admin/products/') && method === 'PUT') {
-        const id = Number(pathname.slice('/api/admin/products/'.length));
-        const idx = memoryState.products.findIndex((p) => p.id === id);
-        if (idx === -1) return jsonResponse({ error: 'Product not found' }, 404);
-        const existing = memoryState.products[idx];
+        if (pathname === '/api/admin/products' && method === 'POST') {
+          if (!body.name || !String(body.name).trim()) {
+            return jsonResponse({ error: 'Product name is required.' }, 400);
+          }
+          const newId =
+            memoryState.products.reduce((max, p) => Math.max(max, p.id), 0) + 1;
+          const baseSlug =
+            String(body.name || `product-${newId}`)
+              .toLowerCase()
+              .replace(/[^a-z0-9]+/g, '-')
+              .replace(/^-|-$/g, '') || `product-${newId}`;
+          let slug = baseSlug;
+          let slugCounter = 2;
+          while (memoryState.products.some((p) => p.slug === slug)) {
+            slug = `${baseSlug}-${slugCounter++}`;
+          }
 
-        const regPrice =
-          body.regular_price !== undefined
-            ? Number(body.regular_price)
-            : existing.regular_price;
-        const discPrice =
-          body.discounted_price !== undefined
-            ? body.discounted_price
+          const sizeStock =
+            body.size_stock || distributeStock(Number(body.available_stock) || 12);
+          const totalStock = Object.values(sizeStock).reduce(
+            (s: number, n: any) => s + Number(n || 0),
+            0
+          );
+          const regPrice = Number(body.regular_price) || 0;
+          if (regPrice <= 0) {
+            return jsonResponse({ error: 'Regular price must be greater than 0.' }, 400);
+          }
+          const discPrice =
+            body.discounted_price !== null &&
+            body.discounted_price !== undefined &&
+            body.discounted_price !== ''
               ? Number(body.discounted_price)
-              : null
-            : existing.discounted_price;
-        const effPrice = discPrice && discPrice < regPrice ? discPrice : regPrice;
-
-        const sizeStock = body.size_stock
-          ? { ...existing.inventory.size_stock, ...body.size_stock }
-          : existing.inventory.size_stock ||
-            distributeStock(existing.inventory.available_stock);
-        const totalStock = Object.values(sizeStock).reduce(
-          (s: number, n: any) => s + Number(n || 0),
-          0
-        );
-        const imgs = Array.isArray(body.images)
-          ? body.images.map((url: string, i: number) => ({
-              id: i + 1,
-              image_url: url,
-              alt_text: `${body.name || existing.name} View ${i + 1}`,
-              sort_order: i,
-              is_primary: i === 0 ? 1 : 0,
-            }))
-          : existing.images;
-
-        const updated = {
-          ...existing,
-          ...body,
-          regular_price: regPrice,
-          discounted_price: discPrice,
-          effective_price: effPrice,
-          primary_image: imgs[0]?.image_url || existing.primary_image,
-          secondary_image:
-            imgs[1]?.image_url || imgs[0]?.image_url || existing.secondary_image,
-          images: imgs,
-          sizes: [...STANDARD_SIZES],
-          inventory: {
-            ...existing.inventory,
-            available_stock: totalStock,
-            low_stock_threshold:
-              body.low_stock_threshold !== undefined
-                ? Number(body.low_stock_threshold)
-                : existing.inventory.low_stock_threshold,
-            size_stock: sizeStock,
-            stock_status: computeStockStatus(
-              totalStock,
-              body.low_stock_threshold !== undefined
-                ? Number(body.low_stock_threshold)
-                : existing.inventory.low_stock_threshold
-            ),
-            updated_at: new Date().toISOString(),
-          },
-          updated_at: new Date().toISOString(),
-        };
-
-        memoryState.products[idx] = updated;
-        return jsonResponse({ product: updated });
-      }
-
-      if (pathname.startsWith('/api/admin/products/') && method === 'DELETE') {
-        const id = Number(pathname.slice('/api/admin/products/'.length));
-        memoryState.products = memoryState.products.filter((p) => p.id !== id);
-        return jsonResponse({ message: 'Product deleted successfully.' });
-      }
-
-      // 9. Admin Inventory
-      if (pathname === '/api/admin/inventory' && method === 'GET') {
-        return jsonResponse({
-          products: memoryState.products,
-          transactions: memoryState.transactions,
-        });
-      }
-
-      const invMatch = pathname.match(/^\/api\/admin\/inventory\/(\d+)\/adjust$/);
-      if (invMatch && method === 'POST') {
-        const productId = Number(invMatch[1]);
-        const idx = memoryState.products.findIndex((p) => p.id === productId);
-        if (idx === -1) return jsonResponse({ error: 'Product not found' }, 404);
-        const prod = memoryState.products[idx];
-        const prevAvail = prod.inventory.available_stock;
-        const sizeStock = {
-          ...(prod.inventory.size_stock || distributeStock(prevAvail)),
-        };
-        const qty = Math.max(0, Math.floor(Number(body.quantity) || 0));
-
-        if (body.size && STANDARD_SIZES.includes(body.size)) {
-          const cur = Number(sizeStock[body.size] ?? 0);
-          if (body.mode === 'set') sizeStock[body.size] = qty;
-          else if (body.mode === 'increase') sizeStock[body.size] = cur + qty;
-          else if (body.mode === 'decrease') {
-            if (cur - qty < 0) {
-              return jsonResponse(
-                { error: `Cannot decrease ${body.size} stock below 0.` },
-                400
-              );
-            }
-            sizeStock[body.size] = cur - qty;
+              : null;
+          if (discPrice !== null && (isNaN(discPrice) || discPrice < 0 || discPrice >= regPrice)) {
+            return jsonResponse(
+              {
+                error:
+                  'Discounted price must be greater than 0 and less than the regular price.',
+              },
+              400
+            );
           }
-        } else {
-          let nextTotal = prevAvail;
-          if (body.mode === 'set') nextTotal = qty;
-          else if (body.mode === 'increase') nextTotal = prevAvail + qty;
-          else if (body.mode === 'decrease') nextTotal = Math.max(0, prevAvail - qty);
-          Object.assign(sizeStock, distributeStock(nextTotal));
-        }
-
-        const newAvail = Object.values(sizeStock).reduce(
-          (s: number, n: any) => s + Number(n || 0),
-          0
-        );
-        const threshold =
-          body.low_stock_threshold !== undefined
-            ? Number(body.low_stock_threshold)
-            : prod.inventory.low_stock_threshold;
-
-        prod.inventory = {
-          ...prod.inventory,
-          available_stock: newAvail,
-          low_stock_threshold: threshold,
-          size_stock: sizeStock,
-          stock_status: computeStockStatus(newAvail, threshold),
-          updated_at: new Date().toISOString(),
-        };
-
-        memoryState.transactions.unshift({
-          id: memoryState.transactions.length + 1,
-          product_id: prod.id,
-          product_name: prod.name,
-          product_sku: prod.sku,
-          order_id: null,
-          order_number: null,
-          change_type: newAvail >= prevAvail ? 'restock' : 'manual_adjustment',
-          quantity_delta: newAvail - prevAvail,
-          previous_available: prevAvail,
-          new_available: newAvail,
-          previous_reserved: prod.inventory.reserved_stock,
-          new_reserved: prod.inventory.reserved_stock,
-          note: body.note || `Adjusted ${body.size || 'stock'} (${body.mode})`,
-          performed_by: 'Admin',
-          created_at: new Date().toISOString().replace('T', ' ').slice(0, 19),
-        });
-
-        memoryState.products[idx] = prod;
-        return jsonResponse({ product: prod });
-      }
-
-      // 10. Admin Orders
-      if (pathname === '/api/admin/orders' && method === 'GET') {
-        await loadOrdersFromD1IfAvailable(env.DB);
-        let orders = [...memoryState.orders];
-        const status = urlObj.searchParams.get('status');
-        const search = urlObj.searchParams.get('search');
-        if (status && status !== 'All') {
-          orders = orders.filter((o) => o.status === status);
-        }
-        if (search && search.trim()) {
-          const q = search.trim().toLowerCase();
-          orders = orders.filter(
-            (o) =>
-              o.order_number.toLowerCase().includes(q) ||
-              o.customer_name.toLowerCase().includes(q) ||
-              o.customer_phone.toLowerCase().includes(q)
-          );
-        }
-        return jsonResponse({ orders });
-      }
-
-      const orderStatusMatch = pathname.match(/^\/api\/admin\/orders\/(\d+)\/status$/);
-      if (orderStatusMatch && method === 'PATCH') {
-        await loadOrdersFromD1IfAvailable(env.DB);
-        const id = Number(orderStatusMatch[1]);
-        const idx = memoryState.orders.findIndex((o) => o.id === id);
-        if (idx === -1) return jsonResponse({ error: 'Order not found' }, 404);
-        const order = memoryState.orders[idx];
-        const status = body.status;
-        const validStatuses = [
-          'Pending',
-          'Confirmed',
-          'Processing',
-          'Shipped',
-          'Delivered',
-          'Cancelled',
-        ];
-        if (!status || !validStatuses.includes(status)) {
-          return jsonResponse({ error: 'Invalid order status.' }, 400);
-        }
-
-        const isConfirming = [
-          'Confirmed',
-          'Processing',
-          'Shipped',
-          'Delivered',
-        ].includes(status);
-
-        if (isConfirming && !order.stock_deducted) {
-          for (const item of order.items || []) {
-            const p = memoryState.products.find((pr) => pr.id === item.product_id);
-            if (p && p.inventory.size_stock) {
-              const sz = item.selected_size || 'Small';
-              p.inventory.size_stock[sz] = Math.max(
-                0,
-                (p.inventory.size_stock[sz] || 0) - item.quantity
-              );
-              p.inventory.available_stock = Object.values(p.inventory.size_stock).reduce(
-                (s: number, n: any) => s + Number(n || 0),
-                0
-              );
-              p.inventory.sold_quantity += item.quantity;
-              p.inventory.reserved_stock = Math.max(
-                0,
-                p.inventory.reserved_stock - item.quantity
-              );
-            }
-          }
-          order.stock_deducted = true;
-          order.stock_reserved = false;
-        }
-
-        order.status = status;
-        memoryState.orders[idx] = order;
-
-        if (env.DB) {
-          await env.DB.prepare(
-            `UPDATE orders
-             SET status = ?, stock_deducted = ?, stock_reserved = ?, updated_at = datetime('now')
-             WHERE id = ?`
-          )
-            .bind(
-              order.status,
-              order.stock_deducted ? 1 : 0,
-              order.stock_reserved ? 1 : 0,
-              order.id
+          const cleanSku = String(body.sku || `RER-PRET-0${newId}`)
+            .trim()
+            .toUpperCase();
+          if (
+            memoryState.products.some(
+              (p) => String(p.sku || '').toUpperCase() === cleanSku
             )
-            .run();
+          ) {
+            return jsonResponse(
+              { error: `A product with SKU "${cleanSku}" already exists.` },
+              400
+            );
+          }
+          const effPrice = discPrice && discPrice < regPrice ? discPrice : regPrice;
+          const imgs = Array.isArray(body.images) ? body.images.filter(Boolean) : [];
+
+          const newProd = {
+            id: newId,
+            slug,
+            sku: cleanSku,
+            name: String(body.name).trim(),
+            collection_name: body.collection_name || 'Rang e Rosh Pret Collection',
+            category: body.category || '2-Piece Stitched Suit',
+            regular_price: regPrice,
+            discounted_price: discPrice,
+            effective_price: effPrice,
+            overview: body.overview || '',
+            product_type_detail:
+              body.product_type_detail || '2-Piece Stitched Suit (Shirt + Trouser)',
+            color_name: body.color_name || '',
+            fabric: body.fabric || '',
+            fit: body.fit || 'Relaxed / Straight Fit',
+            embroidered_details: body.embroidered_details || '',
+            suit_stitching: body.suit_stitching || '',
+            outfit_architecture: body.outfit_architecture || '',
+            wash_care: body.wash_care || '',
+            color_disclaimer: body.color_disclaimer || '',
+            video_url: body.video_url || null,
+            is_featured: Boolean(body.is_featured),
+            is_new_arrival: Boolean(body.is_new_arrival),
+            is_published: Boolean(body.is_published),
+            primary_image: imgs[0] || memoryState.settings.logo_url || OFFICIAL_LOGO_URL,
+            secondary_image:
+              imgs[1] || imgs[0] || memoryState.settings.logo_url || OFFICIAL_LOGO_URL,
+            images: imgs.map((url: string, idx: number) => ({
+              id: idx + 1,
+              image_url: url,
+              alt_text: `${body.name} View ${idx + 1}`,
+              sort_order: idx,
+              is_primary: idx === 0 ? 1 : 0,
+            })),
+            variants: makeVariants(body.color_name || ''),
+            sizes: [...STANDARD_SIZES],
+            colors: [body.color_name || 'Standard'],
+            inventory: {
+              available_stock: totalStock,
+              reserved_stock: 0,
+              sold_quantity: 0,
+              low_stock_threshold: Math.max(1, Number(body.low_stock_threshold) || 5),
+              stock_status: computeStockStatus(
+                totalStock,
+                Math.max(1, Number(body.low_stock_threshold) || 5)
+              ),
+              size_stock: sizeStock,
+              updated_at: new Date().toISOString(),
+            },
+            created_at: new Date().toISOString(),
+            updated_at: new Date().toISOString(),
+          };
+
+          memoryState.products.push(newProd);
+          memoryState.transactions.unshift({
+            id: Date.now(),
+            product_id: newProd.id,
+            product_name: newProd.name,
+            product_sku: newProd.sku,
+            order_id: null,
+            order_number: null,
+            change_type: 'initial_seed',
+            quantity_delta: totalStock,
+            previous_available: 0,
+            new_available: totalStock,
+            previous_reserved: 0,
+            new_reserved: 0,
+            note: `Product created with initial stock of ${totalStock}`,
+            performed_by: authedAdmin.name,
+            created_at: new Date().toISOString().replace('T', ' ').slice(0, 19),
+          });
+
+          await saveAppStateToD1(env.DB, 'products', memoryState.products);
+          await saveAppStateToD1(env.DB, 'transactions', memoryState.transactions);
+          return jsonResponse({ persisted: Boolean(env.DB), product: newProd }, 201);
         }
 
-        return jsonResponse({ order });
-      }
+        if (pathname.startsWith('/api/admin/products/') && method === 'PUT') {
+          const id = Number(pathname.slice('/api/admin/products/'.length));
+          const idx = memoryState.products.findIndex((p) => p.id === id);
+          if (idx === -1) return jsonResponse({ error: 'Product not found' }, 404);
+          const existing = memoryState.products[idx];
 
-      // 11. Admin Settings
-      if (pathname === '/api/admin/settings' && method === 'GET') {
-        return jsonResponse({ settings: memoryState.settings });
-      }
+          const regPrice =
+            body.regular_price !== undefined
+              ? Number(body.regular_price)
+              : existing.regular_price;
+          if (isNaN(regPrice) || regPrice <= 0) {
+            return jsonResponse({ error: 'Regular price must be greater than 0.' }, 400);
+          }
 
-      if (pathname === '/api/admin/settings' && method === 'PUT') {
-        const cleanWa = String(
-          body.whatsapp_number || memoryState.settings.whatsapp_number || ''
-        )
-          .replace(/\D/g, '')
-          .replace(/^0/, '92');
-        memoryState.settings = {
-          ...memoryState.settings,
-          ...body,
-          whatsapp_clean: cleanWa || memoryState.settings.whatsapp_clean,
-          updated_at: new Date().toISOString(),
-        };
-        return jsonResponse({ settings: memoryState.settings });
+          const discPrice =
+            body.discounted_price !== undefined
+              ? body.discounted_price !== null && body.discounted_price !== ''
+                ? Number(body.discounted_price)
+                : null
+              : existing.discounted_price;
+          if (discPrice !== null && (isNaN(discPrice) || discPrice < 0 || discPrice >= regPrice)) {
+            return jsonResponse(
+              {
+                error:
+                  'Discounted price must be greater than 0 and less than the regular price.',
+              },
+              400
+            );
+          }
+
+          const cleanSku = String(body.sku ?? existing.sku).trim().toUpperCase();
+          if (
+            memoryState.products.some(
+              (p) => p.id !== id && String(p.sku || '').toUpperCase() === cleanSku
+            )
+          ) {
+            return jsonResponse(
+              { error: `Another product already uses SKU "${cleanSku}".` },
+              400
+            );
+          }
+
+          const effPrice = discPrice && discPrice < regPrice ? discPrice : regPrice;
+
+          const prevAvail = existing.inventory.available_stock;
+          const sizeStock = body.size_stock
+            ? { ...existing.inventory.size_stock, ...body.size_stock }
+            : existing.inventory.size_stock ||
+              distributeStock(existing.inventory.available_stock);
+          const totalStock = Object.values(sizeStock).reduce(
+            (s: number, n: any) => s + Number(n || 0),
+            0
+          );
+          const imgs = Array.isArray(body.images)
+            ? body.images.filter(Boolean).map((url: string, i: number) => ({
+                id: i + 1,
+                image_url: url,
+                alt_text: `${body.name || existing.name} View ${i + 1}`,
+                sort_order: i,
+                is_primary: i === 0 ? 1 : 0,
+              }))
+            : existing.images;
+
+          const threshold =
+            body.low_stock_threshold !== undefined
+              ? Math.max(1, Number(body.low_stock_threshold))
+              : existing.inventory.low_stock_threshold;
+
+          const updated = {
+            ...existing,
+            ...body,
+            id: existing.id,
+            sku: cleanSku,
+            regular_price: regPrice,
+            discounted_price: discPrice,
+            effective_price: effPrice,
+            primary_image: imgs[0]?.image_url || existing.primary_image,
+            secondary_image:
+              imgs[1]?.image_url || imgs[0]?.image_url || existing.secondary_image,
+            images: imgs,
+            sizes: [...STANDARD_SIZES],
+            colors: Array.isArray(body.colors) && body.colors.length > 0
+              ? body.colors
+              : [body.color_name || existing.color_name || 'Standard'],
+            inventory: {
+              ...existing.inventory,
+              available_stock: totalStock,
+              low_stock_threshold: threshold,
+              size_stock: sizeStock,
+              stock_status: computeStockStatus(totalStock, threshold),
+              updated_at: new Date().toISOString(),
+            },
+            updated_at: new Date().toISOString(),
+          };
+
+          memoryState.products[idx] = updated;
+          if (totalStock !== prevAvail) {
+            memoryState.transactions.unshift({
+              id: Date.now(),
+              product_id: updated.id,
+              product_name: updated.name,
+              product_sku: updated.sku,
+              order_id: null,
+              order_number: null,
+              change_type: 'manual_adjustment',
+              quantity_delta: totalStock - prevAvail,
+              previous_available: prevAvail,
+              new_available: totalStock,
+              previous_reserved: updated.inventory.reserved_stock,
+              new_reserved: updated.inventory.reserved_stock,
+              note: `Stock updated via Product Editor`,
+              performed_by: authedAdmin.name,
+              created_at: new Date().toISOString().replace('T', ' ').slice(0, 19),
+            });
+          }
+
+          await saveAppStateToD1(env.DB, 'products', memoryState.products);
+          await saveAppStateToD1(env.DB, 'transactions', memoryState.transactions);
+          return jsonResponse({ persisted: Boolean(env.DB), product: updated });
+        }
+
+        if (pathname.startsWith('/api/admin/products/') && method === 'DELETE') {
+          const id = Number(pathname.slice('/api/admin/products/'.length));
+          const exists = memoryState.products.some((p) => p.id === id);
+          if (!exists) return jsonResponse({ error: 'Product not found' }, 404);
+          memoryState.products = memoryState.products.filter((p) => p.id !== id);
+          await saveAppStateToD1(env.DB, 'products', memoryState.products);
+          return jsonResponse({
+            persisted: Boolean(env.DB),
+            message: 'Product deleted successfully.',
+          });
+        }
+
+        // 9. Admin Inventory
+        if (pathname === '/api/admin/inventory' && method === 'GET') {
+          return jsonResponse({
+            persisted: Boolean(env.DB),
+            products: memoryState.products,
+            transactions: memoryState.transactions,
+          });
+        }
+
+        const invMatch = pathname.match(/^\/api\/admin\/inventory\/(\d+)\/adjust$/);
+        if (invMatch && method === 'POST') {
+          const productId = Number(invMatch[1]);
+          const idx = memoryState.products.findIndex((p) => p.id === productId);
+          if (idx === -1) return jsonResponse({ error: 'Product not found' }, 404);
+          const prod = memoryState.products[idx];
+          const prevAvail = prod.inventory.available_stock;
+          const sizeStock = {
+            ...(prod.inventory.size_stock || distributeStock(prevAvail)),
+          };
+          const rawQty = Number(body.quantity);
+
+          if (body.size_stock && typeof body.size_stock === 'object') {
+            for (const s of STANDARD_SIZES) {
+              if (body.size_stock[s] !== undefined) {
+                const v = Number(body.size_stock[s]);
+                if (isNaN(v) || v < 0) {
+                  return jsonResponse(
+                    { error: `Stock quantity for ${s} cannot be negative.` },
+                    400
+                  );
+                }
+                sizeStock[s] = Math.floor(v);
+              }
+            }
+          } else if (body.size && STANDARD_SIZES.includes(body.size)) {
+            const cur = Number(sizeStock[body.size] ?? 0);
+            if (body.mode === 'set') {
+              if (isNaN(rawQty) || rawQty < 0) {
+                return jsonResponse(
+                  { error: `Stock quantity for ${body.size} cannot be negative.` },
+                  400
+                );
+              }
+              sizeStock[body.size] = Math.floor(rawQty);
+            } else if (body.mode === 'increase') {
+              if (isNaN(rawQty) || rawQty <= 0) {
+                return jsonResponse({ error: 'Increase amount must be greater than 0.' }, 400);
+              }
+              sizeStock[body.size] = cur + Math.floor(rawQty);
+            } else if (body.mode === 'decrease') {
+              if (isNaN(rawQty) || rawQty <= 0) {
+                return jsonResponse({ error: 'Decrease amount must be greater than 0.' }, 400);
+              }
+              if (cur - Math.floor(rawQty) < 0) {
+                return jsonResponse(
+                  { error: `Cannot decrease ${body.size} stock below 0.` },
+                  400
+                );
+              }
+              sizeStock[body.size] = cur - Math.floor(rawQty);
+            }
+          } else {
+            let nextTotal = prevAvail;
+            if (body.mode === 'set') {
+              if (isNaN(rawQty) || rawQty < 0) {
+                return jsonResponse({ error: 'Stock quantity cannot be negative.' }, 400);
+              }
+              nextTotal = Math.floor(rawQty);
+            } else if (body.mode === 'increase') {
+              if (isNaN(rawQty) || rawQty <= 0) {
+                return jsonResponse({ error: 'Increase amount must be greater than 0.' }, 400);
+              }
+              nextTotal = prevAvail + Math.floor(rawQty);
+            } else if (body.mode === 'decrease') {
+              if (isNaN(rawQty) || rawQty <= 0) {
+                return jsonResponse({ error: 'Decrease amount must be greater than 0.' }, 400);
+              }
+              if (prevAvail - Math.floor(rawQty) < 0) {
+                return jsonResponse(
+                  { error: 'Cannot decrease available stock below 0.' },
+                  400
+                );
+              }
+              nextTotal = prevAvail - Math.floor(rawQty);
+            }
+            Object.assign(sizeStock, distributeStock(nextTotal));
+          }
+
+          const newAvail = Object.values(sizeStock).reduce(
+            (s: number, n: any) => s + Number(n || 0),
+            0
+          );
+          const threshold =
+            body.low_stock_threshold !== undefined
+              ? Math.max(1, Number(body.low_stock_threshold))
+              : prod.inventory.low_stock_threshold;
+
+          prod.inventory = {
+            ...prod.inventory,
+            available_stock: newAvail,
+            low_stock_threshold: threshold,
+            size_stock: sizeStock,
+            stock_status: computeStockStatus(newAvail, threshold),
+            updated_at: new Date().toISOString(),
+          };
+
+          memoryState.transactions.unshift({
+            id: Date.now(),
+            product_id: prod.id,
+            product_name: prod.name,
+            product_sku: prod.sku,
+            order_id: null,
+            order_number: null,
+            change_type: newAvail >= prevAvail ? 'restock' : 'manual_adjustment',
+            quantity_delta: newAvail - prevAvail,
+            previous_available: prevAvail,
+            new_available: newAvail,
+            previous_reserved: prod.inventory.reserved_stock,
+            new_reserved: prod.inventory.reserved_stock,
+            note: body.note || `Adjusted ${body.size || 'stock'} (${body.mode})`,
+            performed_by: authedAdmin.name,
+            created_at: new Date().toISOString().replace('T', ' ').slice(0, 19),
+          });
+
+          memoryState.products[idx] = prod;
+          await saveAppStateToD1(env.DB, 'products', memoryState.products);
+          await saveAppStateToD1(env.DB, 'transactions', memoryState.transactions);
+          return jsonResponse({ persisted: Boolean(env.DB), product: prod });
+        }
+
+        // 10. Admin Orders
+        if (pathname === '/api/admin/orders' && method === 'GET') {
+          await loadOrdersFromD1IfAvailable(env.DB);
+          let orders = [...memoryState.orders];
+          const status = urlObj.searchParams.get('status');
+          const search = urlObj.searchParams.get('search');
+          const dateFrom = urlObj.searchParams.get('date_from');
+          const dateTo = urlObj.searchParams.get('date_to');
+          if (status && status !== 'All') {
+            orders = orders.filter((o) => o.status === status);
+          }
+          if (dateFrom) {
+            orders = orders.filter((o) => String(o.created_at || '').slice(0, 10) >= dateFrom);
+          }
+          if (dateTo) {
+            orders = orders.filter((o) => String(o.created_at || '').slice(0, 10) <= dateTo);
+          }
+          if (search && search.trim()) {
+            const q = search.trim().toLowerCase();
+            orders = orders.filter(
+              (o) =>
+                String(o.order_number || '').toLowerCase().includes(q) ||
+                String(o.customer_name || '').toLowerCase().includes(q) ||
+                String(o.customer_phone || '').toLowerCase().includes(q) ||
+                String(o.city || '').toLowerCase().includes(q)
+            );
+          }
+          return jsonResponse({ persisted: Boolean(env.DB), orders });
+        }
+
+        const orderStatusMatch = pathname.match(/^\/api\/admin\/orders\/(\d+)\/status$/);
+        if (orderStatusMatch && method === 'PATCH') {
+          await loadOrdersFromD1IfAvailable(env.DB);
+          const id = Number(orderStatusMatch[1]);
+          const idx = memoryState.orders.findIndex((o) => o.id === id);
+          if (idx === -1) return jsonResponse({ error: 'Order not found' }, 404);
+          const order = memoryState.orders[idx];
+          const status = body.status;
+          const validStatuses = [
+            'Pending',
+            'Confirmed',
+            'Processing',
+            'Shipped',
+            'Delivered',
+            'Cancelled',
+          ];
+          if (!status || !validStatuses.includes(status)) {
+            return jsonResponse({ error: 'Invalid order status.' }, 400);
+          }
+
+          const isConfirming = [
+            'Confirmed',
+            'Processing',
+            'Shipped',
+            'Delivered',
+          ].includes(status);
+          const isCancelling = status === 'Cancelled';
+
+          if (isConfirming && !order.stock_deducted) {
+            // Check stock availability first
+            for (const item of order.items || []) {
+              const p = memoryState.products.find((pr) => pr.id === item.product_id);
+              if (p && p.inventory.available_stock < item.quantity) {
+                return jsonResponse(
+                  {
+                    error: `Cannot confirm order: Insufficient stock for "${p.name}". Available: ${p.inventory.available_stock}, Required: ${item.quantity}.`,
+                  },
+                  400
+                );
+              }
+            }
+
+            for (const item of order.items || []) {
+              const p = memoryState.products.find((pr) => pr.id === item.product_id);
+              if (p && p.inventory.size_stock) {
+                const prevAvail = p.inventory.available_stock;
+                const prevRes = p.inventory.reserved_stock;
+                const sz = item.selected_size || 'Small';
+                p.inventory.size_stock[sz] = Math.max(
+                  0,
+                  (p.inventory.size_stock[sz] || 0) - item.quantity
+                );
+                p.inventory.available_stock = Object.values(p.inventory.size_stock).reduce(
+                  (s: number, n: any) => s + Number(n || 0),
+                  0
+                );
+                p.inventory.sold_quantity += item.quantity;
+                p.inventory.reserved_stock = Math.max(
+                  0,
+                  p.inventory.reserved_stock - item.quantity
+                );
+                p.inventory.stock_status = computeStockStatus(
+                  p.inventory.available_stock,
+                  p.inventory.low_stock_threshold
+                );
+                memoryState.transactions.unshift({
+                  id: Date.now() + p.id,
+                  product_id: p.id,
+                  product_name: p.name,
+                  product_sku: p.sku,
+                  order_id: order.id,
+                  order_number: order.order_number,
+                  change_type: 'order_confirmed',
+                  quantity_delta: -item.quantity,
+                  previous_available: prevAvail,
+                  new_available: p.inventory.available_stock,
+                  previous_reserved: prevRes,
+                  new_reserved: p.inventory.reserved_stock,
+                  note: `Order #${order.order_number} confirmed (${status}) — deducted ${item.quantity} unit(s)`,
+                  performed_by: authedAdmin.name,
+                  created_at: new Date().toISOString().replace('T', ' ').slice(0, 19),
+                });
+              }
+            }
+            order.stock_deducted = true;
+            order.stock_reserved = false;
+          } else if (isCancelling) {
+            for (const item of order.items || []) {
+              const p = memoryState.products.find((pr) => pr.id === item.product_id);
+              if (p && p.inventory.size_stock) {
+                const prevAvail = p.inventory.available_stock;
+                const prevRes = p.inventory.reserved_stock;
+                const sz = item.selected_size || 'Small';
+                if (order.stock_deducted) {
+                  p.inventory.size_stock[sz] = (p.inventory.size_stock[sz] || 0) + item.quantity;
+                  p.inventory.available_stock = Object.values(p.inventory.size_stock).reduce(
+                    (s: number, n: any) => s + Number(n || 0),
+                    0
+                  );
+                  p.inventory.sold_quantity = Math.max(0, p.inventory.sold_quantity - item.quantity);
+                  p.inventory.stock_status = computeStockStatus(
+                    p.inventory.available_stock,
+                    p.inventory.low_stock_threshold
+                  );
+                  memoryState.transactions.unshift({
+                    id: Date.now() + p.id,
+                    product_id: p.id,
+                    product_name: p.name,
+                    product_sku: p.sku,
+                    order_id: order.id,
+                    order_number: order.order_number,
+                    change_type: 'order_cancelled',
+                    quantity_delta: item.quantity,
+                    previous_available: prevAvail,
+                    new_available: p.inventory.available_stock,
+                    previous_reserved: prevRes,
+                    new_reserved: prevRes,
+                    note: `Order #${order.order_number} cancelled — restored ${item.quantity} unit(s)`,
+                    performed_by: authedAdmin.name,
+                    created_at: new Date().toISOString().replace('T', ' ').slice(0, 19),
+                  });
+                } else if (order.stock_reserved) {
+                  p.inventory.reserved_stock = Math.max(
+                    0,
+                    p.inventory.reserved_stock - item.quantity
+                  );
+                  memoryState.transactions.unshift({
+                    id: Date.now() + p.id,
+                    product_id: p.id,
+                    product_name: p.name,
+                    product_sku: p.sku,
+                    order_id: order.id,
+                    order_number: order.order_number,
+                    change_type: 'order_cancelled',
+                    quantity_delta: 0,
+                    previous_available: prevAvail,
+                    new_available: prevAvail,
+                    previous_reserved: prevRes,
+                    new_reserved: p.inventory.reserved_stock,
+                    note: `Pending Order #${order.order_number} cancelled — released ${item.quantity} reserved unit(s)`,
+                    performed_by: authedAdmin.name,
+                    created_at: new Date().toISOString().replace('T', ' ').slice(0, 19),
+                  });
+                }
+              }
+            }
+            order.stock_deducted = false;
+            order.stock_reserved = false;
+          }
+
+          order.status = status;
+          order.updated_at = new Date().toISOString().replace('T', ' ').slice(0, 19);
+          const refreshedOrder = {
+            ...order,
+            ...buildOrderWhatsAppLinks(order, order.items || []),
+          };
+          memoryState.orders[idx] = refreshedOrder;
+
+          if (env.DB) {
+            await env.DB.prepare(
+              `UPDATE orders
+               SET status = ?, stock_deducted = ?, stock_reserved = ?, updated_at = datetime('now')
+               WHERE id = ?`
+            )
+              .bind(
+                refreshedOrder.status,
+                refreshedOrder.stock_deducted ? 1 : 0,
+                refreshedOrder.stock_reserved ? 1 : 0,
+                refreshedOrder.id
+              )
+              .run();
+          }
+          await saveAppStateToD1(env.DB, 'products', memoryState.products);
+          await saveAppStateToD1(env.DB, 'transactions', memoryState.transactions);
+
+          return jsonResponse({ persisted: Boolean(env.DB), order: refreshedOrder });
+        }
+
+        // 11. Admin Settings
+        if (pathname === '/api/admin/settings' && method === 'GET') {
+          return jsonResponse({
+            persisted: Boolean(env.DB),
+            settings: memoryState.settings,
+          });
+        }
+
+        if (pathname === '/api/admin/settings' && method === 'PUT') {
+          const cleanWa = String(
+            body.whatsapp_number || memoryState.settings.whatsapp_number || ''
+          )
+            .replace(/\D/g, '')
+            .replace(/^0/, '92');
+          memoryState.settings = {
+            ...memoryState.settings,
+            ...body,
+            whatsapp_clean: cleanWa || memoryState.settings.whatsapp_clean,
+            updated_at: new Date().toISOString(),
+          };
+          await saveAppStateToD1(env.DB, 'settings', memoryState.settings);
+          return jsonResponse({
+            persisted: Boolean(env.DB),
+            settings: memoryState.settings,
+          });
+        }
       }
 
       return jsonResponse({ error: `Endpoint not found: ${method} ${pathname}` }, 404);

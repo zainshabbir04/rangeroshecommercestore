@@ -33,6 +33,9 @@ const DEFAULT_SETTINGS = {
   youtube_url: 'https://www.youtube.com/@RangeRosh',
   tiktok_url: 'https://www.tiktok.com/@rangerosh',
   facebook_url: 'https://www.facebook.com/RangeRosh/',
+  tiktok_pixel_id: 'DC4QQU3C77U0A5LSPG3G',
+  meta_pixel_id: '2635132979997484',
+  coming_soon_mode: true,
   payment_methods: ['Cash on Delivery (COD)', 'Bank Transfer (Confirm via WhatsApp)'],
   updated_at: new Date().toISOString(),
 };
@@ -811,11 +814,21 @@ export default function handler(req, res) {
       return res.status(200).json({ message: 'Admin password updated successfully!' });
     }
 
+    if (pathname.startsWith('/api/admin/')) {
+      const authHeader = String(req.headers.authorization || '');
+      if (authHeader !== 'Bearer rer-cloud-admin-token-2026') {
+        return res
+          .status(401)
+          .json({ error: 'Authentication required. Please log in as Administrator.' });
+      }
+    }
+
     if (pathname === '/api/admin/me' && method === 'GET') {
       return res.status(200).json({
+        persisted: false,
         admin: {
           id: 1,
-          email: 'rangerosh.official@gmail.com',
+          email: state.admin_auth?.email || 'rangerosh.official@gmail.com',
           name: 'Rang e Rosh Admin',
           role: 'super_admin',
         },

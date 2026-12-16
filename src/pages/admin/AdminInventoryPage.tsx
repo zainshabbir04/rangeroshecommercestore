@@ -13,11 +13,19 @@ import { Product, InventoryTransaction, STANDARD_SIZES } from '../../types';
 import { api } from '../../services/api';
 import { useStore } from '../../context/StoreContext';
 
+const SHORT_SIZE_LABEL: Record<string, string> = {
+  Small: 'S',
+  Medium: 'M',
+  Large: 'L',
+  'Extra Large': 'XL',
+};
+
 export const AdminInventoryPage: React.FC = () => {
   const { refreshStorefront } = useStore();
   const [products, setProducts] = useState<Product[]>([]);
   const [transactions, setTransactions] = useState<InventoryTransaction[]>([]);
   const [loading, setLoading] = useState(true);
+  const [pageError, setPageError] = useState<string | null>(null);
   const [filterView, setFilterView] = useState<'all' | 'low_stock' | 'out_of_stock' | 'top_sales'>(
     'all'
   );
@@ -33,26 +41,29 @@ export const AdminInventoryPage: React.FC = () => {
   const [savingAdjust, setSavingAdjust] = useState(false);
   const [adjustError, setAdjustError] = useState<string | null>(null);
 
-  const loadInventory = useCallback(async () => {
-    setLoading(true);
+  const loadInventory = useCallback(async (silent = false) => {
+    if (!silent) setLoading(true);
     try {
       const res = await api.getInventory();
-      setProducts(res.products);
-      setTransactions(res.transactions);
-    } catch {
-      // handled gracefully
+      setProducts(res.products || []);
+      setTransactions(res.transactions || []);
+      setPageError(null);
+    } catch (err: any) {
+      if (!silent) {
+        setPageError(err?.message || 'Failed to load inventory data.');
+      }
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   }, []);
 
   useEffect(() => {
-    loadInventory();
+    loadInventory(false);
   }, [loadInventory]);
 
   useEffect(() => {
     const handleSync = () => {
-      loadInventory();
+      loadInventory(true);
     };
     window.addEventListener('rer-store-sync', handleSync);
     window.addEventListener('storage', handleSync);
@@ -82,6 +93,7 @@ export const AdminInventoryPage: React.FC = () => {
 
     const actionKey = `${prod.id}::${size}`;
     setQuickAdjustingKey(actionKey);
+    setPageError(null);
     try {
       const res = await api.adjustInventory(prod.id, {
         mode,
@@ -90,10 +102,10 @@ export const AdminInventoryPage: React.FC = () => {
         note: `Quick ${mode} (1 unit) for size ${size}`,
       });
       setProducts((prev) => prev.map((p) => (p.id === prod.id ? res.product : p)));
-      await loadInventory();
+      await loadInventory(true);
       await refreshStorefront();
-    } catch {
-      // handled gracefully
+    } catch (err: any) {
+      setPageError(err?.message || `Failed to update ${size} stock for "${prod.name}".`);
     } finally {
       setQuickAdjustingKey(null);
     }
@@ -137,7 +149,7 @@ export const AdminInventoryPage: React.FC = () => {
           `Manual ${adjustMode} adjustment (${adjustTargetSize === 'ALL' ? 'All Sizes' : adjustTargetSize})`,
       });
       setAdjustingProduct(null);
-      await loadInventory();
+      await loadInventory(true);
       await refreshStorefront();
     } catch (err: any) {
       setAdjustError(err.message || 'Failed to update stock');
@@ -225,14 +237,27 @@ export const AdminInventoryPage: React.FC = () => {
           </button>
           <button
             type="button"
-            onClick={loadInventory}
+            onClick={() => loadInventory(false)}
             className="p-2 bg-[#FAF6F0] border border-[#E5D9C5] rounded-xs cursor-pointer"
             title="Refresh"
           >
-            <RefreshCw className="w-3.5 h-3.5" />
+            <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
           </button>
         </div>
       </div>
+
+      {pageError && (
+        <div className="p-4 bg-red-50 border border-red-200 text-red-700 text-xs font-semibold rounded-xs flex items-center justify-between gap-2">
+          <span>{pageError}</span>
+          <button
+            type="button"
+            onClick={() => setPageError(null)}
+            className="underline cursor-pointer"
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
 
       {/* Inventory Table */}
       <div className="bg-white border border-[#E5D9C5] rounded-xs overflow-hidden">
@@ -269,10 +294,10 @@ export const AdminInventoryPage: React.FC = () => {
                         </span>
                       </div>
                     </td>
-                    <td className="py-3.5 px-4 font-mono font-semibold text-[#3A1042]">
+                    <td className="py-3.5 px-3 font-mono font-semibold text-[#3A1042] whitespace-nowrap">
                       {prod.sku}
                     </td>
-                    <td className="py-3.5 px-4 min-w-[330px]">
+                    <td className="py-3.5 px-3 min-w-[230px]">
                       <div className="grid grid-cols-2 gap-1.5">
                         {STANDARD_SIZES.map((size) => {
                           const qty = getProductSizeStock(prod, size);
@@ -280,10 +305,11 @@ export const AdminInventoryPage: React.FC = () => {
                           return (
                             <div
                               key={size}
-                              className="flex items-center justify-between gap-1.5 px-2.5 py-1.5 rounded-lg bg-[#FAF6F0] border border-[#E5D9C5]"
+                              title={`${size}: ${qty} in stock`}
+                              className="flex items-center justify-between gap-1 px-2 py-1.5 rounded-lg bg-[#FAF6F0] border border-[#E5D9C5]"
                             >
-                              <span className="text-[11px] font-bold text-[#161F33] truncate">
-                                {size}
+                              <span className="text-[11px] font-bold text-[#161F33]">
+                                {SHORT_SIZE_LABEL[size] || size}
                               </span>
                               <div className="inline-flex items-center gap-1 shrink-0">
                                 <button
@@ -296,7 +322,7 @@ export const AdminInventoryPage: React.FC = () => {
                                   <Minus className="w-3 h-3" />
                                 </button>
                                 <span
-                                  className={`min-w-[24px] text-center font-mono text-xs font-extrabold ${
+                                  className={`min-w-[20px] text-center font-mono text-xs font-extrabold ${
                                     qty <= 0 ? 'text-red-600' : 'text-[#3A1042]'
                                   }`}
                                 >
@@ -317,7 +343,7 @@ export const AdminInventoryPage: React.FC = () => {
                         })}
                       </div>
                     </td>
-                    <td className="py-3.5 px-4">
+                    <td className="py-3.5 px-3 whitespace-nowrap">
                       <span className="text-base font-bold text-[#161F33]">
                         {prod.inventory.available_stock}
                       </span>
@@ -325,7 +351,7 @@ export const AdminInventoryPage: React.FC = () => {
                         Alert ≤ {prod.inventory.low_stock_threshold}
                       </div>
                     </td>
-                    <td className="py-3.5 px-4">
+                    <td className="py-3.5 px-3 whitespace-nowrap">
                       <div className="font-semibold text-[#B8862D]">
                         Reserved: {prod.inventory.reserved_stock}
                       </div>
@@ -333,9 +359,9 @@ export const AdminInventoryPage: React.FC = () => {
                         Sold: {prod.inventory.sold_quantity}
                       </div>
                     </td>
-                    <td className="py-3.5 px-4">
+                    <td className="py-3.5 px-3 whitespace-nowrap">
                       <span
-                        className={`px-2.5 py-1 rounded-xs text-[10px] font-semibold uppercase tracking-wider ${
+                        className={`px-2.5 py-1 rounded-xs text-[10px] font-semibold uppercase tracking-wider inline-block ${
                           prod.inventory.stock_status === 'Out of Stock'
                             ? 'bg-red-100 text-red-700'
                             : prod.inventory.stock_status === 'Low Stock'
@@ -403,8 +429,8 @@ export const AdminInventoryPage: React.FC = () => {
               </tr>
             </thead>
             <tbody className="divide-y divide-[#E5D9C5]/60">
-              {transactions.map((tx) => (
-                <tr key={tx.id} className="hover:bg-[#FAF6F0]/50">
+              {transactions.map((tx, idx) => (
+                <tr key={`${tx.id}-${tx.created_at}-${idx}`} className="hover:bg-[#FAF6F0]/50">
                   <td className="py-2.5 px-3 font-mono text-[11px] text-[#161F33]/65 whitespace-nowrap">
                     {tx.created_at}
                   </td>
@@ -533,7 +559,20 @@ export const AdminInventoryPage: React.FC = () => {
                     <button
                       key={m}
                       type="button"
-                      onClick={() => setAdjustMode(m)}
+                      onClick={() => {
+                        setAdjustMode(m);
+                        if (m === 'set' && adjustingProduct) {
+                          setAdjustQty(
+                            String(
+                              adjustTargetSize === 'ALL'
+                                ? adjustingProduct.inventory.available_stock
+                                : getProductSizeStock(adjustingProduct, adjustTargetSize)
+                            )
+                          );
+                        } else if (adjustMode === 'set' && m !== 'set') {
+                          setAdjustQty('1');
+                        }
+                      }}
                       className={`py-2 px-3 rounded-xs font-semibold uppercase tracking-wider border cursor-pointer ${
                         adjustMode === m
                           ? 'bg-[#3A1042] text-white border-[#3A1042]'

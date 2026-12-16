@@ -1,6 +1,6 @@
 import React from 'react';
 import { BrowserRouter, Routes, Route } from 'react-router-dom';
-import { StoreProvider } from './context/StoreContext';
+import { StoreProvider, useStore } from './context/StoreContext';
 import { CartProvider } from './context/CartContext';
 import { AuthProvider } from './context/AuthContext';
 
@@ -24,6 +24,46 @@ import { FacebookPixel } from './components/common/FacebookPixel';
 import { TikTokPixel } from './components/common/TikTokPixel';
 import { ComingSoonBannerOnly } from './components/storefront/ComingSoonBannerOnly';
 
+const AppRoutes: React.FC = () => {
+  const { settings } = useStore();
+  const isComingSoon = settings?.coming_soon_mode ?? true;
+
+  return (
+    <Routes>
+      {/* Admin Authentication */}
+      <Route path="/admin/login" element={<AdminLoginPage />} />
+
+      {/* Protected Admin Dashboard Routes */}
+      <Route path="/admin" element={<AdminLayout />}>
+        <Route index element={<AdminDashboardPage />} />
+        <Route path="orders" element={<AdminOrdersPage />} />
+        <Route path="products" element={<AdminProductsPage />} />
+        <Route path="inventory" element={<AdminInventoryPage />} />
+        <Route path="settings" element={<AdminSettingsPage />} />
+      </Route>
+
+      {isComingSoon ? (
+        /* Storefront Pre-Launch Coming Soon Banner (controllable in Admin -> Store Settings) */
+        <Route path="/*" element={<ComingSoonBannerOnly />} />
+      ) : (
+        /* Full Storefront Routes */
+        <Route element={<StorefrontLayout />}>
+          <Route path="/" element={<HomePage />} />
+          <Route path="/shop" element={<ShopPage />} />
+          <Route path="/about" element={<AboutPage />} />
+          <Route path="/product/:slug" element={<ProductDetailPage />} />
+          <Route path="/cart" element={<CartPage />} />
+          <Route path="/checkout" element={<CheckoutPage />} />
+          <Route
+            path="/order-confirmation/:orderNumber"
+            element={<OrderConfirmationPage />}
+          />
+        </Route>
+      )}
+    </Routes>
+  );
+};
+
 export const App: React.FC = () => {
   return (
     <AuthProvider>
@@ -32,22 +72,7 @@ export const App: React.FC = () => {
           <BrowserRouter>
             <FacebookPixel />
             <TikTokPixel />
-            <Routes>
-              {/* Admin Authentication */}
-              <Route path="/admin/login" element={<AdminLoginPage />} />
-
-              {/* Protected Admin Dashboard Routes */}
-              <Route path="/admin" element={<AdminLayout />}>
-                <Route index element={<AdminDashboardPage />} />
-                <Route path="orders" element={<AdminOrdersPage />} />
-                <Route path="products" element={<AdminProductsPage />} />
-                <Route path="inventory" element={<AdminInventoryPage />} />
-                <Route path="settings" element={<AdminSettingsPage />} />
-              </Route>
-
-              {/* Storefront: Show ONLY the Full-Screen Coming Soon Banner */}
-              <Route path="/*" element={<ComingSoonBannerOnly />} />
-            </Routes>
+            <AppRoutes />
           </BrowserRouter>
         </CartProvider>
       </StoreProvider>

@@ -69,12 +69,21 @@ function buildDetailedClientMessage(ord: Order): string {
   ].join('\n');
 }
 
+function getCustomerWhatsAppLink(phone: string, msg: string): string {
+  let digits = String(phone || '').replace(/\D/g, '');
+  if (digits.startsWith('00')) digits = digits.slice(2);
+  else if (digits.startsWith('0') && digits.length === 11) digits = '92' + digits.slice(1);
+  else if (digits.length === 10 && digits.startsWith('3')) digits = '92' + digits;
+  return `https://wa.me/${digits}?text=${encodeURIComponent(msg)}`;
+}
+
 export const AdminOrdersPage: React.FC = () => {
   const [searchParams] = useSearchParams();
   const { refreshStorefront } = useStore();
 
   const [orders, setOrders] = useState<Order[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [statusFilter, setStatusFilter] = useState<string>(searchParams.get('status') || 'All');
   const [searchTerm, setSearchTerm] = useState<string>(searchParams.get('highlight') || '');
   const [dateFrom, setDateFrom] = useState<string>('');
@@ -86,8 +95,15 @@ export const AdminOrdersPage: React.FC = () => {
   const [customWhatsappMsg, setCustomWhatsappMsg] = useState<string>('');
   const [copiedMsg, setCopiedMsg] = useState(false);
 
-  const loadOrders = useCallback(async () => {
-    setLoading(true);
+  useEffect(() => {
+    const paramStatus = searchParams.get('status');
+    const paramHighlight = searchParams.get('highlight');
+    if (paramStatus !== null) setStatusFilter(paramStatus || 'All');
+    if (paramHighlight !== null) setSearchTerm(paramHighlight);
+  }, [searchParams]);
+
+  const loadOrders = useCallback(async (silent = false) => {
+    if (!silent) setLoading(true);
     try {
       const res = await api.getAdminOrders({
         status: statusFilter,
@@ -95,28 +111,29 @@ export const AdminOrdersPage: React.FC = () => {
         date_from: dateFrom || undefined,
         date_to: dateTo || undefined,
       });
-      setOrders(res.orders);
-      if (selectedOrder) {
-        const refreshed = res.orders.find((o) => o.id === selectedOrder.id);
-        if (refreshed) {
-          setSelectedOrder(refreshed);
-          setCustomWhatsappMsg(refreshed.customer_whatsapp_message || '');
-        }
+      setOrders(res.orders || []);
+      setLoadError(null);
+      setSelectedOrder((prevSelected) => {
+        if (!prevSelected) return null;
+        const refreshed = (res.orders || []).find((o) => o.id === prevSelected.id);
+        return refreshed || prevSelected;
+      });
+    } catch (err: any) {
+      if (!silent) {
+        setLoadError(err?.message || 'Failed to load orders.');
       }
-    } catch {
-      // handled gracefully
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
-  }, [statusFilter, searchTerm, dateFrom, dateTo, selectedOrder?.id]);
-
-  useEffect(() => {
-    loadOrders();
   }, [statusFilter, searchTerm, dateFrom, dateTo]);
 
   useEffect(() => {
+    loadOrders(false);
+  }, [loadOrders]);
+
+  useEffect(() => {
     const handleSync = () => {
-      loadOrders();
+      loadOrders(true);
     };
     window.addEventListener('rer-store-sync', handleSync);
     window.addEventListener('storage', handleSync);
@@ -139,34 +156,28 @@ export const AdminOrdersPage: React.FC = () => {
     newStatus: OrderStatus,
     openWhatsApp = false
   ) => {
-    const existingOrd = orders.find((o) => o.id === orderId) || selectedOrder;
-    if (openWhatsApp && existingOrd) {
-      const msg = buildDetailedClientMessage(existingOrd);
-      const url = getCustomerWhatsAppLink(existingOrd.customer_phone, msg);
-      window.open(url, '_blank', 'noopener,noreferrer');
-    }
-
     setUpdatingStatus(true);
     setStatusError(null);
+    setLoadError(null);
     try {
       const res = await api.updateOrderStatus(orderId, newStatus);
       const updated = res.order;
       setOrders((prev) => prev.map((o) => (o.id === orderId ? updated : o)));
-      setSelectedOrder(updated);
+      setSelectedOrder((prev) => (prev && prev.id === orderId ? updated : prev));
       setCustomWhatsappMsg(buildDetailedClientMessage(updated));
+      if (openWhatsApp) {
+        const msg = buildDetailedClientMessage(updated);
+        const url = getCustomerWhatsAppLink(updated.customer_phone, msg);
+        window.open(url, '_blank', 'noopener,noreferrer');
+      }
       await refreshStorefront();
     } catch (err: any) {
-      setStatusError(err.message || 'Failed to update order status');
+      const msg = err?.message || 'Failed to update order status';
+      setStatusError(msg);
+      setLoadError(msg);
     } finally {
       setUpdatingStatus(false);
     }
-  };
-
-  const getCustomerWhatsAppLink = (phone: string, msg: string) => {
-    let digits = phone.replace(/\D/g, '');
-    if (digits.startsWith('00')) digits = digits.slice(2);
-    else if (digits.startsWith('0') && digits.length === 11) digits = '92' + digits.slice(1);
-    return `https://wa.me/${digits}?text=${encodeURIComponent(msg)}`;
   };
 
   const handleCopyWhatsApp = () => {
@@ -190,13 +201,26 @@ export const AdminOrdersPage: React.FC = () => {
         </div>
         <button
           type="button"
-          onClick={loadOrders}
+          onClick={() => loadOrders(false)}
           className="px-4 py-2 bg-[#FAF6F0] border border-[#E5D9C5] hover:border-[#3A1042] rounded-xs text-xs font-semibold flex items-center gap-2 self-start sm:self-auto cursor-pointer"
         >
-          <RefreshCw className="w-3.5 h-3.5" />
+          <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
           <span>Refresh Orders</span>
         </button>
       </div>
+
+      {loadError && (
+        <div className="p-4 bg-red-50 border border-red-200 text-red-700 text-xs font-semibold rounded-xs flex items-center justify-between gap-2 no-print">
+          <span>{loadError}</span>
+          <button
+            type="button"
+            onClick={() => setLoadError(null)}
+            className="underline cursor-pointer"
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
 
       {/* Filters Toolbar */}
       <div className="bg-white border border-[#E5D9C5] p-4 rounded-xs grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-3 items-center no-print">
@@ -295,12 +319,12 @@ export const AdminOrdersPage: React.FC = () => {
               </thead>
               <tbody className="divide-y divide-[#E5D9C5]">
                 {orders.map((ord) => (
-                  <tr key={ord.id} className="hover:bg-[#FAF6F0]/80 transition-colors">
-                    <td className="py-3.5 px-4 font-mono font-bold text-[#3A1042]">
+                  <tr key={ord.id || ord.order_number} className="hover:bg-[#FAF6F0]/80 transition-colors">
+                    <td className="py-3.5 px-4 font-mono font-bold text-[#3A1042] whitespace-nowrap">
                       #{ord.order_number}
                     </td>
                     <td className="py-3.5 px-4 text-[#161F33]/70 whitespace-nowrap">
-                      {ord.created_at.slice(0, 16).replace('T', ' ')}
+                      {String(ord.created_at || '').slice(0, 16).replace('T', ' ')}
                     </td>
                     <td className="py-3.5 px-4">
                       <div className="font-semibold text-[#161F33]">{ord.customer_name}</div>
@@ -309,7 +333,7 @@ export const AdminOrdersPage: React.FC = () => {
                       </div>
                     </td>
                     <td className="py-3.5 px-4 max-w-xs">
-                      {ord.items.map((it, idx) => (
+                      {(ord.items || []).map((it, idx) => (
                         <div key={idx} className="truncate text-[#161F33]/85">
                           <strong>{it.quantity}×</strong> {it.product_name}{' '}
                           {it.selected_size ? `(${it.selected_size})` : ''}
@@ -337,14 +361,15 @@ export const AdminOrdersPage: React.FC = () => {
                       {ord.status === 'Pending' ? (
                         <button
                           type="button"
+                          disabled={updatingStatus}
                           onClick={() => handleStatusUpdate(ord.id, 'Confirmed', true)}
-                          className="px-2.5 py-1.5 bg-[#2E6F73] hover:bg-[#23585B] text-white rounded-xs font-semibold inline-flex items-center gap-1 cursor-pointer"
+                          className="px-2.5 py-1.5 bg-[#2E6F73] hover:bg-[#23585B] text-white rounded-xs font-semibold inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
                           title="Confirm Order & Send Detailed Product Message to Client WhatsApp"
                         >
                           <CheckCircle2 className="w-3.5 h-3.5" />
                           <span>Confirm &amp; WhatsApp Client</span>
                         </button>
-                      ) : (
+                      ) : ord.status !== 'Cancelled' ? (
                         <a
                           href={getCustomerWhatsAppLink(
                             ord.customer_phone,
@@ -358,7 +383,7 @@ export const AdminOrdersPage: React.FC = () => {
                           <MessageCircle className="w-3.5 h-3.5" />
                           <span>Send Detail WhatsApp</span>
                         </a>
-                      )}
+                      ) : null}
                       <button
                         type="button"
                         onClick={() => handleOpenOrder(ord)}
@@ -424,7 +449,7 @@ export const AdminOrdersPage: React.FC = () => {
                   </h2>
                   <p className="text-xs text-[#161F33]/70">
                     Order #{selectedOrder.order_number} • Placed on{' '}
-                    {selectedOrder.created_at.slice(0, 16).replace('T', ' ')}
+                    {String(selectedOrder.created_at || '').slice(0, 16).replace('T', ' ')}
                   </p>
                 </div>
                 <span
@@ -551,7 +576,7 @@ export const AdminOrdersPage: React.FC = () => {
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-[#E5D9C5]">
-                        {selectedOrder.items.map((item, idx) => (
+                        {(selectedOrder.items || []).map((item, idx) => (
                           <tr key={idx}>
                             <td className="py-3 px-3">
                               <div className="font-bold text-[#161F33]">{item.product_name}</div>
