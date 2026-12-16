@@ -137,14 +137,26 @@ export const StorefrontLayout: React.FC = () => {
   const [announcementIndex, setAnnouncementIndex] = useState(0);
   const [activePolicyKey, setActivePolicyKey] = useState<string | null>(null);
 
+  const announcementSlides = React.useMemo(() => {
+    const customText = settings?.announcement_text?.trim();
+    const isLegacyDefault =
+      !customText ||
+      customText.startsWith('Complimentary Nationwide Shipping on Orders Above PKR') ||
+      customText.startsWith('Welcome to Rang e Rosh — Free Nationwide Delivery on Orders Above PKR');
+    if (!isLegacyDefault) {
+      return [customText, ...ANNOUNCEMENT_SLIDES];
+    }
+    return ANNOUNCEMENT_SLIDES;
+  }, [settings?.announcement_text]);
+
   useEffect(() => {
     // First-priority slide (#0: Welcome to Rang e Rosh) stays slightly longer for priority visibility
     const duration = announcementIndex === 0 ? 3800 : 2800;
     const timer = window.setTimeout(() => {
-      setAnnouncementIndex((prev) => (prev + 1) % ANNOUNCEMENT_SLIDES.length);
+      setAnnouncementIndex((prev) => (prev + 1) % announcementSlides.length);
     }, duration);
     return () => window.clearTimeout(timer);
-  }, [announcementIndex]);
+  }, [announcementIndex, announcementSlides.length]);
 
   const handleSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -164,17 +176,6 @@ export const StorefrontLayout: React.FC = () => {
       : 'Ladies Stitched Suits';
   const logoUrl = settings?.logo_url || '/assets/logo/rang-e-rosh-logo-v2.jpg';
   const whatsappClean = settings?.whatsapp_clean || '923130888048';
-
-  const announcementSlides = React.useMemo(() => {
-    const customText = settings?.announcement_text?.trim();
-    if (
-      customText &&
-      !customText.startsWith('Complimentary Nationwide Shipping on Orders Above PKR 15,000')
-    ) {
-      return [customText, ...ANNOUNCEMENT_SLIDES];
-    }
-    return ANNOUNCEMENT_SLIDES;
-  }, [settings?.announcement_text]);
 
   return (
     <div className="min-h-screen flex flex-col bg-[#FAF6F0] text-[#161F33]">

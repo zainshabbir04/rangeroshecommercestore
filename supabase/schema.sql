@@ -27,7 +27,7 @@ CREATE TABLE IF NOT EXISTS store_settings (
   free_shipping_threshold REAL NOT NULL DEFAULT 10000,
   low_stock_threshold INTEGER NOT NULL DEFAULT 5,
   currency TEXT NOT NULL DEFAULT 'PKR',
-  announcement_text TEXT NOT NULL DEFAULT 'Complimentary Nationwide Shipping on Orders Above PKR 15,000 | WhatsApp Concierge Ordering Available',
+  announcement_text TEXT NOT NULL DEFAULT '',
   hero_badge TEXT NOT NULL DEFAULT 'RANG E ROSH — PRET COLLECTION',
   hero_title TEXT NOT NULL DEFAULT 'Timeless Craftsmanship in Every Thread',
   hero_subtitle TEXT NOT NULL DEFAULT 'Exquisitely tailored 2-piece stitched ensembles celebrating heritage embroidery, rich seasonal textures, and effortless modern silhouettes.',

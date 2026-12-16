@@ -32,8 +32,7 @@ const DEFAULT_SETTINGS = {
   free_shipping_threshold: 10000,
   low_stock_threshold: 5,
   currency: 'PKR',
-  announcement_text:
-    'Welcome to Rang e Rosh — Free Nationwide Delivery on Orders Above PKR 10,000 | Instant WhatsApp Order Confirmation',
+  announcement_text: '',
   hero_badge: 'NEW PRET COLLECTION 2026',
   hero_title: 'Timeless Craftsmanship in Every Thread',
   hero_subtitle:

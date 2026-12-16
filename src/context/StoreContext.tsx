@@ -29,8 +29,7 @@ const DEFAULT_SETTINGS: StoreSettings = {
   free_shipping_threshold: 10000,
   low_stock_threshold: 5,
   currency: 'PKR',
-  announcement_text:
-    'Complimentary Nationwide Shipping on Orders Above PKR 10,000  •  Direct WhatsApp Concierge Order Confirmation',
+  announcement_text: '',
   hero_badge: 'RANG E ROSH  •  LUXURY PRET COLLECTION',
   hero_title: 'Artisanal Embroidery & Timeless Stitched Elegance',
   hero_subtitle:

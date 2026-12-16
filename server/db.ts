@@ -151,7 +151,7 @@ export function initializeDatabase(): void {
       Number(process.env.DEFAULT_SHIPPING_CHARGE || 250),
       Number(process.env.FREE_SHIPPING_THRESHOLD || 10000),
       Number(process.env.DEFAULT_LOW_STOCK_THRESHOLD || 5),
-      'Complimentary Nationwide Shipping on Orders Above PKR 10,000  •  Direct WhatsApp Concierge Order Confirmation',
+      '',
       'RANG E ROSH  •  LUXURY PRET COLLECTION',
       'Artisanal Embroidery & Timeless Stitched Elegance',
       'Discover our signature 2-piece stitched ensembles, meticulously tailored with intricate threadwork, refined fabrics, and effortless modern silhouettes.',
