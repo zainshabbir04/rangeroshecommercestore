@@ -47,7 +47,7 @@ const FOOTER_INFO_MODAL_CONTENT: Record<
     category: 'Company Policies',
     title: 'Terms & Conditions',
     points: [
-      'All ensembles displayed on Rang e Rosh are authentic 2-piece stitched suits crafted with high-density embroidery and seasonal fabrics.',
+      'All ensembles displayed on Rang e Rosh are authentic 2-piece stitched suits crafted with high-density embroidery and Premium Cambric Fabric.',
       'Orders placed via Cash on Delivery (COD) are confirmed directly via WhatsApp prior to courier dispatch.',
       'Prices are listed in Pakistani Rupees (PKR) and are inclusive of applicable taxes.',
     ],
@@ -94,7 +94,7 @@ const FOOTER_INFO_MODAL_CONTENT: Record<
     points: [
       'Rang e Rosh — Colours That Reflect Your Elegance — is a Pakistani luxury Pret label specializing in 2-piece ladies stitched suits.',
       'Our signature collection (ANNA, HAZEL, OLIVIA, ORCHID, SABZ, ZAYNA, ARABIC, CIEL, and GREEN GLAZE) combines heritage floral & antique gold tilla threadwork with modern relaxed silhouettes.',
-      'Every outfit undergoes strict quality inspection for flat-lying necklines, overlocked internal seams, and superior fabric drape.',
+      'Every outfit undergoes strict quality inspection for flat-lying necklines, overlocked internal seams, and superior Premium Cambric Fabric drape.',
     ],
   },
   order_processing: {
@@ -111,6 +111,7 @@ const FOOTER_INFO_MODAL_CONTENT: Record<
     title: "FAQ's — Frequently Asked Questions",
     points: [
       'Q: Are all suits stitched and ready to wear? — Yes, all 9 signature ensembles are 2-piece stitched suits (Embroidered Shirt + Trouser).',
+      'Q: What fabric is used in Rang e Rosh suits? — All 9 signature ensembles are crafted from Premium Cambric Fabric for lasting comfort, breathability, and graceful drape.',
       'Q: How do I choose my size? — Click the "Size Chart" button in the navbar or footer to view exact flat measurements in Inches & CM for S, M, L, and XL.',
       'Q: Can I pay Cash on Delivery (COD)? — Yes, nationwide Cash on Delivery is available across Pakistan.',
     ],
@@ -663,8 +664,8 @@ export const StorefrontLayout: React.FC = () => {
 
               <p className="text-xs sm:text-[13px] text-[#FAF6F0]/80 leading-relaxed">
                 Elevated 2-piece ladies stitched ensembles crafted with high-density precision
-                tailoring, intricate floral and antique tilla embroidery, and breathable seasonal
-                weaves.
+                tailoring, intricate floral and antique tilla embroidery, and breathable Premium
+                Cambric Fabric.
               </p>
 
               {/* Social Links (Instagram, Facebook, YouTube, TikTok Icon) */}

@@ -160,6 +160,14 @@ export const QuickViewModal: React.FC = () => {
             <div className="space-y-3 pt-2 border-t border-[#E5D9C5]">
               <div>
                 <span className="text-xs font-semibold uppercase tracking-wider text-[#161F33]/70">
+                  Fabric:{' '}
+                </span>
+                <span className="text-xs font-semibold text-[#2E6F73]">
+                  {quickViewProduct.fabric || 'Premium Cambric Fabric'}
+                </span>
+              </div>
+              <div>
+                <span className="text-xs font-semibold uppercase tracking-wider text-[#161F33]/70">
                   Color:{' '}
                 </span>
                 <span className="text-xs font-medium text-[#161F33]">

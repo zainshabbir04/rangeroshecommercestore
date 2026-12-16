@@ -38,7 +38,7 @@ const INITIAL_REVIEWS_BY_SLUG: Record<string, ProductReview[]> = {
       selected_size: 'Medium',
       title: 'Stunning Black & Ivory Embroidery!',
       comment:
-        'Received my ANNA 2-piece suit today and the black textured fabric with ivory embroidery looks even more regal in person. The neckline and daman threadwork lie completely flat and the Medium size fits like custom tailoring.',
+        'Received my ANNA 2-piece suit today and the black Premium Cambric Fabric with ivory embroidery looks even more regal in person. The neckline and daman threadwork lie completely flat and the Medium size fits like custom tailoring.',
       verified: true,
       created_at: '2 days ago',
     },
@@ -64,7 +64,7 @@ const INITIAL_REVIEWS_BY_SLUG: Record<string, ProductReview[]> = {
       selected_size: 'Large',
       title: 'Elegant & Comfortable Drape',
       comment:
-        'Beautiful contrast and very breathable fabric. Wore it to a family dinner and got so many compliments!',
+        'Beautiful contrast and very breathable Premium Cambric Fabric. Wore it to a family dinner and got so many compliments!',
       verified: true,
       created_at: '1 week ago',
     },
@@ -107,7 +107,7 @@ const INITIAL_REVIEWS_BY_SLUG: Record<string, ProductReview[]> = {
       selected_size: 'Small',
       title: 'Gorgeous Multi-Color Threadwork on Olive Green',
       comment:
-        'The magenta, teal, and gold floral embroidery against the deep olive green fabric looks like a designer boutique piece. Even the trouser hem is beautifully embroidered!',
+        'The magenta, teal, and gold floral embroidery against the deep olive green Premium Cambric Fabric looks like a designer boutique piece. Even the trouser hem is beautifully embroidered!',
       verified: true,
       created_at: '1 day ago',
     },
@@ -120,7 +120,7 @@ const INITIAL_REVIEWS_BY_SLUG: Record<string, ProductReview[]> = {
       selected_size: 'Medium',
       title: 'Luxury Fabric & Finishing',
       comment:
-        'The cotton-linen blend feels very soft on the skin and holds its shape all day. Highly recommended!',
+        'The Premium Cambric Fabric feels very soft on the skin and holds its shape all day. Highly recommended!',
       verified: true,
       created_at: '4 days ago',
     },
@@ -176,7 +176,7 @@ const INITIAL_REVIEWS_BY_SLUG: Record<string, ProductReview[]> = {
       selected_size: 'Small',
       title: '10/10 Embroidery & Fabric Drape',
       comment:
-        'Smooth viscose-silk feel and zero loose threads inside or out. Will definitely shop again from Rang e Rosh.',
+        'Smooth Premium Cambric Fabric feel and zero loose threads inside or out. Will definitely shop again from Rang e Rosh.',
       verified: true,
       created_at: '5 days ago',
     },
@@ -261,7 +261,7 @@ export const ProductReviewsSection: React.FC<ProductReviewsSectionProps> = ({ pr
         rating: 5,
         selected_size: 'Medium',
         title: `Beautiful ${product.name} 2-Piece Ensemble!`,
-        comment: `Loved the fabric quality, neat embroidery, and accurate stitched measurements of ${product.name}. Fast delivery via WhatsApp confirmation!`,
+        comment: `Loved the Premium Cambric Fabric quality, neat embroidery, and accurate stitched measurements of ${product.name}. Fast delivery via WhatsApp confirmation!`,
         verified: true,
         created_at: '3 days ago',
       },

@@ -1020,7 +1020,7 @@ export const AdminProductsPage: React.FC = () => {
                     type="text"
                     value={form.fabric}
                     onChange={(e) => setForm({ ...form, fabric: e.target.value })}
-                    placeholder="e.g., Premium Cotton / Linen Blend"
+                    placeholder="e.g., Premium Cambric Fabric"
                     className="w-full p-2.5 bg-[#FAF6F0] border border-[#E5D9C5] rounded-xs"
                   />
                 </div>

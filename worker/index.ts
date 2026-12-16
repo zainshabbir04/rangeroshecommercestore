@@ -36,10 +36,10 @@ const DEFAULT_SETTINGS = {
   hero_badge: 'NEW PRET COLLECTION 2026',
   hero_title: 'Timeless Craftsmanship in Every Thread',
   hero_subtitle:
-    'Discover the signature Rang e Rosh 2-Piece Stitched Pret Collection. Precision tailoring, rich seasonal textures, and intricate embroidery designed for effortless grace.',
+    'Discover the signature Rang e Rosh 2-Piece Stitched Pret Collection. Precision tailoring, Premium Cambric Fabric, and intricate embroidery designed for effortless grace.',
   promo_banner_title: 'Artisanal Embroidery Meets Modern Silhouette',
   promo_banner_subtitle:
-    'Every Rang e Rosh ensemble is crafted with high-density seam tailoring, structured necklines, and fluid trousers for everyday luxury.',
+    'Every Rang e Rosh ensemble is crafted from Premium Cambric Fabric with high-density seam tailoring, structured necklines, and fluid trousers for everyday luxury.',
   instagram_url: 'https://www.instagram.com/rangerosh/',
   youtube_url: 'https://www.youtube.com/@RangeRosh',
   tiktok_url: 'https://www.tiktok.com/@rangerosh',
@@ -104,10 +104,10 @@ const SEED_PRODUCTS = [
     discounted_price: null,
     effective_price: 7490,
     overview:
-      'ANNA from the Rang e Rosh collection features an embroidered shirt paired with a plain-dyed trouser. The intricate light-toned embroidery adds a refined, elegant touch to the rich black textured fabric, complemented by the understated simplicity of the trouser for a beautifully balanced ensemble.',
+      'ANNA from the Rang e Rosh collection features an embroidered shirt paired with a plain-dyed trouser. The intricate light-toned embroidery adds a refined, elegant touch to the rich black Premium Cambric Fabric, complemented by the understated simplicity of the trouser for a beautifully balanced ensemble.',
     product_type_detail: '2-Piece Stitched Suit (Shirt + Trouser)',
     color_name: 'Classic Black with Ivory/Off-White Embroidery',
-    fabric: 'Rich Black Textured Fabric',
+    fabric: 'Premium Cambric Fabric',
     fit: 'Relaxed / Straight Fit',
     embroidered_details:
       'Neckline: Intricate embroidery along the rounded neckline.\nFront Panel & Hemline: Delicately embroidered vertical panel borders framing the front, leading to a richly detailed floral and vine hemline (daman).\nSleeves: Wide-cut loose sleeves finished with coordinating embroidered sleeve cuffs.\nTrouser: Plain dyed trouser with a subtle tulip-style/relaxed cut.',
@@ -152,10 +152,10 @@ const SEED_PRODUCTS = [
     discounted_price: null,
     effective_price: 7490,
     overview:
-      'Hazel is a beautifully crafted ensemble that brings together timeless elegance and contemporary charm. Featuring intricate embroidery on a textured shirt, this sophisticated design is paired with a plain-dyed trouser for a graceful, effortlessly coordinated look.',
+      'Hazel is a beautifully crafted ensemble that brings together timeless elegance and contemporary charm. Featuring intricate embroidery on a Premium Cambric Fabric shirt, this sophisticated design is paired with a plain-dyed trouser for a graceful, effortlessly coordinated look.',
     product_type_detail: '2-Piece Stitched Suit (Shirt + Trouser)',
     color_name: 'Cranberry Red with Floral Embroidery',
-    fabric: 'Rich Seasonal Textured Fabric',
+    fabric: 'Premium Cambric Fabric',
     fit: 'Relaxed / Straight Fit',
     embroidered_details:
       'Featuring intricate floral embroidery with delicate threadwork and traditional motifs along the neckline, front panel, sleeve cuffs, and matching border.',
@@ -203,7 +203,7 @@ const SEED_PRODUCTS = [
       'OLIVIA from the Rang e Rosh Pret collection is a sophisticated 2-piece stitched ensemble in a rich olive green tone. Adorned with delicate floral embroidery in vibrant shades of magenta, teal, blue, and gold threadwork.',
     product_type_detail: '2-Piece Stitched Suit (Shirt + Trouser)',
     color_name: 'Deep Olive Green with Multi-color (Magenta, Teal, Gold) Threadwork',
-    fabric: 'Premium Cotton / Linen Blend',
+    fabric: 'Premium Cambric Fabric',
     fit: 'Relaxed Straight Fit',
     embroidered_details:
       'Neckline: Delicate slit neck adorned with fine floral thread embroidery.\nFront & Side Panels: Swirling vine and floral motifs extending along the side panel and hemline.',
@@ -249,7 +249,7 @@ const SEED_PRODUCTS = [
       'ORCHID from the Rang e Rosh Pret collection is a regal 2-piece stitched suit presented in a deep plum purple tone. Accented with delicate floral thread embroidery and refined schiffli cutwork detailing.',
     product_type_detail: '2-Piece Stitched Suit (Kameez / Long Shirt + Straight Trouser)',
     color_name: 'Deep Plum / Royal Purple with Peach, Lavender & Ochre Embroidery',
-    fabric: 'Premium Smooth Viscose / Cotton Blend',
+    fabric: 'Premium Cambric Fabric',
     fit: 'Relaxed Straight Silhouette with Graceful Drape',
     embroidered_details:
       'Neckline: Delicate notch neck accented with fine floral branch embroidery.\nSleeves: Wide relaxed bell sleeves embellished with floral threadwork and schiffli cutwork borders.',
@@ -295,7 +295,7 @@ const SEED_PRODUCTS = [
       'SABZ from the Rang e Rosh Pret collection is a luxurious 2-piece stitched ensemble in a rich jewel-toned emerald green. Showcasing delicate antique gold tilla and tonal threadwork.',
     product_type_detail: '2-Piece Stitched Suit (Long Shirt + Straight Trouser)',
     color_name: 'Deep Emerald Green with Antique Gold & Tonal Green Threadwork',
-    fabric: 'Premium Smooth Viscose Silk / Cotton Blend',
+    fabric: 'Premium Cambric Fabric',
     fit: 'Relaxed Longline Straight Cut',
     embroidered_details:
       'Neckline & Placket: Intricate split V-neckline adorned with delicate antique gold hand-accented stitchwork.',
@@ -341,7 +341,7 @@ const SEED_PRODUCTS = [
       'ZAYNA from the Rang e Rosh collection is a vibrant 2-piece stitched suit crafted in a warm mustard-yellow shade. Featuring traditional embroidered motifs scattered across the shirt.',
     product_type_detail: '2-Piece Stitched Suit (Shirt + Trouser)',
     color_name: 'Mustard Yellow with Maroon & Cream Accents',
-    fabric: 'Premium Cotton / Viscose Blend',
+    fabric: 'Premium Cambric Fabric',
     fit: 'Straight Cut / Relaxed Fit',
     embroidered_details:
       'Neckline & Placket: Embroidered round neckline with an extended placket detailed with delicate contrast stitchwork.',
@@ -387,7 +387,7 @@ const SEED_PRODUCTS = [
       'Elevate your ready-to-wear wardrobe with ARABIC from the Rang e Rosh Pret Collection. Designed in a deep midnight-navy hue, this 2-piece stitched ensemble pairs a flowing, relaxed ankle-length kurta anchored by bold white floral embroidery across the neckline and chest with a matching plain-dyed trouser.',
     product_type_detail: '2-Piece Stitched Suit (Embroidered Long Kurta + Matching Trouser)',
     color_name: 'Midnight Navy with White Floral Embroidery',
-    fabric: 'Premium Seasonal Viscose / Cotton Blend',
+    fabric: 'Premium Cambric Fabric',
     fit: 'Long Relaxed-Fit Maxi Kurta with High Side Slits',
     embroidered_details:
       'Neckline & Front Yoke: Bold, dense white threadwork forming an ornate floral and leafy motif across the round neckline and front yoke.\nSleeves: Full-length wide sleeves finished with minimalist double-row white running-stitch detailing above the cuffs for a clean, modern contrast.',
@@ -435,7 +435,7 @@ const SEED_PRODUCTS = [
       'Elevate your everyday wardrobe with CIEL from the Rang e Rosh Pret Collection. Designed in a rich midnight-navy, this 2-piece ready-to-wear stitched suit pairs a timeless, straight-cut embroidered kurta with delicate white floral threadwork and matching straight-leg trousers for an effortlessly refined look.',
     product_type_detail: '2-Piece Stitched Suit (Embroidered Kurta + Matching Trouser)',
     color_name: 'Midnight Navy with White Floral & Vine Embroidery',
-    fabric: 'Premium Smooth Cotton / Viscose Blend',
+    fabric: 'Premium Cambric Fabric',
     fit: 'Straight-Cut Kurta with Side Slits',
     embroidered_details:
       'Neckline & Placket: Intricate white threadwork along the embroidered round neckline with a subtle V-slit placket and framed floral motif below.\nFront Panel & Hem: Scattered floral bootis and delicate vine patterns across the front panel and lower sides with an ornate scalloped floral border.\nSleeves: Full-length relaxed sleeves finished with matching geometric and floral border embroidery along the cuffs.',
@@ -483,7 +483,7 @@ const SEED_PRODUCTS = [
       'Make a refined statement with GREEN GLAZE from the Rang e Rosh Pret Collection. Crafted in a rich olive-green hue, this 2-piece ready-to-wear stitched suit pairs a structured straight-cut kurta with matching wide-leg trousers, elevated by intricate tonal and light-champagne embroidery.',
     product_type_detail: '2-Piece Stitched Suit (Embroidered Kurta + Embroidered Wide-Leg Trouser)',
     color_name: 'Olive Green with Tonal & Light-Champagne Embroidery',
-    fabric: 'Rich Seasonal Textured Cotton Blend',
+    fabric: 'Premium Cambric Fabric',
     fit: 'Straight-Cut Kurta with Wide-Leg Trousers',
     embroidered_details:
       'Neckline & Placket: Band collar with a keyhole V-slit placket framed by detailed floral and geometric embroidery, accented with three pairs of decorative buttons.\nFront & Side Panels: Vertical embroidered panel seams running down the front of the kurta, complemented by scattered floral bootis on the side panels.\nSleeves: Full-length flared bell sleeves with richly embroidered paisley and floral cuffs, finished with delicate scalloped lace edging.\nHemline & Trouser: Matching embroidered border with scalloped lace trim along the kurta hemline (daman) and subtle embroidered detailing at the trouser hems.',

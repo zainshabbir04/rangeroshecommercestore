@@ -109,7 +109,7 @@ export const ShopPage: React.FC = () => {
 
           <p className="text-xs sm:text-sm text-[#FAF6F0]/80 max-w-2xl mx-auto leading-relaxed">
             Explore our signature 2-piece stitched embroidered dresses crafted with high-density
-            seam construction, antique gold tilla, and refined seasonal fabrics.
+            seam construction, antique gold tilla, and Premium Cambric Fabric.
           </p>
 
           {/* Interactive Suit Color / Name Quick Filter Chips */}

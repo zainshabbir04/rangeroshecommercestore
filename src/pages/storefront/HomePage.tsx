@@ -405,9 +405,9 @@ export const HomePage: React.FC = () => {
                     schiffli cutwork of <em>ORCHID</em>, and olive lacework of <em>GREEN GLAZE</em>,
                     to the midnight-navy florals of <em>ARABIC</em> &amp; <em>CIEL</em>, vibrant
                     borders of <em>ZAYNA</em>, and timeless contrasts of <em>ANNA</em>,{' '}
-                    <em>HAZEL</em>, and <em>OLIVIA</em>—each garment is engineered with high-density
-                    seam construction, structured necklines, and fluid silhouettes designed for
-                    effortless grace.
+                    <em>HAZEL</em>, and <em>OLIVIA</em>—each garment is crafted from{' '}
+                    <strong>Premium Cambric Fabric</strong> with high-density seam construction,
+                    structured necklines, and fluid silhouettes designed for effortless grace.
                   </>
                 )}
               </p>
@@ -416,8 +416,8 @@ export const HomePage: React.FC = () => {
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-1 text-left">
                 {[
                   {
-                    title: 'Refined Fabrics',
-                    desc: 'Smooth viscose-silk blends, premium cotton-linen weaves, and rich seasonal textures selected for drape and breathability.',
+                    title: 'Premium Cambric Fabric',
+                    desc: 'Every ensemble is crafted from Premium Cambric Fabric selected for superior softness, graceful drape, and all-day breathability.',
                     Icon: Layers,
                     cardStyle:
                       'bg-gradient-to-br from-[#3A1042] to-[#541860] text-[#FAF6F0] border-[#D8B572]/60',

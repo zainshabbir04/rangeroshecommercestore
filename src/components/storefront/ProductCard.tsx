@@ -45,7 +45,7 @@ const PRODUCT_DISPLAY_META: Record<
     savePercent: 30,
   },
   zayna: {
-    fullTitle: 'Zayna Mustard 2Pc - Stitched Embroidered Lawn Dress',
+    fullTitle: 'Zayna Mustard 2Pc - Stitched Embroidered Cambric Dress',
     rating: '4.7',
     comparePrice: 6990,
     savePercent: 33,

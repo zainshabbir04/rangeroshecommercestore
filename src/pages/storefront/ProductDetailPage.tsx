@@ -67,7 +67,7 @@ const PRODUCT_META_LOOKUP: Record<
     savePercent: 30,
   },
   zayna: {
-    fullTitle: 'Zayna Mustard 2Pc - Stitched Embroidered Lawn Dress',
+    fullTitle: 'Zayna Mustard 2Pc - Stitched Embroidered Cambric Dress',
     rating: '4.7',
     comparePrice: 6990,
     savePercent: 33,
@@ -367,7 +367,7 @@ export const ProductDetailPage: React.FC = () => {
             </h1>
 
             <p className="text-xs sm:text-sm text-[#F7E3B5]/90 font-medium">
-              {product.product_type_detail} • {product.color_name}
+              {product.product_type_detail} • {product.fabric || 'Premium Cambric Fabric'} • {product.color_name}
             </p>
           </div>
 
@@ -834,8 +834,8 @@ export const ProductDetailPage: React.FC = () => {
                 delay: '0.25s',
               },
               {
-                label: 'Fabric Weave',
-                value: product.fabric || 'Premium Seasonal Weave',
+                label: 'Fabric',
+                value: product.fabric || 'Premium Cambric Fabric',
                 style: 'bg-[#F0F9F9] border-[#2E6F73]/30 text-[#1D4E52]',
                 delay: '0.5s',
               },

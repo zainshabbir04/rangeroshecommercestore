@@ -33,10 +33,10 @@ const DEFAULT_SETTINGS: StoreSettings = {
   hero_badge: 'RANG E ROSH  •  LUXURY PRET COLLECTION',
   hero_title: 'Artisanal Embroidery & Timeless Stitched Elegance',
   hero_subtitle:
-    'Discover our signature 2-piece stitched ensembles, meticulously tailored with intricate threadwork, refined fabrics, and effortless modern silhouettes.',
+    'Discover our signature 2-piece stitched ensembles, meticulously tailored with intricate threadwork, Premium Cambric Fabric, and effortless modern silhouettes.',
   promo_banner_title: 'Crafted for Poise & Everyday Luxury',
   promo_banner_subtitle:
-    'Every Rang e Rosh ensemble features high-density precision tailoring, reinforced embroidery facings, and breathable seasonal weaves.',
+    'Every Rang e Rosh ensemble features high-density precision tailoring, reinforced embroidery facings, and breathable Premium Cambric Fabric.',
   instagram_url: 'https://www.instagram.com/rangerosh/',
   youtube_url: 'https://www.youtube.com/@RangeRosh',
   tiktok_url: 'https://www.tiktok.com/@rangerosh',

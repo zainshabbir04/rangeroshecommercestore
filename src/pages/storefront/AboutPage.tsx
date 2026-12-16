@@ -128,7 +128,7 @@ export const AboutPage: React.FC = () => {
               {[
                 'High-density precision embroidery that lies flat without puckering or pulling.',
                 'Clean internal overlocked seams and reinforced necklines for lasting durability.',
-                'Breathable seasonal fabrics selected for rich color depth and graceful drape.',
+                'Breathable Premium Cambric Fabric selected for rich color depth and graceful drape.',
                 '100% original studio photography — you receive the exact ensemble shown.',
               ].map((item) => (
                 <div
