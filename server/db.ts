@@ -99,8 +99,28 @@ export function initializeDatabase(): void {
     db.exec(`ALTER TABLE orders ADD COLUMN deleted_by TEXT DEFAULT NULL;`);
   }
 
+  // Safe migration: ensure products table has sort_order column for display positioning
+  const prodCols = db.prepare(`PRAGMA table_info(products)`).all() as Array<{ name: string }>;
+  if (!prodCols.some((c) => c.name === 'sort_order')) {
+    db.exec(`ALTER TABLE products ADD COLUMN sort_order INTEGER NOT NULL DEFAULT 0;`);
+  }
+  const unsetSortRows = db
+    .prepare(`SELECT id FROM products WHERE sort_order IS NULL OR sort_order <= 0 ORDER BY id ASC`)
+    .all() as Array<{ id: number }>;
+  if (unsetSortRows.length > 0) {
+    const maxRow = db.prepare(`SELECT COALESCE(MAX(sort_order), 0) as maxSort FROM products`).get() as {
+      maxSort: number;
+    };
+    let nextPos = Number(maxRow?.maxSort || 0) + 1;
+    const setPosStmt = db.prepare(`UPDATE products SET sort_order = ? WHERE id = ?`);
+    for (const r of unsetSortRows) {
+      setPosStmt.run(nextPos++, r.id);
+    }
+  }
+
   // Ensure secondary performance indexes exist on both new and migrated databases
   db.exec(`
+    CREATE INDEX IF NOT EXISTS idx_products_sort_order ON products(sort_order ASC, id ASC);
     CREATE INDEX IF NOT EXISTS idx_product_images_product_id ON product_images(product_id, is_primary DESC, sort_order ASC);
     CREATE INDEX IF NOT EXISTS idx_product_variants_product_id ON product_variants(product_id);
     CREATE INDEX IF NOT EXISTS idx_inventory_transactions_product_id ON inventory_transactions(product_id, id DESC);

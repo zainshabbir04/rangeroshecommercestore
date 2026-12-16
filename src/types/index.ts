@@ -63,6 +63,7 @@ export interface Product {
   is_featured: boolean;
   is_new_arrival: boolean;
   is_published: boolean;
+  sort_order?: number;
   primary_image: string;
   secondary_image: string;
   images: ProductImage[];

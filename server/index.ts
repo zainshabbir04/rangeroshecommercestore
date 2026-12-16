@@ -121,6 +121,7 @@ function formatEnrichedProduct(prodRow: any, images: any[], variants: any[], inv
     is_featured: Boolean(prodRow.is_featured),
     is_new_arrival: Boolean(prodRow.is_new_arrival),
     is_published: Boolean(prodRow.is_published),
+    sort_order: Number(prodRow.sort_order || 0),
     primary_image: images[0]?.image_url || '/assets/logo/rang-e-rosh-logo-v2.jpg',
     secondary_image: images[1]?.image_url || images[0]?.image_url || '/assets/logo/rang-e-rosh-logo-v2.jpg',
     images,
@@ -411,7 +412,7 @@ app.post('/api/meta-capi', async (req: Request, res: Response) => {
 app.get('/api/meta-catalog', (_req: Request, res: Response) => {
   try {
     const rows = db
-      .prepare('SELECT * FROM products WHERE is_published = 1 ORDER BY is_featured DESC, id ASC')
+      .prepare('SELECT * FROM products WHERE is_published = 1 ORDER BY sort_order ASC, id ASC')
       .all() as any[];
     const products = enrichProductsBatch(rows);
     const csv = buildMetaCatalogCsv(products, 'https://rangerosh.com');
@@ -427,7 +428,7 @@ app.get('/api/storefront/init', (_req: Request, res: Response) => {
   try {
     const settings = getStoreSettings();
     const rawProducts = db
-      .prepare('SELECT * FROM products WHERE is_published = 1 ORDER BY id ASC')
+      .prepare('SELECT * FROM products WHERE is_published = 1 ORDER BY sort_order ASC, id ASC')
       .all() as any[];
     const products = enrichProductsBatch(rawProducts);
     const categories = Array.from(new Set(products.map((p) => p.category)));
@@ -447,7 +448,7 @@ app.get('/api/products', (req: Request, res: Response) => {
   try {
     const { category, search, sort, availability } = req.query;
     const rawProducts = db
-      .prepare('SELECT * FROM products WHERE is_published = 1 ORDER BY id ASC')
+      .prepare('SELECT * FROM products WHERE is_published = 1 ORDER BY sort_order ASC, id ASC')
       .all() as any[];
     let products = enrichProductsBatch(rawProducts);
 
@@ -567,7 +568,7 @@ app.get('/api/products/:slugOrId', (req: Request, res: Response) => {
 
     const product = enrichProduct(prodRow);
     const relatedRaw = db
-      .prepare('SELECT * FROM products WHERE is_published = 1 AND id != ? ORDER BY id ASC LIMIT 4')
+      .prepare('SELECT * FROM products WHERE is_published = 1 AND id != ? ORDER BY sort_order ASC, id ASC LIMIT 4')
       .all(product.id) as any[];
     const relatedProducts = enrichProductsBatch(relatedRaw);
 
@@ -1159,7 +1160,7 @@ app.get('/api/admin/dashboard', requireAdmin, (req: AuthenticatedRequest, res: R
       dateFilterSql = "AND created_at >= datetime('now', '-90 days')";
     }
 
-    const rawProducts = db.prepare('SELECT * FROM products ORDER BY id ASC').all() as any[];
+    const rawProducts = db.prepare('SELECT * FROM products ORDER BY sort_order ASC, id ASC').all() as any[];
     const products = enrichProductsBatch(rawProducts);
 
     const totalProducts = products.length;
@@ -1268,7 +1269,7 @@ app.get('/api/admin/products', requireAdmin, (req: AuthenticatedRequest, res: Re
     const pageParam = req.query.page ? Math.max(1, Number(req.query.page) || 1) : null;
     const limitParam = req.query.limit ? Math.min(100, Math.max(1, Number(req.query.limit) || 20)) : null;
 
-    const rawProducts = db.prepare('SELECT * FROM products ORDER BY id ASC').all() as any[];
+    const rawProducts = db.prepare('SELECT * FROM products ORDER BY sort_order ASC, id ASC').all() as any[];
     let products = enrichProductsBatch(rawProducts);
     const categories = Array.from(new Set(products.map((p) => p.category).filter(Boolean)));
 
@@ -1348,6 +1349,7 @@ app.post('/api/admin/products', requireAdmin, (req: AuthenticatedRequest, res: R
       is_featured = true,
       is_new_arrival = true,
       is_published = true,
+      sort_order,
       available_stock = 12,
       low_stock_threshold = 5,
       images = [],
@@ -1406,14 +1408,19 @@ app.post('/api/admin/products', requireAdmin, (req: AuthenticatedRequest, res: R
 
     db.exec('BEGIN IMMEDIATE');
     try {
+      const maxSortRow = db.prepare('SELECT COALESCE(MAX(sort_order), 0) as maxSort FROM products').get() as {
+        maxSort: number;
+      };
+      const defaultNextSort = Number(maxSortRow?.maxSort || 0) + 1;
+
       const prodRes = db
         .prepare(
           `INSERT INTO products (
             slug, sku, name, collection_name, category, regular_price, discounted_price,
             overview, product_type_detail, color_name, fabric, fit,
             embroidered_details, suit_stitching, outfit_architecture, wash_care, color_disclaimer,
-            video_url, is_featured, is_new_arrival, is_published
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+            video_url, is_featured, is_new_arrival, is_published, sort_order
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
         )
         .run(
           finalSlug,
@@ -1436,7 +1443,8 @@ app.post('/api/admin/products', requireAdmin, (req: AuthenticatedRequest, res: R
           video_url ? String(video_url).trim() : null,
           is_featured ? 1 : 0,
           is_new_arrival ? 1 : 0,
-          is_published ? 1 : 0
+          is_published ? 1 : 0,
+          defaultNextSort
         );
 
       const productId = Number(prodRes.lastInsertRowid);
@@ -1504,6 +1512,20 @@ app.post('/api/admin/products', requireAdmin, (req: AuthenticatedRequest, res: R
         req.admin?.name || 'Admin'
       );
 
+      if (sort_order !== undefined && sort_order !== null && sort_order !== '') {
+        const reqPos = Math.floor(Number(sort_order));
+        if (!isNaN(reqPos) && reqPos >= 1) {
+          const orderedRows = db
+            .prepare('SELECT id FROM products ORDER BY sort_order ASC, id ASC')
+            .all() as Array<{ id: number }>;
+          const ids = orderedRows.map((r) => Number(r.id)).filter((pid) => pid !== Number(productId));
+          const clampedIdx = Math.max(0, Math.min(ids.length, reqPos - 1));
+          ids.splice(clampedIdx, 0, Number(productId));
+          const updSort = db.prepare('UPDATE products SET sort_order = ? WHERE id = ?');
+          ids.forEach((pid, idx) => updSort.run(idx + 1, pid));
+        }
+      }
+
       db.exec('COMMIT');
 
       const createdRow = db.prepare('SELECT * FROM products WHERE id = ?').get(productId);
@@ -1514,6 +1536,59 @@ app.post('/api/admin/products', requireAdmin, (req: AuthenticatedRequest, res: R
     }
   } catch (err: any) {
     res.status(500).json({ error: err.message || 'Server error creating product' });
+  }
+});
+
+app.put('/api/admin/products/reorder', requireAdmin, (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const rawIds = req.body?.orderedIds;
+    if (!Array.isArray(rawIds) || rawIds.length === 0) {
+      res.status(400).json({ error: 'orderedIds must be a non-empty array of product IDs.' });
+      return;
+    }
+
+    const existingRows = db
+      .prepare('SELECT id FROM products ORDER BY sort_order ASC, id ASC')
+      .all() as Array<{ id: number }>;
+    const existingSet = new Set(existingRows.map((r) => Number(r.id)));
+    const finalOrder: number[] = [];
+    const seen = new Set<number>();
+
+    for (const rawId of rawIds) {
+      const pid = Number(rawId);
+      if (existingSet.has(pid) && !seen.has(pid)) {
+        seen.add(pid);
+        finalOrder.push(pid);
+      }
+    }
+    for (const row of existingRows) {
+      const pid = Number(row.id);
+      if (!seen.has(pid)) {
+        seen.add(pid);
+        finalOrder.push(pid);
+      }
+    }
+
+    db.exec('BEGIN IMMEDIATE');
+    try {
+      const updStmt = db.prepare(
+        `UPDATE products SET sort_order = ?, updated_at = datetime('now') WHERE id = ?`
+      );
+      finalOrder.forEach((pid, idx) => {
+        updStmt.run(idx + 1, pid);
+      });
+      db.exec('COMMIT');
+    } catch (txErr: any) {
+      db.exec('ROLLBACK');
+      throw txErr;
+    }
+
+    const updatedRows = db
+      .prepare('SELECT * FROM products ORDER BY sort_order ASC, id ASC')
+      .all() as any[];
+    res.json({ persisted: true, products: enrichProductsBatch(updatedRows) });
+  } catch (err: any) {
+    res.status(500).json({ error: err.message || 'Failed to reorder products' });
   }
 });
 
@@ -1547,6 +1622,7 @@ app.put('/api/admin/products/:id', requireAdmin, (req: AuthenticatedRequest, res
       is_featured = Boolean(existingProd.is_featured),
       is_new_arrival = Boolean(existingProd.is_new_arrival),
       is_published = Boolean(existingProd.is_published),
+      sort_order,
       images,
       sizes,
       colors,
@@ -1720,6 +1796,20 @@ app.put('/api/admin/products/:id', requireAdmin, (req: AuthenticatedRequest, res
         }
       }
 
+      if (sort_order !== undefined && sort_order !== null && sort_order !== '') {
+        const reqPos = Math.floor(Number(sort_order));
+        if (!isNaN(reqPos) && reqPos >= 1) {
+          const orderedRows = db
+            .prepare('SELECT id FROM products ORDER BY sort_order ASC, id ASC')
+            .all() as Array<{ id: number }>;
+          const ids = orderedRows.map((r) => Number(r.id)).filter((pid) => pid !== productId);
+          const clampedIdx = Math.max(0, Math.min(ids.length, reqPos - 1));
+          ids.splice(clampedIdx, 0, productId);
+          const updSort = db.prepare('UPDATE products SET sort_order = ? WHERE id = ?');
+          ids.forEach((pid, idx) => updSort.run(idx + 1, pid));
+        }
+      }
+
       db.exec('COMMIT');
 
       const updatedRow = db.prepare('SELECT * FROM products WHERE id = ?').get(productId);
@@ -1742,6 +1832,11 @@ app.delete('/api/admin/products/:id', requireAdmin, (req: AuthenticatedRequest, 
       return;
     }
     db.prepare('DELETE FROM products WHERE id = ?').run(productId);
+    const remainingRows = db
+      .prepare('SELECT id FROM products ORDER BY sort_order ASC, id ASC')
+      .all() as Array<{ id: number }>;
+    const renumStmt = db.prepare('UPDATE products SET sort_order = ? WHERE id = ?');
+    remainingRows.forEach((r, idx) => renumStmt.run(idx + 1, r.id));
     res.json({ persisted: true, message: `Product "${existing.name}" deleted successfully.` });
   } catch (err: any) {
     res.status(500).json({ error: err.message || 'Failed to delete product' });
@@ -1754,7 +1849,7 @@ app.delete('/api/admin/products/:id', requireAdmin, (req: AuthenticatedRequest, 
 
 app.get('/api/admin/inventory', requireAdmin, (req: AuthenticatedRequest, res: Response) => {
   try {
-    const rawProducts = db.prepare('SELECT * FROM products ORDER BY id ASC').all() as any[];
+    const rawProducts = db.prepare('SELECT * FROM products ORDER BY sort_order ASC, id ASC').all() as any[];
     const products = enrichProductsBatch(rawProducts);
 
     const txPage = Math.max(1, Number(req.query.tx_page) || 1);

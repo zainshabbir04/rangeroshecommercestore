@@ -529,7 +529,10 @@ const memoryState: {
   admin_auth: { email: string; password: string };
 } = {
   settings: { ...DEFAULT_SETTINGS },
-  products: JSON.parse(JSON.stringify(SEED_PRODUCTS)),
+  products: SEED_PRODUCTS.map((p, idx) => ({
+    ...JSON.parse(JSON.stringify(p)),
+    sort_order: idx + 1,
+  })),
   orders: [],
   transactions: [],
   reviews: {},
@@ -663,6 +666,62 @@ async function ensureD1Schema(db: any): Promise<void> {
   }
 }
 
+function normalizeProductPositions(products: any[]): any[] {
+  const indexed = products.map((p, idx) => ({
+    p,
+    idx,
+    ord:
+      typeof p?.sort_order === 'number' && Number.isFinite(p.sort_order) && p.sort_order > 0
+        ? p.sort_order
+        : idx + 1,
+  }));
+  indexed.sort((a, b) => a.ord - b.ord || a.idx - b.idx);
+  return indexed.map((item, idx) => ({
+    ...item.p,
+    sort_order: idx + 1,
+  }));
+}
+
+function reorderProductsByIds(products: any[], orderedIds: number[]): any[] {
+  const byId = new Map<number, any>();
+  for (const p of products) byId.set(Number(p.id), p);
+  const next: any[] = [];
+  const seen = new Set<number>();
+  for (const rawId of orderedIds) {
+    const pid = Number(rawId);
+    const prod = byId.get(pid);
+    if (prod && !seen.has(pid)) {
+      seen.add(pid);
+      next.push(prod);
+    }
+  }
+  for (const p of products) {
+    const pid = Number(p.id);
+    if (!seen.has(pid)) {
+      seen.add(pid);
+      next.push(p);
+    }
+  }
+  return next.map((p, idx) => ({
+    ...p,
+    sort_order: idx + 1,
+    updated_at: new Date().toISOString(),
+  }));
+}
+
+function moveProductToPosition(products: any[], productId: number, targetPosition: number): any[] {
+  const idx = products.findIndex((p) => Number(p.id) === Number(productId));
+  if (idx === -1) return normalizeProductPositions(products);
+  const copy = [...products];
+  const [moved] = copy.splice(idx, 1);
+  const clampedIdx = Math.max(0, Math.min(copy.length, Math.floor(targetPosition) - 1));
+  copy.splice(clampedIdx, 0, moved);
+  return copy.map((p, i) => ({
+    ...p,
+    sort_order: i + 1,
+  }));
+}
+
 async function hydrateAppStateFromD1(db: any): Promise<void> {
   if (!db) return;
   await ensureD1Schema(db);
@@ -673,7 +732,7 @@ async function hydrateAppStateFromD1(db: any): Promise<void> {
       try {
         const parsed = JSON.parse(row.value);
         if (row.key === 'products' && Array.isArray(parsed)) {
-          memoryState.products = parsed;
+          memoryState.products = normalizeProductPositions(parsed);
         } else if (row.key === 'settings' && parsed && typeof parsed === 'object') {
           memoryState.settings = { ...DEFAULT_SETTINGS, ...parsed };
         } else if (row.key === 'transactions' && Array.isArray(parsed)) {
@@ -1895,6 +1954,7 @@ export default {
             is_featured: Boolean(body.is_featured),
             is_new_arrival: Boolean(body.is_new_arrival),
             is_published: Boolean(body.is_published),
+            sort_order: memoryState.products.length + 1,
             primary_image: imgs[0] || memoryState.settings.logo_url || OFFICIAL_LOGO_URL,
             secondary_image:
               imgs[1] || imgs[0] || memoryState.settings.logo_url || OFFICIAL_LOGO_URL,
@@ -1925,11 +1985,21 @@ export default {
           };
 
           memoryState.products.push(newProd);
+          if (body.sort_order !== undefined && body.sort_order !== null && body.sort_order !== '') {
+            const reqPos = Math.floor(Number(body.sort_order));
+            if (!isNaN(reqPos) && reqPos >= 1) {
+              memoryState.products = moveProductToPosition(memoryState.products, newProd.id, reqPos);
+            }
+          } else {
+            memoryState.products = normalizeProductPositions(memoryState.products);
+          }
+          const createdFinal =
+            memoryState.products.find((p) => p.id === newProd.id) || newProd;
           memoryState.transactions.unshift({
             id: Date.now(),
-            product_id: newProd.id,
-            product_name: newProd.name,
-            product_sku: newProd.sku,
+            product_id: createdFinal.id,
+            product_name: createdFinal.name,
+            product_sku: createdFinal.sku,
             order_id: null,
             order_number: null,
             change_type: 'initial_seed',
@@ -1945,7 +2015,23 @@ export default {
 
           await saveAppStateToD1(env.DB, 'products', memoryState.products);
           await saveAppStateToD1(env.DB, 'transactions', memoryState.transactions);
-          return jsonResponse({ persisted: Boolean(env.DB), product: newProd }, 201);
+          return jsonResponse({ persisted: Boolean(env.DB), product: createdFinal }, 201);
+        }
+
+        if (pathname === '/api/admin/products/reorder' && method === 'PUT') {
+          const rawIds = body?.orderedIds;
+          if (!Array.isArray(rawIds) || rawIds.length === 0) {
+            return jsonResponse(
+              { error: 'orderedIds must be a non-empty array of product IDs.' },
+              400
+            );
+          }
+          memoryState.products = reorderProductsByIds(memoryState.products, rawIds);
+          await saveAppStateToD1(env.DB, 'products', memoryState.products);
+          return jsonResponse({
+            persisted: Boolean(env.DB),
+            products: memoryState.products,
+          });
         }
 
         if (pathname.startsWith('/api/admin/products/') && method === 'PUT') {
@@ -2044,20 +2130,30 @@ export default {
           };
 
           memoryState.products[idx] = updated;
+          if (body.sort_order !== undefined && body.sort_order !== null && body.sort_order !== '') {
+            const reqPos = Math.floor(Number(body.sort_order));
+            if (!isNaN(reqPos) && reqPos >= 1) {
+              memoryState.products = moveProductToPosition(memoryState.products, updated.id, reqPos);
+            }
+          } else {
+            memoryState.products = normalizeProductPositions(memoryState.products);
+          }
+          const finalUpdated =
+            memoryState.products.find((p) => p.id === updated.id) || updated;
           if (totalStock !== prevAvail) {
             memoryState.transactions.unshift({
               id: Date.now(),
-              product_id: updated.id,
-              product_name: updated.name,
-              product_sku: updated.sku,
+              product_id: finalUpdated.id,
+              product_name: finalUpdated.name,
+              product_sku: finalUpdated.sku,
               order_id: null,
               order_number: null,
               change_type: 'manual_adjustment',
               quantity_delta: totalStock - prevAvail,
               previous_available: prevAvail,
               new_available: totalStock,
-              previous_reserved: updated.inventory.reserved_stock,
-              new_reserved: updated.inventory.reserved_stock,
+              previous_reserved: finalUpdated.inventory.reserved_stock,
+              new_reserved: finalUpdated.inventory.reserved_stock,
               note: `Stock updated via Product Editor`,
               performed_by: authedAdmin.name,
               created_at: new Date().toISOString().replace('T', ' ').slice(0, 19),
@@ -2066,14 +2162,16 @@ export default {
 
           await saveAppStateToD1(env.DB, 'products', memoryState.products);
           await saveAppStateToD1(env.DB, 'transactions', memoryState.transactions);
-          return jsonResponse({ persisted: Boolean(env.DB), product: updated });
+          return jsonResponse({ persisted: Boolean(env.DB), product: finalUpdated });
         }
 
         if (pathname.startsWith('/api/admin/products/') && method === 'DELETE') {
           const id = Number(pathname.slice('/api/admin/products/'.length));
           const exists = memoryState.products.some((p) => p.id === id);
           if (!exists) return jsonResponse({ error: 'Product not found' }, 404);
-          memoryState.products = memoryState.products.filter((p) => p.id !== id);
+          memoryState.products = normalizeProductPositions(
+            memoryState.products.filter((p) => p.id !== id)
+          );
           await saveAppStateToD1(env.DB, 'products', memoryState.products);
           return jsonResponse({
             persisted: Boolean(env.DB),

@@ -78,6 +78,17 @@ function mergeProductsWithAdminEdits(serverProducts: Product[]): Product[] {
       }
     }
 
+    const hasCustomOrder = merged.some(
+      (p) => typeof p.sort_order === 'number' && p.sort_order > 0
+    );
+    if (hasCustomOrder) {
+      merged.sort((a, b) => {
+        const oa = typeof a.sort_order === 'number' && a.sort_order > 0 ? a.sort_order : Number.MAX_SAFE_INTEGER;
+        const ob = typeof b.sort_order === 'number' && b.sort_order > 0 ? b.sort_order : Number.MAX_SAFE_INTEGER;
+        return oa - ob || a.id - b.id;
+      });
+    }
+
     return merged;
   } catch {
     return serverProducts;
@@ -568,6 +579,33 @@ export const api = {
       }
     }
     emitStoreSync();
+    return res;
+  },
+
+  reorderProducts: async (orderedIds: number[]) => {
+    let usedFallback = false;
+    const res = await request<{ products: Product[]; persisted?: boolean }>(
+      '/api/admin/products/reorder',
+      {
+        method: 'PUT',
+        body: JSON.stringify({ orderedIds }),
+      },
+      () => {
+        usedFallback = true;
+        return fallbackStore.reorderProducts(orderedIds, true);
+      }
+    );
+    if (!usedFallback && Array.isArray(res?.products)) {
+      try {
+        fallbackStore.reorderProducts(
+          res.products.map((p) => p.id),
+          !res.persisted
+        );
+      } catch {
+        // keep local fallback in sync
+      }
+    }
+    emitStoreSync('storefront');
     return res;
   },
 

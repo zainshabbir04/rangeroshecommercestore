@@ -16,6 +16,9 @@ import {
   Search,
   ChevronLeft,
   ChevronRight,
+  ArrowUp,
+  ArrowDown,
+  GripVertical,
 } from 'lucide-react';
 import { Product, STANDARD_SIZES } from '../../types';
 import { api, formatPrice } from '../../services/api';
@@ -43,6 +46,7 @@ interface ProductFormState {
   is_featured: boolean;
   is_new_arrival: boolean;
   is_published: boolean;
+  sort_order: string;
   available_stock: string;
   low_stock_threshold: string;
   size_stock: Record<string, number>;
@@ -61,7 +65,7 @@ const EMPTY_FORM: ProductFormState = {
   overview: '',
   product_type_detail: '2-Piece Stitched Suit (Shirt + Trouser)',
   color_name: '',
-  fabric: '',
+  fabric: 'Premium Cambric Fabric',
   fit: 'Relaxed / Straight Fit',
   embroidered_details: '',
   suit_stitching: '',
@@ -73,6 +77,7 @@ const EMPTY_FORM: ProductFormState = {
   is_featured: true,
   is_new_arrival: true,
   is_published: true,
+  sort_order: '',
   available_stock: '12',
   low_stock_threshold: '5',
   size_stock: {
@@ -110,6 +115,9 @@ export const AdminProductsPage: React.FC = () => {
   const [formError, setFormError] = useState<string | null>(null);
   const [busyStockKey, setBusyStockKey] = useState<string | null>(null);
   const [busyToggleKey, setBusyToggleKey] = useState<string | null>(null);
+  const [reordering, setReordering] = useState(false);
+  const [draggedProductId, setDraggedProductId] = useState<number | null>(null);
+  const [dragOverProductId, setDragOverProductId] = useState<number | null>(null);
 
   // Confirmation Dialog state for Delete Product
   const [productToDelete, setProductToDelete] = useState<Product | null>(null);
@@ -197,6 +205,7 @@ export const AdminProductsPage: React.FC = () => {
     setForm({
       ...EMPTY_FORM,
       sku: candidateSku,
+      sort_order: String(products.length + 1),
     });
     setFormError(null);
     setEditorOpen(true);
@@ -212,6 +221,14 @@ export const AdminProductsPage: React.FC = () => {
       'Extra Large': Number(rawMap['Extra Large'] ?? fallbackPerSize),
     };
     const totalFromSizes = Object.values(resolvedSizeStock).reduce((s, n) => s + n, 0);
+
+    const currentIdx = products.findIndex((p) => p.id === prod.id);
+    const resolvedPos =
+      typeof prod.sort_order === 'number' && prod.sort_order > 0
+        ? prod.sort_order
+        : currentIdx >= 0
+          ? currentIdx + 1
+          : 1;
 
     setForm({
       id: prod.id,
@@ -235,6 +252,7 @@ export const AdminProductsPage: React.FC = () => {
       is_featured: prod.is_featured,
       is_new_arrival: prod.is_new_arrival,
       is_published: prod.is_published,
+      sort_order: String(resolvedPos),
       available_stock: String(totalFromSizes),
       low_stock_threshold: String(prod.inventory.low_stock_threshold),
       size_stock: resolvedSizeStock,
@@ -390,6 +408,7 @@ export const AdminProductsPage: React.FC = () => {
         is_featured: form.is_featured,
         is_new_arrival: form.is_new_arrival,
         is_published: form.is_published,
+        sort_order: form.sort_order.trim() ? Math.max(1, Math.floor(Number(form.sort_order))) : undefined,
         available_stock: Object.values(form.size_stock).reduce((s, n) => s + n, 0),
         low_stock_threshold: Number(form.low_stock_threshold),
         size_stock: form.size_stock,
@@ -414,10 +433,12 @@ export const AdminProductsPage: React.FC = () => {
       if (form.id) {
         const res = await api.updateProduct(form.id, payload);
         setProducts((prev) => prev.map((p) => (p.id === form.id ? res.product : p)));
+        await loadProducts(true);
         showToast(`Saved changes to "${payload.name}" (${payload.available_stock} units in stock).`);
       } else {
         const res = await api.createProduct(payload);
         setProducts((prev) => [...prev, res.product]);
+        await loadProducts(true);
         showToast(`Added new product "${payload.name}" to the Pret Collection.`);
       }
 
@@ -457,7 +478,11 @@ export const AdminProductsPage: React.FC = () => {
     try {
       const deletedName = productToDelete.name;
       await api.deleteProduct(productToDelete.id);
-      setProducts((prev) => prev.filter((p) => p.id !== productToDelete.id));
+      setProducts((prev) =>
+        prev
+          .filter((p) => p.id !== productToDelete.id)
+          .map((p, idx) => ({ ...p, sort_order: idx + 1 }))
+      );
       setProductToDelete(null);
       showToast(`Deleted "${deletedName}" from the catalog.`);
     } catch (err: any) {
@@ -465,6 +490,111 @@ export const AdminProductsPage: React.FC = () => {
     } finally {
       setDeleting(false);
     }
+  };
+
+  const applyNewProductOrder = async (nextList: Product[], successMessage: string) => {
+    if (reordering) return;
+    const previous = products;
+    const normalizedOptimistic = nextList.map((p, idx) => ({
+      ...p,
+      sort_order: idx + 1,
+    }));
+    setProducts(normalizedOptimistic);
+    setReordering(true);
+    try {
+      const res = await api.reorderProducts(normalizedOptimistic.map((p) => p.id));
+      if (Array.isArray(res?.products) && res.products.length > 0) {
+        setProducts(res.products);
+      }
+      showToast(successMessage);
+    } catch (err: any) {
+      setProducts(previous);
+      showToast(err?.message || 'Failed to save new product position.', 'error');
+    } finally {
+      setReordering(false);
+    }
+  };
+
+  const handleMovePosition = async (prod: Product, direction: 'up' | 'down') => {
+    if (reordering) return;
+    const currentIdx = products.findIndex((p) => p.id === prod.id);
+    if (currentIdx === -1) return;
+    const targetIdx = direction === 'up' ? currentIdx - 1 : currentIdx + 1;
+    if (targetIdx < 0 || targetIdx >= products.length) return;
+    const nextList = [...products];
+    const [moved] = nextList.splice(currentIdx, 1);
+    nextList.splice(targetIdx, 0, moved);
+    await applyNewProductOrder(
+      nextList,
+      `Moved "${prod.name}" to position #${targetIdx + 1}. Storefront order updated!`
+    );
+  };
+
+  const handleJumpToPosition = async (prod: Product, targetPosition: number) => {
+    if (reordering) return;
+    const currentIdx = products.findIndex((p) => p.id === prod.id);
+    if (currentIdx === -1) return;
+    const targetIdx = Math.max(0, Math.min(products.length - 1, targetPosition - 1));
+    if (targetIdx === currentIdx) return;
+    const nextList = [...products];
+    const [moved] = nextList.splice(currentIdx, 1);
+    nextList.splice(targetIdx, 0, moved);
+    await applyNewProductOrder(
+      nextList,
+      `Moved "${prod.name}" to position #${targetIdx + 1}. Storefront order updated!`
+    );
+  };
+
+  const isFilteredView = Boolean(searchTerm.trim()) || categoryFilter !== 'All';
+
+  const handleRowDragStart = (e: React.DragEvent<HTMLTableRowElement>, productId: number) => {
+    if (reordering || isFilteredView) {
+      e.preventDefault();
+      return;
+    }
+    setDraggedProductId(productId);
+    e.dataTransfer.effectAllowed = 'move';
+    try {
+      e.dataTransfer.setData('text/plain', String(productId));
+    } catch {
+      // ignore dataTransfer restrictions
+    }
+  };
+
+  const handleRowDragOver = (e: React.DragEvent<HTMLTableRowElement>, targetId: number) => {
+    if (draggedProductId === null || draggedProductId === targetId || reordering || isFilteredView) {
+      return;
+    }
+    e.preventDefault();
+    e.dataTransfer.dropEffect = 'move';
+    if (dragOverProductId !== targetId) {
+      setDragOverProductId(targetId);
+    }
+  };
+
+  const handleRowDrop = async (e: React.DragEvent<HTMLTableRowElement>, targetId: number) => {
+    e.preventDefault();
+    const sourceId = draggedProductId;
+    setDraggedProductId(null);
+    setDragOverProductId(null);
+    if (sourceId === null || sourceId === targetId || reordering || isFilteredView) return;
+
+    const sourceIdx = products.findIndex((p) => p.id === sourceId);
+    const targetIdx = products.findIndex((p) => p.id === targetId);
+    if (sourceIdx === -1 || targetIdx === -1 || sourceIdx === targetIdx) return;
+
+    const nextList = [...products];
+    const [moved] = nextList.splice(sourceIdx, 1);
+    nextList.splice(targetIdx, 0, moved);
+    await applyNewProductOrder(
+      nextList,
+      `Moved "${moved.name}" to position #${targetIdx + 1}. Storefront order updated!`
+    );
+  };
+
+  const handleRowDragEnd = () => {
+    setDraggedProductId(null);
+    setDragOverProductId(null);
   };
 
   return (
@@ -564,6 +694,24 @@ export const AdminProductsPage: React.FC = () => {
 
       {/* Products Table */}
       <div className="bg-white border border-[#E5D9C5] rounded-xs overflow-hidden">
+        {!loading && products.length > 1 && (
+          <div className="px-4 py-2.5 bg-[#FAF6F0] border-b border-[#E5D9C5] flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#161F33]/80">
+            <div className="flex items-center gap-2">
+              <GripVertical className="w-3.5 h-3.5 text-[#B8862D] shrink-0" />
+              <span>
+                <strong>Storefront Display Order:</strong> Use the <strong>Position</strong>{' '}
+                dropdown, <strong>↑ / ↓</strong> arrows
+                {!isFilteredView ? ', or drag & drop rows' : ''} to change how products appear on
+                your live store.
+              </span>
+            </div>
+            {reordering && (
+              <span className="px-2.5 py-0.5 rounded-full bg-[#3A1042] text-[#F7E3B5] font-bold animate-pulse">
+                Saving position...
+              </span>
+            )}
+          </div>
+        )}
         {loading ? (
           <div className="p-12 text-center text-xs text-[#161F33]/60">Loading catalog...</div>
         ) : paginatedProducts.length === 0 ? (
@@ -575,6 +723,7 @@ export const AdminProductsPage: React.FC = () => {
             <table className="w-full text-left border-collapse text-xs">
               <thead>
                 <tr className="bg-[#F3ECE0] border-b border-[#E5D9C5] text-[#161F33]/75 uppercase tracking-wider">
+                  <th className="py-3 px-2.5 text-center whitespace-nowrap">Position</th>
                   <th className="py-3 px-3">Product</th>
                   <th className="py-3 px-3">SKU &amp; Category</th>
                   <th className="py-3 px-3">Pricing</th>
@@ -586,9 +735,86 @@ export const AdminProductsPage: React.FC = () => {
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#E5D9C5]">
-                {paginatedProducts.map((prod) => (
-                  <tr key={prod.id} className="hover:bg-[#FAF6F0]/70 transition-colors">
-                    <td className="py-3 px-3">
+                {paginatedProducts.map((prod) => {
+                  const globalIdx = products.findIndex((p) => p.id === prod.id);
+                  const currentPosition = globalIdx >= 0 ? globalIdx + 1 : 1;
+                  const isFirst = globalIdx <= 0;
+                  const isLast = globalIdx === -1 || globalIdx >= products.length - 1;
+                  const isDragging = draggedProductId === prod.id;
+                  const isDragOver = dragOverProductId === prod.id && draggedProductId !== prod.id;
+                  return (
+                    <tr
+                      key={prod.id}
+                      draggable={!reordering && !isFilteredView}
+                      onDragStart={(e) => handleRowDragStart(e, prod.id)}
+                      onDragOver={(e) => handleRowDragOver(e, prod.id)}
+                      onDrop={(e) => handleRowDrop(e, prod.id)}
+                      onDragEnd={handleRowDragEnd}
+                      className={`transition-colors ${
+                        isDragging
+                          ? 'opacity-45 bg-[#F3ECE0]'
+                          : isDragOver
+                            ? 'bg-[#3A1042]/10 ring-2 ring-inset ring-[#B8862D]'
+                            : 'hover:bg-[#FAF6F0]/70'
+                      }`}
+                    >
+                      <td className="py-3 px-2.5 whitespace-nowrap">
+                        <div className="flex flex-col items-center gap-1.5">
+                          <div className="flex items-center gap-1">
+                            <span
+                              title={
+                                isFilteredView
+                                  ? 'Clear search/filter to drag rows'
+                                  : 'Drag row to reorder'
+                              }
+                              className={`p-0.5 rounded ${
+                                isFilteredView || reordering
+                                  ? 'text-gray-300 cursor-not-allowed'
+                                  : 'text-[#B8862D] hover:bg-[#3A1042]/10 cursor-grab active:cursor-grabbing'
+                              }`}
+                            >
+                              <GripVertical className="w-3.5 h-3.5" />
+                            </span>
+                            <select
+                              aria-label={`Position for ${prod.name}`}
+                              value={currentPosition}
+                              disabled={reordering}
+                              onChange={(e) =>
+                                handleJumpToPosition(prod, Number(e.target.value))
+                              }
+                              className="px-1.5 py-1 bg-[#FAF6F0] border border-[#D8B572] rounded-xs font-mono text-[11px] font-extrabold text-[#3A1042] cursor-pointer disabled:opacity-45 focus:outline-none focus:border-[#3A1042]"
+                              title="Jump directly to any position"
+                            >
+                              {products.map((_, idx) => (
+                                <option key={idx + 1} value={idx + 1}>
+                                  #{idx + 1}
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+                          <div className="flex items-center gap-1">
+                            <button
+                              type="button"
+                              disabled={reordering || isFirst}
+                              onClick={() => handleMovePosition(prod, 'up')}
+                              title={`Move ${prod.name} up`}
+                              className="w-6 h-5 rounded-xs bg-[#FAF6F0] border border-[#E5D9C5] hover:bg-[#3A1042] hover:text-white hover:border-[#3A1042] disabled:opacity-30 disabled:cursor-not-allowed text-[#161F33] flex items-center justify-center cursor-pointer transition-colors"
+                            >
+                              <ArrowUp className="w-3 h-3" />
+                            </button>
+                            <button
+                              type="button"
+                              disabled={reordering || isLast}
+                              onClick={() => handleMovePosition(prod, 'down')}
+                              title={`Move ${prod.name} down`}
+                              className="w-6 h-5 rounded-xs bg-[#FAF6F0] border border-[#E5D9C5] hover:bg-[#3A1042] hover:text-white hover:border-[#3A1042] disabled:opacity-30 disabled:cursor-not-allowed text-[#161F33] flex items-center justify-center cursor-pointer transition-colors"
+                            >
+                              <ArrowDown className="w-3 h-3" />
+                            </button>
+                          </div>
+                        </div>
+                      </td>
+                      <td className="py-3 px-3">
                       <div className="flex items-center gap-2.5">
                         <img
                           src={prod.primary_image}
@@ -747,7 +973,8 @@ export const AdminProductsPage: React.FC = () => {
                       </button>
                     </td>
                   </tr>
-                ))}
+                  );
+                })}
               </tbody>
             </table>
           </div>
@@ -893,6 +1120,21 @@ export const AdminProductsPage: React.FC = () => {
                     onChange={(e) => setForm({ ...form, discounted_price: e.target.value })}
                     placeholder="Leave blank if no discount"
                     className="w-full p-2.5 bg-[#FAF6F0] border border-[#E5D9C5] rounded-xs"
+                  />
+                </div>
+
+                <div>
+                  <label className="block font-semibold uppercase tracking-wider text-[#161F33] mb-1">
+                    Display Position (#)
+                  </label>
+                  <input
+                    type="number"
+                    min="1"
+                    max={Math.max(1, form.id ? products.length : products.length + 1)}
+                    value={form.sort_order}
+                    onChange={(e) => setForm({ ...form, sort_order: e.target.value })}
+                    placeholder={`1 to ${Math.max(1, form.id ? products.length : products.length + 1)}`}
+                    className="w-full p-2.5 bg-[#FAF6F0] border border-[#D8B572] rounded-xs font-mono font-bold text-[#3A1042]"
                   />
                 </div>
 

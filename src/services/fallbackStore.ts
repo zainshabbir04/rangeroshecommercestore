@@ -1106,10 +1106,20 @@ export const fallbackStore = {
       updated_at: new Date().toISOString(),
     };
 
-    products.push(newProd);
-    saveToStorage(STORAGE_KEYS.PRODUCTS, products);
+    products.push({ ...newProd, sort_order: products.length + 1 });
+    if (payload.sort_order !== undefined && payload.sort_order !== null && payload.sort_order !== '') {
+      const reqPos = Math.floor(Number(payload.sort_order));
+      if (!isNaN(reqPos) && reqPos >= 1) {
+        const idx = products.findIndex((p) => p.id === newProd.id);
+        const [moved] = products.splice(idx, 1);
+        products.splice(Math.max(0, Math.min(products.length, reqPos - 1)), 0, moved);
+      }
+    }
+    const normalized = products.map((p, i) => ({ ...p, sort_order: i + 1 }));
+    saveToStorage(STORAGE_KEYS.PRODUCTS, normalized);
     markProductModified(newProd.id);
-    return { product: newProd };
+    const savedNew = normalized.find((p) => p.id === newProd.id) || newProd;
+    return { product: savedNew };
   },
 
   updateProduct(id: number, payload: any) {
@@ -1172,9 +1182,53 @@ export const fallbackStore = {
     };
 
     products[idx] = updated;
-    saveToStorage(STORAGE_KEYS.PRODUCTS, products);
+    if (payload.sort_order !== undefined && payload.sort_order !== null && payload.sort_order !== '') {
+      const reqPos = Math.floor(Number(payload.sort_order));
+      if (!isNaN(reqPos) && reqPos >= 1) {
+        const [moved] = products.splice(idx, 1);
+        products.splice(Math.max(0, Math.min(products.length, reqPos - 1)), 0, moved);
+      }
+    }
+    const normalized = products.map((p, i) => ({ ...p, sort_order: i + 1 }));
+    saveToStorage(STORAGE_KEYS.PRODUCTS, normalized);
     markProductModified(updated.id);
-    return { product: updated };
+    const savedUpdated = normalized.find((p) => p.id === updated.id) || updated;
+    return { product: savedUpdated };
+  },
+
+  reorderProducts(orderedIds: number[], markDirty = true) {
+    const products = getProducts();
+    const byId = new Map<number, Product>(products.map((p) => [Number(p.id), p]));
+    const next: Product[] = [];
+    const seen = new Set<number>();
+    for (const rawId of orderedIds) {
+      const pid = Number(rawId);
+      const found = byId.get(pid);
+      if (found && !seen.has(pid)) {
+        seen.add(pid);
+        next.push(found);
+      }
+    }
+    for (const p of products) {
+      if (!seen.has(Number(p.id))) {
+        seen.add(Number(p.id));
+        next.push(p);
+      }
+    }
+    const normalized = next.map((p, i) => ({
+      ...p,
+      sort_order: i + 1,
+      updated_at: new Date().toISOString(),
+    }));
+    saveToStorage(STORAGE_KEYS.PRODUCTS, normalized);
+    for (const p of normalized) {
+      if (markDirty) {
+        markProductModified(p.id);
+      } else {
+        clearProductDirty(p.id);
+      }
+    }
+    return { products: normalized };
   },
 
   syncProduct(prod: Product, isAdminEdit = true) {

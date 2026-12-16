@@ -1090,9 +1090,51 @@ export default function handler(req, res) {
         updated_at: new Date().toISOString(),
       };
 
-      state.products.push(newProd);
+      state.products.push({ ...newProd, sort_order: state.products.length + 1 });
+      if (body.sort_order !== undefined && body.sort_order !== null && body.sort_order !== '') {
+        const reqPos = Math.floor(Number(body.sort_order));
+        if (!isNaN(reqPos) && reqPos >= 1) {
+          const idx = state.products.findIndex((p) => p.id === newProd.id);
+          const [moved] = state.products.splice(idx, 1);
+          state.products.splice(Math.max(0, Math.min(state.products.length, reqPos - 1)), 0, moved);
+        }
+      }
+      state.products = state.products.map((p, i) => ({ ...p, sort_order: i + 1 }));
       saveCloudState(state);
-      return res.status(201).json({ product: newProd });
+      const savedNew = state.products.find((p) => p.id === newProd.id) || newProd;
+      return res.status(201).json({ product: savedNew });
+    }
+
+    if (pathname === '/api/admin/products/reorder' && method === 'PUT') {
+      const rawIds = body?.orderedIds;
+      if (!Array.isArray(rawIds) || rawIds.length === 0) {
+        return res
+          .status(400)
+          .json({ error: 'orderedIds must be a non-empty array of product IDs.' });
+      }
+      const byId = new Map(state.products.map((p) => [Number(p.id), p]));
+      const next = [];
+      const seen = new Set();
+      for (const rawId of rawIds) {
+        const pid = Number(rawId);
+        if (byId.has(pid) && !seen.has(pid)) {
+          seen.add(pid);
+          next.push(byId.get(pid));
+        }
+      }
+      for (const p of state.products) {
+        if (!seen.has(Number(p.id))) {
+          seen.add(Number(p.id));
+          next.push(p);
+        }
+      }
+      state.products = next.map((p, i) => ({
+        ...p,
+        sort_order: i + 1,
+        updated_at: new Date().toISOString(),
+      }));
+      saveCloudState(state);
+      return res.status(200).json({ products: state.products });
     }
 
     if (pathname.startsWith('/api/admin/products/') && method === 'PUT') {
@@ -1155,13 +1197,24 @@ export default function handler(req, res) {
       };
 
       state.products[idx] = updated;
+      if (body.sort_order !== undefined && body.sort_order !== null && body.sort_order !== '') {
+        const reqPos = Math.floor(Number(body.sort_order));
+        if (!isNaN(reqPos) && reqPos >= 1) {
+          const [moved] = state.products.splice(idx, 1);
+          state.products.splice(Math.max(0, Math.min(state.products.length, reqPos - 1)), 0, moved);
+        }
+      }
+      state.products = state.products.map((p, i) => ({ ...p, sort_order: i + 1 }));
       saveCloudState(state);
-      return res.status(200).json({ product: updated });
+      const savedUpdated = state.products.find((p) => p.id === updated.id) || updated;
+      return res.status(200).json({ product: savedUpdated });
     }
 
     if (pathname.startsWith('/api/admin/products/') && method === 'DELETE') {
       const id = Number(pathname.slice('/api/admin/products/'.length));
-      state.products = state.products.filter((p) => p.id !== id);
+      state.products = state.products
+        .filter((p) => p.id !== id)
+        .map((p, i) => ({ ...p, sort_order: i + 1 }));
       saveCloudState(state);
       return res.status(200).json({ message: 'Product deleted successfully.' });
     }
