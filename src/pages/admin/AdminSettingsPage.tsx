@@ -289,12 +289,12 @@ export const AdminSettingsPage: React.FC = () => {
               <label className="inline-flex items-center gap-2.5 cursor-pointer shrink-0">
                 <input
                   type="checkbox"
-                  checked={form.coming_soon_mode ?? true}
+                  checked={Boolean(form.coming_soon_mode)}
                   onChange={(e) => setForm({ ...form, coming_soon_mode: e.target.checked })}
                   className="w-4 h-4 accent-[#3A1042]"
                 />
                 <span className="font-bold text-[#3A1042]">
-                  {form.coming_soon_mode ?? true ? 'Coming Soon Only' : 'Full Storefront Live'}
+                  {Boolean(form.coming_soon_mode) ? 'Coming Soon Only' : 'Full Storefront Live'}
                 </span>
               </label>
             </div>

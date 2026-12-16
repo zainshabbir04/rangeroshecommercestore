@@ -39,7 +39,7 @@ CREATE TABLE IF NOT EXISTS store_settings (
   facebook_url TEXT NOT NULL DEFAULT 'https://www.facebook.com/RangeRosh/',
   tiktok_pixel_id TEXT NOT NULL DEFAULT 'DC4QQU3C77U0A5LSPG3G',
   meta_pixel_id TEXT NOT NULL DEFAULT '2635132979997484',
-  coming_soon_mode INTEGER NOT NULL DEFAULT 1,
+  coming_soon_mode INTEGER NOT NULL DEFAULT 0,
   payment_methods_json TEXT NOT NULL DEFAULT '["Cash on Delivery (COD)", "Bank Transfer (Confirm via WhatsApp)"]',
   updated_at TEXT NOT NULL DEFAULT (datetime('now'))
 );

@@ -26,7 +26,7 @@ import { ComingSoonBannerOnly } from './components/storefront/ComingSoonBannerOn
 
 const AppRoutes: React.FC = () => {
   const { settings } = useStore();
-  const isComingSoon = settings?.coming_soon_mode ?? true;
+  const isComingSoon = Boolean(settings?.coming_soon_mode);
 
   return (
     <Routes>
@@ -58,6 +58,7 @@ const AppRoutes: React.FC = () => {
             path="/order-confirmation/:orderNumber"
             element={<OrderConfirmationPage />}
           />
+          <Route path="*" element={<HomePage />} />
         </Route>
       )}
     </Routes>

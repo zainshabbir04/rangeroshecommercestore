@@ -81,7 +81,7 @@ export function initializeDatabase(): void {
     db.exec(`ALTER TABLE store_settings ADD COLUMN meta_pixel_id TEXT NOT NULL DEFAULT '2635132979997484';`);
   }
   if (!settingsCols.some((c) => c.name === 'coming_soon_mode')) {
-    db.exec(`ALTER TABLE store_settings ADD COLUMN coming_soon_mode INTEGER NOT NULL DEFAULT 1;`);
+    db.exec(`ALTER TABLE store_settings ADD COLUMN coming_soon_mode INTEGER NOT NULL DEFAULT 0;`);
   }
 
   // Sync original logo and product images/videos to public/assets non-destructively

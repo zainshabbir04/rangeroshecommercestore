@@ -198,7 +198,7 @@ function getStoreSettings() {
     low_stock_threshold: Number(row?.low_stock_threshold ?? 5),
     tiktok_pixel_id: row?.tiktok_pixel_id ?? 'DC4QQU3C77U0A5LSPG3G',
     meta_pixel_id: row?.meta_pixel_id ?? '2635132979997484',
-    coming_soon_mode: row?.coming_soon_mode !== undefined ? Boolean(row.coming_soon_mode) : true,
+    coming_soon_mode: row?.coming_soon_mode !== undefined ? Boolean(row.coming_soon_mode) : false,
     payment_methods: paymentMethods,
     whatsapp_clean: normalizeWhatsAppNumber(waNum),
   };
