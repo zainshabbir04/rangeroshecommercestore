@@ -3,6 +3,8 @@ import { CartItem, Product } from '../types';
 import { useStore } from './StoreContext';
 import { trackMetaEvent } from '../lib/trackMetaEvent';
 import { ttqTrack } from '../lib/tiktokPixel';
+import { getCanonicalProductName } from '../constants/store';
+import { getProductPricing } from '../utils/pricing';
 
 interface CartContextValue {
   items: CartItem[];
@@ -67,10 +69,12 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
             sizeStockMap && item.selected_size in sizeStockMap
               ? Number(sizeStockMap[item.selected_size] ?? 0)
               : liveProd.inventory.available_stock;
+          const { salePrice, originalPrice } = getProductPricing(liveProd);
           return {
             ...item,
-            unit_price: liveProd.effective_price,
-            regular_price: liveProd.regular_price,
+            name: getCanonicalProductName(liveProd),
+            unit_price: salePrice,
+            regular_price: originalPrice,
             max_available: sizeAvail,
             quantity: sizeAvail > 0 ? Math.min(item.quantity, sizeAvail) : item.quantity,
           };
@@ -92,12 +96,17 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
     selectedColor?: string,
     openDrawer = true
   ): { success: boolean; message: string } => {
+    const canonicalName = getCanonicalProductName(product);
+    const { salePrice, originalPrice } = getProductPricing(product);
     const availStock = product.inventory.available_stock;
     if (availStock <= 0) {
-      return { success: false, message: `"${product.name}" is currently Out of Stock.` };
+      return { success: false, message: `"${canonicalName}" is currently Out of Stock.` };
     }
 
-    const sizeVal = (selectedSize || product.sizes[0] || 'Small').trim();
+    const sizeVal = String(selectedSize || '').trim();
+    if (!sizeVal) {
+      return { success: false, message: 'Please select a size before adding to bag.' };
+    }
     const colorVal = (selectedColor || product.colors[0] || product.color_name || '').trim();
     const itemKey = `${product.id}__${sizeVal}__${colorVal}`;
 
@@ -110,7 +119,7 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
     if (maxForSize <= 0) {
       return {
         success: false,
-        message: `"${product.name}" in size "${sizeVal}" is currently Out of Stock.`,
+        message: `"${canonicalName}" in size "${sizeVal}" is currently Out of Stock.`,
       };
     }
 
@@ -121,7 +130,7 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
     if (currentQtyForSize + quantity > maxForSize) {
       return {
         success: false,
-        message: `Maximum available stock for "${product.name}" (${sizeVal}) reached.`,
+        message: `Maximum available stock for "${canonicalName}" (${sizeVal}) reached.`,
       };
     }
 
@@ -129,7 +138,7 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
     if (currentTotalForProduct + quantity > availStock) {
       return {
         success: false,
-        message: `Maximum available stock for "${product.name}" reached.`,
+        message: `Maximum available stock for "${canonicalName}" reached.`,
       };
     }
 
@@ -139,9 +148,11 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
         const updated = [...prev];
         updated[existingIndex] = {
           ...updated[existingIndex],
+          name: canonicalName,
           quantity: updated[existingIndex].quantity + quantity,
           max_available: maxForSize,
-          unit_price: product.effective_price,
+          unit_price: salePrice,
+          regular_price: originalPrice,
         };
         return updated;
       }
@@ -153,11 +164,11 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
           product_id: product.id,
           slug: product.slug,
           sku: product.sku,
-          name: product.name,
+          name: canonicalName,
           collection_name: product.collection_name,
           image: product.primary_image,
-          unit_price: product.effective_price,
-          regular_price: product.regular_price,
+          unit_price: salePrice,
+          regular_price: originalPrice,
           selected_size: sizeVal,
           selected_color: colorVal,
           quantity,
@@ -174,11 +185,11 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
     trackMetaEvent({
       eventName: 'AddToCart',
       customData: {
-        content_name: product.name,
+        content_name: canonicalName,
         content_category: product.category || '2-Piece Stitched Suit',
         content_ids: [String(product.sku || product.id)],
         content_type: 'product',
-        value: product.effective_price * quantity,
+        value: salePrice * quantity,
         currency: settings?.currency || 'PKR',
         num_items: quantity,
       },
@@ -188,26 +199,26 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
     ttqTrack('AddToCart', {
       content_id: String(product.sku || product.id),
       content_type: 'product',
-      content_name: product.name,
+      content_name: canonicalName,
       content_category: product.category || '2-Piece Stitched Suit',
       quantity,
-      price: product.effective_price,
-      value: product.effective_price * quantity,
+      price: salePrice,
+      value: salePrice * quantity,
       currency: settings?.currency || 'PKR',
       contents: [
         {
           content_id: String(product.sku || product.id),
           content_type: 'product',
-          content_name: product.name,
+          content_name: canonicalName,
           quantity,
-          price: product.effective_price,
+          price: salePrice,
         },
       ],
     });
 
     return {
       success: true,
-      message: `Added "${product.name}" (${sizeVal}) to your shopping bag.`,
+      message: `Added "${canonicalName}" (${sizeVal}) to your shopping bag.`,
     };
   };
 

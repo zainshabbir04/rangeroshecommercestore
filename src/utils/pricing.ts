@@ -14,43 +14,27 @@ export function formatPrice(amount: number): string {
 }
 
 /**
- * Computes the selling price, original crossed-out price, and dynamic discount percentage.
- * - Never hardcodes the percentage: always calculated as Math.round((1 - salePrice / originalPrice) * 100).
- * - Preserves selling price (Rs 3,499 -> original Rs 4,999; SABZ Rs 3,799 -> original Rs 5,429).
+ * Derives salePrice, originalPrice, and savePercent strictly from the product data object.
+ * No hard-coded prices or discount percentages.
  */
 export function getProductPricing(product: {
   regular_price?: number | null;
   discounted_price?: number | null;
   effective_price?: number | null;
 }): ProductPricing {
-  const reg = Number(product.regular_price || 0);
+  const reg = Math.round(Number(product.regular_price || 0));
   const disc =
     product.discounted_price !== null &&
     product.discounted_price !== undefined &&
     Number(product.discounted_price) > 0
-      ? Number(product.discounted_price)
+      ? Math.round(Number(product.discounted_price))
       : null;
 
-  const hasExplicitDiscount = disc !== null && disc < reg;
-  const salePrice = Math.round(
-    hasExplicitDiscount
-      ? disc
-      : Number(product.effective_price || disc || reg || 0)
-  );
-
-  let originalPrice = hasExplicitDiscount ? Math.round(reg) : 0;
-
-  // Fallback when only selling price is stored: derive 30%-off original price
-  if (originalPrice <= salePrice && salePrice > 0) {
-    if (salePrice === 3499) {
-      originalPrice = 4999;
-    } else if (salePrice === 3799) {
-      originalPrice = 5429;
-    } else {
-      originalPrice = Math.round(salePrice / 0.7);
-    }
-  }
-
+  const hasDiscount = disc !== null && disc < reg;
+  const salePrice = hasDiscount
+    ? disc
+    : Math.round(Number(product.effective_price || disc || reg || 0));
+  const originalPrice = hasDiscount ? reg : salePrice;
   const savePercent =
     originalPrice > salePrice
       ? Math.round((1 - salePrice / originalPrice) * 100)

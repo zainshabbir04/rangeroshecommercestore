@@ -6,15 +6,15 @@ import { ProductCard } from '../../components/storefront/ProductCard';
 
 const SUIT_COLOR_CHIPS = [
   { label: 'All Suits', isAll: true, query: '', dot: 'bg-gradient-to-r from-[#3A1042] via-[#B8862D] to-[#2E6F73]' },
-  { label: 'Anna Black', query: 'anna', dot: 'bg-[#18181B]' },
-  { label: 'Hazel Red', query: 'hazel', dot: 'bg-[#8C1D2E]' },
-  { label: 'Olivia Green', query: 'olivia', dot: 'bg-[#4A5335]' },
-  { label: 'Orchid Purple', query: 'orchid', dot: 'bg-[#3A1042]' },
-  { label: 'Sabz Emerald', query: 'sabz', dot: 'bg-[#0F5243]' },
-  { label: 'Zayna Mustard', query: 'zayna', dot: 'bg-[#D99B26]' },
-  { label: 'Arabic Navy', query: 'arabic', dot: 'bg-[#121D3D]' },
-  { label: 'Ciel Navy', query: 'ciel', dot: 'bg-[#1B2B54]' },
-  { label: 'Green Glaze', query: 'green-glaze', dot: 'bg-[#4E5A28]' },
+  { label: 'Anna Black', query: 'Anna Black', dot: 'bg-[#18181B]' },
+  { label: 'Hazel Red', query: 'Hazel Red', dot: 'bg-[#8C1D2E]' },
+  { label: 'Olivia Green', query: 'Olivia Green', dot: 'bg-[#4A5335]' },
+  { label: 'Orchid Purple', query: 'Orchid Purple', dot: 'bg-[#3A1042]' },
+  { label: 'Sabz Emerald', query: 'Sabz Emerald', dot: 'bg-[#0F5243]' },
+  { label: 'Zayna Mustard', query: 'Zayna Mustard', dot: 'bg-[#D99B26]' },
+  { label: 'Arabic Midnight Navy', query: 'Arabic Midnight Navy', dot: 'bg-[#121D3D]' },
+  { label: 'Ciel Midnight Navy', query: 'Ciel Midnight Navy', dot: 'bg-[#1B2B54]' },
+  { label: 'Green Glaze Olive', query: 'Green Glaze Olive', dot: 'bg-[#4E5A28]' },
 ];
 
 export const ShopPage: React.FC = () => {

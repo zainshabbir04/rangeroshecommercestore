@@ -150,11 +150,11 @@ export const AboutPage: React.FC = () => {
             >
               <img
                 src="/assets/products/sabz/5.png"
-                alt="SABZ Emerald Suit"
+                alt="Sabz Emerald 2-piece suit — front view"
                 className="w-full h-full object-cover object-top group-hover:scale-105 transition-transform duration-700"
               />
               <span className="absolute bottom-2.5 left-2.5 right-2.5 px-3 py-1.5 rounded-lg bg-[#200626]/90 text-[#F7E3B5] text-[11px] font-bold text-center border border-[#D8B572]/50">
-                SABZ • Emerald & Gold Tilla
+                Sabz Emerald • 2-Piece Stitched Suit
               </span>
             </Link>
 
@@ -165,11 +165,11 @@ export const AboutPage: React.FC = () => {
             >
               <img
                 src="/assets/products/orchid/1.webp"
-                alt="ORCHID Purple Suit"
+                alt="Orchid Purple 2-piece suit — front view"
                 className="w-full h-full object-cover object-top group-hover:scale-105 transition-transform duration-700"
               />
               <span className="absolute bottom-2.5 left-2.5 right-2.5 px-3 py-1.5 rounded-lg bg-[#200626]/90 text-[#F7E3B5] text-[11px] font-bold text-center border border-[#D8B572]/50">
-                ORCHID • Royal Plum Cutwork
+                Orchid Purple • 2-Piece Stitched Suit
               </span>
             </Link>
           </div>

@@ -37,7 +37,7 @@ export const INITIAL_PRODUCTS: InitialProductData[] = [
   {
     slug: 'anna',
     sku: 'RER-PRET-ANNA-01',
-    name: 'ANNA',
+    name: 'Anna Black',
     collection_name: 'Rang e Rosh Pret Collection',
     category: '2-Piece Stitched Suit',
     regular_price: 4999,
@@ -76,7 +76,7 @@ export const INITIAL_PRODUCTS: InitialProductData[] = [
   {
     slug: 'hazel',
     sku: 'RER-PRET-HAZEL-02',
-    name: 'HAZEL',
+    name: 'Hazel Red',
     collection_name: 'Rang e Rosh Pret Collection',
     category: '2-Piece Stitched Suit',
     regular_price: 4999,
@@ -115,7 +115,7 @@ export const INITIAL_PRODUCTS: InitialProductData[] = [
   {
     slug: 'olivia',
     sku: 'RER-PRET-OLIVIA-03',
-    name: 'OLIVIA',
+    name: 'Olivia Green',
     collection_name: 'Rang e Rosh Pret Collection',
     category: '2-Piece Stitched Suit',
     regular_price: 4999,
@@ -125,7 +125,7 @@ export const INITIAL_PRODUCTS: InitialProductData[] = [
     product_type_detail: '2-Piece Stitched Suit (Shirt + Trouser)',
     color_name: 'Deep Olive Green with Multi-color (Magenta, Teal, Gold) Threadwork',
     fabric: 'Premium Cambric Fabric',
-    fit: 'Relaxed Straight Fit',
+    fit: 'Relaxed / Straight Fit',
     embroidered_details:
       'Neckline: Delicate slit neck adorned with fine floral thread embroidery.\nFront & Side Panels: Swirling vine and floral motifs extending along the side panel and hemline.\nSleeves: Wide relaxed sleeves highlighted with rich floral embroidery along the cuffs.\nTrouser: Straight-leg trousers with an intricately embroidered border along the hem.',
     suit_stitching:
@@ -153,7 +153,7 @@ export const INITIAL_PRODUCTS: InitialProductData[] = [
   {
     slug: 'orchid',
     sku: 'RER-PRET-ORCHID-04',
-    name: 'ORCHID',
+    name: 'Orchid Purple',
     collection_name: 'Rang e Rosh Pret Collection',
     category: '2-Piece Stitched Suit',
     regular_price: 4999,
@@ -163,7 +163,7 @@ export const INITIAL_PRODUCTS: InitialProductData[] = [
     product_type_detail: '2-Piece Stitched Suit (Kameez / Long Shirt + Straight Trouser)',
     color_name: 'Deep Plum / Royal Purple with Peach, Lavender & Ochre Embroidery',
     fabric: 'Premium Cambric Fabric',
-    fit: 'Relaxed Straight Silhouette with Graceful Drape',
+    fit: 'Relaxed / Straight Fit',
     embroidered_details:
       'Neckline: Delicate notch neck accented with fine floral branch embroidery.\nSide Panels & Hemline: Cascading floral vines extending along the lower side panels and front hem.\nSleeves: Wide relaxed bell sleeves embellished with floral threadwork and schiffli cutwork borders.\nTrouser: Straight-leg matching trousers finished with an intricate schiffli eyelet lace and scalloped embroidered cuff.',
     suit_stitching:
@@ -191,17 +191,17 @@ export const INITIAL_PRODUCTS: InitialProductData[] = [
   {
     slug: 'sabz',
     sku: 'RER-PRET-SABZ-05',
-    name: 'SABZ',
+    name: 'Sabz Emerald',
     collection_name: 'Rang e Rosh Pret Collection',
     category: '2-Piece Stitched Suit',
-    regular_price: 5429,
-    discounted_price: 3799,
+    regular_price: 4999,
+    discounted_price: 3499,
     overview:
       'SABZ from the Rang e Rosh Pret collection is a luxurious 2-piece stitched ensemble in a rich jewel-toned emerald green. Showcasing delicate antique gold tilla and tonal threadwork along the neckline, sleeves, and hem, this suit pairs an elongated straight-cut tunic with matching trousers for a regal, sophisticated statement.',
     product_type_detail: '2-Piece Stitched Suit (Long Shirt + Straight Trouser)',
     color_name: 'Deep Emerald Green with Antique Gold & Tonal Green Threadwork',
     fabric: 'Premium Cambric Fabric',
-    fit: 'Relaxed Longline Straight Cut',
+    fit: 'Relaxed / Straight Fit',
     embroidered_details:
       'Neckline & Placket: Intricate split V-neckline adorned with delicate antique gold hand-accented stitchwork and fine paisley embroidery.\nShirt Front & Side Panel: Scattered floral motifs across the chest, complemented by an elaborate embroidery trail extending down the side slits and hem.\nSleeves: Full-length structured sleeves highlighted with detailed paisley embroidery and tilla cuff borders.\nHemline (Daman): Delicate floral vine embroidery trimming the front hem border.',
     suit_stitching:
@@ -229,7 +229,7 @@ export const INITIAL_PRODUCTS: InitialProductData[] = [
   {
     slug: 'zayna',
     sku: 'RER-PRET-ZAYNA-06',
-    name: 'ZAYNA',
+    name: 'Zayna Mustard',
     collection_name: 'Rang e Rosh Pret Collection',
     category: '2-Piece Stitched Suit',
     regular_price: 4999,
@@ -239,7 +239,7 @@ export const INITIAL_PRODUCTS: InitialProductData[] = [
     product_type_detail: '2-Piece Stitched Suit (Shirt + Trouser)',
     color_name: 'Mustard Yellow with Maroon & Cream Accents',
     fabric: 'Premium Cambric Fabric',
-    fit: 'Straight Cut / Relaxed Fit',
+    fit: 'Relaxed / Straight Fit',
     embroidered_details:
       'Neckline & Placket: Embroidered round neckline with an extended placket detailed with delicate contrast stitchwork and button accents.\nShirt Front & Back: Delicate embroidered cross-stitch motifs evenly dispersed across the front panel, edged with a decorative patterned hemline border.\nSleeves: Broad-cut sleeves featuring elaborate folk-inspired embroidered panels, floral swirls, and a distinctive split-cuff design.\nTrouser: Straight-cut plain trouser finished with an embroidered border hem matching the sleeve motif.',
     suit_stitching:
@@ -267,7 +267,7 @@ export const INITIAL_PRODUCTS: InitialProductData[] = [
   {
     slug: 'arabic',
     sku: 'RER-PRET-ARABIC-07',
-    name: 'ARABIC',
+    name: 'Arabic Midnight Navy',
     collection_name: 'Rang e Rosh Pret Collection',
     category: '2-Piece Stitched Suit',
     regular_price: 4999,
@@ -277,7 +277,7 @@ export const INITIAL_PRODUCTS: InitialProductData[] = [
     product_type_detail: '2-Piece Stitched Suit (Embroidered Long Kurta + Matching Trouser)',
     color_name: 'Midnight Navy with White Floral Embroidery',
     fabric: 'Premium Cambric Fabric',
-    fit: 'Long Relaxed-Fit Maxi Kurta with High Side Slits',
+    fit: 'Relaxed / Straight Fit',
     embroidered_details:
       'Neckline & Front Yoke: Bold, dense white threadwork forming an ornate floral and leafy motif across the round neckline and front yoke.\nSleeves: Full-length wide sleeves finished with minimalist double-row white running-stitch detailing above the cuffs for a clean, modern contrast.',
     suit_stitching:
@@ -305,7 +305,7 @@ export const INITIAL_PRODUCTS: InitialProductData[] = [
   {
     slug: 'ciel',
     sku: 'RER-PRET-CIEL-08',
-    name: 'CIEL',
+    name: 'Ciel Midnight Navy',
     collection_name: 'Rang e Rosh Pret Collection',
     category: '2-Piece Stitched Suit',
     regular_price: 4999,
@@ -315,7 +315,7 @@ export const INITIAL_PRODUCTS: InitialProductData[] = [
     product_type_detail: '2-Piece Stitched Suit (Embroidered Kurta + Matching Trouser)',
     color_name: 'Midnight Navy with White Floral & Vine Embroidery',
     fabric: 'Premium Cambric Fabric',
-    fit: 'Straight-Cut Kurta with Side Slits',
+    fit: 'Relaxed / Straight Fit',
     embroidered_details:
       'Neckline & Placket: Intricate white threadwork along the embroidered round neckline with a subtle V-slit placket and framed floral motif below.\nFront Panel & Hem: Scattered floral bootis and delicate vine patterns across the front panel and lower sides with an ornate scalloped floral border.\nSleeves: Full-length relaxed sleeves finished with matching geometric and floral border embroidery along the cuffs.',
     suit_stitching:
@@ -343,7 +343,7 @@ export const INITIAL_PRODUCTS: InitialProductData[] = [
   {
     slug: 'green-glaze',
     sku: 'RER-PRET-GREENGLAZE-09',
-    name: 'GREEN GLAZE',
+    name: 'Green Glaze Olive',
     collection_name: 'Rang e Rosh Pret Collection',
     category: '2-Piece Stitched Suit',
     regular_price: 4999,
@@ -353,7 +353,7 @@ export const INITIAL_PRODUCTS: InitialProductData[] = [
     product_type_detail: '2-Piece Stitched Suit (Embroidered Kurta + Embroidered Wide-Leg Trouser)',
     color_name: 'Olive Green with Tonal & Light-Champagne Embroidery',
     fabric: 'Premium Cambric Fabric',
-    fit: 'Straight-Cut Kurta with Wide-Leg Trousers',
+    fit: 'Relaxed / Straight Fit',
     embroidered_details:
       'Neckline & Placket: Band collar with a keyhole V-slit placket framed by detailed floral and geometric embroidery, accented with three pairs of decorative buttons.\nFront & Side Panels: Vertical embroidered panel seams running down the front of the kurta, complemented by scattered floral bootis on the side panels.\nSleeves: Full-length flared bell sleeves with richly embroidered paisley and floral cuffs, finished with delicate scalloped lace edging.\nHemline & Trouser: Matching embroidered border with scalloped lace trim along the kurta hemline (daman) and subtle embroidered detailing at the trouser hems.',
     suit_stitching:

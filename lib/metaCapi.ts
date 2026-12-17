@@ -231,7 +231,7 @@ export function buildMetaCatalogCsv(products: any[], siteOrigin = 'https://range
       const availability = availStock > 0 ? 'in stock' : 'out of stock';
       const condition = 'new';
       const numPrice = Math.round(
-        Number(p.effective_price ?? p.discounted_price ?? p.regular_price ?? 4699)
+        Number(p.effective_price ?? p.discounted_price ?? p.regular_price ?? 3499)
       );
       const price = `${numPrice} PKR`;
       const slug = String(p.slug || p.id || '').trim();

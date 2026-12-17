@@ -16,44 +16,44 @@ const HERO_BANNER_SLIDES = [
   {
     id: 1,
     slug: 'anna',
-    name: 'ANNA',
+    name: 'Anna Black',
     image: '/assets/banners/banner-1-anna.jpg',
-    alt: 'Rang e Rosh — Elegance Reimagined (ANNA Black Embroidered 2-Piece Suit)',
+    alt: 'Rang e Rosh — Anna Black 2-piece stitched suit',
   },
   {
     id: 2,
     slug: 'orchid',
-    name: 'ORCHID',
+    name: 'Orchid Purple',
     image: '/assets/banners/banner-2-orchid.jpg',
-    alt: 'Rang e Rosh — Timeless Elegance in Every Thread (ORCHID Royal Purple 2-Piece Suit)',
+    alt: 'Rang e Rosh — Orchid Purple 2-piece stitched suit',
   },
   {
     id: 3,
     slug: 'hazel',
-    name: 'HAZEL',
+    name: 'Hazel Red',
     image: '/assets/banners/banner-3-hazel.jpg',
-    alt: 'Rang e Rosh — Colours That Reflect Your Elegance (HAZEL Cranberry Red 2-Piece Suit)',
+    alt: 'Rang e Rosh — Hazel Red 2-piece stitched suit',
   },
   {
     id: 4,
     slug: 'zayna',
-    name: 'ZAYNA',
+    name: 'Zayna Mustard',
     image: '/assets/banners/banner-4-zayna.jpg',
-    alt: 'Rang e Rosh — The Festive Collection (ZAYNA Mustard 2-Piece Suit)',
+    alt: 'Rang e Rosh — Zayna Mustard 2-piece stitched suit',
   },
   {
     id: 5,
     slug: 'sabz',
-    name: 'SABZ',
+    name: 'Sabz Emerald',
     image: '/assets/banners/banner-5-sabz.jpg',
-    alt: 'Rang e Rosh — Crafted with Grace, Worn with Elegance (SABZ Emerald Green 2-Piece Suit)',
+    alt: 'Rang e Rosh — Sabz Emerald 2-piece stitched suit',
   },
   {
     id: 6,
     slug: 'olivia',
-    name: 'OLIVIA',
+    name: 'Olivia Green',
     image: '/assets/banners/banner-6-olivia.jpg',
-    alt: 'Rang e Rosh — Timeless Elegance, Grace in Every Thread (OLIVIA Olive Green 2-Piece Suit)',
+    alt: 'Rang e Rosh — Olivia Green 2-piece stitched suit',
   },
 ];
 
@@ -401,11 +401,12 @@ export const HomePage: React.FC = () => {
                 ) : (
                   <>
                     <strong>Rang e Rosh</strong> is dedicated to the art of the 2-piece ladies
-                    stitched suit. From the deep emerald tilla work of <em>SABZ</em>, royal plum
-                    schiffli cutwork of <em>ORCHID</em>, and olive lacework of <em>GREEN GLAZE</em>,
-                    to the midnight-navy florals of <em>ARABIC</em> &amp; <em>CIEL</em>, vibrant
-                    borders of <em>ZAYNA</em>, and timeless contrasts of <em>ANNA</em>,{' '}
-                    <em>HAZEL</em>, and <em>OLIVIA</em>—each garment is crafted from{' '}
+                    stitched suit. From the emerald tilla work of <em>Sabz Emerald</em>, plum
+                    schiffli cutwork of <em>Orchid Purple</em>, and olive lacework of{' '}
+                    <em>Green Glaze Olive</em>, to the midnight-navy florals of{' '}
+                    <em>Arabic Midnight Navy</em> &amp; <em>Ciel Midnight Navy</em>, vibrant borders
+                    of <em>Zayna Mustard</em>, and timeless contrasts of <em>Anna Black</em>,{' '}
+                    <em>Hazel Red</em>, and <em>Olivia Green</em>—each garment is crafted from{' '}
                     <strong>Premium Cambric Fabric</strong> with high-density seam construction,
                     structured necklines, and fluid silhouettes designed for effortless grace.
                   </>
