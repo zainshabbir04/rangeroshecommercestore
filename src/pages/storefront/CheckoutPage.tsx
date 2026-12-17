@@ -19,7 +19,7 @@ import { useStore } from '../../context/StoreContext';
 import { api, formatPrice } from '../../services/api';
 import { trackMetaEvent } from '../../lib/trackMetaEvent';
 import { ttqTrack } from '../../lib/tiktokPixel';
-import { CONTACT, buildStoreWhatsAppUrl } from '../../constants/store';
+import { CONTACT, buildStoreWhatsAppUrl, isValidPakistaniMobile } from '../../constants/store';
 
 export const CheckoutPage: React.FC = () => {
   const { items, subtotal, shippingCharges, grandTotal, clearCart } = useCart();
@@ -41,6 +41,7 @@ export const CheckoutPage: React.FC = () => {
 
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [phoneError, setPhoneError] = useState<string | null>(null);
   const initiatedRef = useRef(false);
 
   useEffect(() => {
@@ -97,21 +98,25 @@ export const CheckoutPage: React.FC = () => {
     e.preventDefault();
     if (submitting) return;
     setError(null);
+    setPhoneError(null);
 
     if (!customerName.trim()) {
       setError('Please enter your full name.');
       return;
     }
-    if (customerPhone.replace(/\D/g, '').length < 10) {
-      setError('Please enter a valid WhatsApp / mobile phone number (at least 10 digits).');
-      return;
-    }
-    if (!shippingAddress.trim()) {
-      setError('Please enter your complete delivery address.');
+    if (!isValidPakistaniMobile(customerPhone)) {
+      const msg =
+        'Please enter a valid Pakistani mobile number (03XXXXXXXXX or +923XXXXXXXXX).';
+      setPhoneError(msg);
+      setError(msg);
       return;
     }
     if (!city.trim()) {
       setError('Please enter your city.');
+      return;
+    }
+    if (!shippingAddress.trim()) {
+      setError('Please enter your complete delivery address.');
       return;
     }
 
@@ -244,7 +249,10 @@ export const CheckoutPage: React.FC = () => {
       </div>
 
       {error && (
-        <div className="mb-6 p-4 bg-red-50 border border-red-200 text-red-700 text-xs sm:text-sm font-medium rounded-2xl flex items-center gap-2.5">
+        <div
+          role="alert"
+          className="mb-6 p-4 bg-red-50 border border-red-200 text-red-700 text-xs sm:text-sm font-medium rounded-2xl flex items-center gap-2.5"
+        >
           <AlertCircle className="w-5 h-5 shrink-0" />
           <span>{error}</span>
         </div>
@@ -252,13 +260,14 @@ export const CheckoutPage: React.FC = () => {
 
       <form
         onSubmit={handleSubmitOrder}
+        noValidate
         className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start"
       >
         {/* Left: Customer & Delivery Form (7 cols) */}
         <div className="lg:col-span-7 bg-white border-2 border-[#D8B572]/60 rounded-3xl p-5 sm:p-8 space-y-6 shadow-md">
           <div className="border-b border-[#E5D9C5] pb-3 flex items-center justify-between">
             <h2 className="font-serif-editorial text-2xl font-bold text-[#161F33]">
-              1. Customer & Shipping Information
+              1. Customer & Delivery Details
             </h2>
             <span className="text-[11px] text-[#8C2D56] font-semibold uppercase tracking-wider">
               * Required Fields
@@ -268,13 +277,19 @@ export const CheckoutPage: React.FC = () => {
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
             {/* Full Name */}
             <div className="sm:col-span-1">
-              <label className="block text-xs font-semibold uppercase tracking-wider text-[#161F33] mb-1.5">
+              <label
+                htmlFor="checkout-name"
+                className="block text-xs font-semibold uppercase tracking-wider text-[#161F33] mb-1.5"
+              >
                 Customer Full Name *
               </label>
               <div className="relative">
-                <User className="w-4 h-4 text-gray-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                <User className="w-4 h-4 text-gray-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                 <input
+                  id="checkout-name"
+                  name="name"
                   type="text"
+                  autoComplete="name"
                   required
                   value={customerName}
                   onChange={(e) => setCustomerName(e.target.value)}
@@ -286,31 +301,62 @@ export const CheckoutPage: React.FC = () => {
 
             {/* WhatsApp / Mobile Number */}
             <div className="sm:col-span-1">
-              <label className="block text-xs font-semibold uppercase tracking-wider text-[#161F33] mb-1.5">
+              <label
+                htmlFor="checkout-phone"
+                className="block text-xs font-semibold uppercase tracking-wider text-[#161F33] mb-1.5"
+              >
                 WhatsApp / Mobile Number *
               </label>
               <div className="relative">
-                <Phone className="w-4 h-4 text-gray-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                <Phone className="w-4 h-4 text-gray-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                 <input
+                  id="checkout-phone"
+                  name="tel"
                   type="tel"
+                  inputMode="tel"
+                  autoComplete="tel"
                   required
+                  aria-invalid={Boolean(phoneError)}
+                  aria-describedby={phoneError ? 'checkout-phone-error' : 'checkout-phone-hint'}
                   value={customerPhone}
-                  onChange={(e) => setCustomerPhone(e.target.value)}
-                  placeholder="e.g., +92 300 1234567"
-                  className="w-full pl-10 pr-4 py-3 bg-[#FAF6F0] border border-[#E5D9C5] rounded-xs text-sm focus:outline-none focus:border-[#3A1042]"
+                  onChange={(e) => {
+                    setCustomerPhone(e.target.value);
+                    if (phoneError) setPhoneError(null);
+                  }}
+                  placeholder="e.g., 03001234567 or +923001234567"
+                  className={`w-full pl-10 pr-4 py-3 bg-[#FAF6F0] border rounded-xs text-sm focus:outline-none ${
+                    phoneError
+                      ? 'border-red-500 focus:border-red-600'
+                      : 'border-[#E5D9C5] focus:border-[#3A1042]'
+                  }`}
                 />
               </div>
+              {phoneError ? (
+                <p id="checkout-phone-error" className="text-xs text-red-600 font-medium mt-1">
+                  {phoneError}
+                </p>
+              ) : (
+                <p id="checkout-phone-hint" className="text-[11px] text-[#161F33]/60 mt-1">
+                  Format: 03XXXXXXXXX or +923XXXXXXXXX
+                </p>
+              )}
             </div>
 
             {/* Email (Optional) */}
             <div className="sm:col-span-1">
-              <label className="block text-xs font-semibold uppercase tracking-wider text-[#161F33] mb-1.5">
+              <label
+                htmlFor="checkout-email"
+                className="block text-xs font-semibold uppercase tracking-wider text-[#161F33] mb-1.5"
+              >
                 Email Address <span className="text-gray-400 font-normal">(Optional)</span>
               </label>
               <div className="relative">
-                <Mail className="w-4 h-4 text-gray-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                <Mail className="w-4 h-4 text-gray-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                 <input
+                  id="checkout-email"
+                  name="email"
                   type="email"
+                  autoComplete="email"
                   value={customerEmail}
                   onChange={(e) => setCustomerEmail(e.target.value)}
                   placeholder="ayesha@example.com"
@@ -321,13 +367,19 @@ export const CheckoutPage: React.FC = () => {
 
             {/* City */}
             <div className="sm:col-span-1">
-              <label className="block text-xs font-semibold uppercase tracking-wider text-[#161F33] mb-1.5">
+              <label
+                htmlFor="checkout-city"
+                className="block text-xs font-semibold uppercase tracking-wider text-[#161F33] mb-1.5"
+              >
                 City *
               </label>
               <div className="relative">
-                <MapPin className="w-4 h-4 text-gray-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                <MapPin className="w-4 h-4 text-gray-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                 <input
+                  id="checkout-city"
+                  name="city"
                   type="text"
+                  autoComplete="address-level2"
                   required
                   value={city}
                   onChange={(e) => setCity(e.target.value)}
@@ -339,10 +391,16 @@ export const CheckoutPage: React.FC = () => {
 
             {/* Complete Shipping Address */}
             <div className="sm:col-span-2">
-              <label className="block text-xs font-semibold uppercase tracking-wider text-[#161F33] mb-1.5">
+              <label
+                htmlFor="checkout-address"
+                className="block text-xs font-semibold uppercase tracking-wider text-[#161F33] mb-1.5"
+              >
                 Complete Shipping Address *
               </label>
               <textarea
+                id="checkout-address"
+                name="street-address"
+                autoComplete="street-address"
                 rows={3}
                 required
                 value={shippingAddress}
@@ -354,12 +412,17 @@ export const CheckoutPage: React.FC = () => {
 
             {/* Additional Order Notes */}
             <div className="sm:col-span-2">
-              <label className="block text-xs font-semibold uppercase tracking-wider text-[#161F33] mb-1.5">
+              <label
+                htmlFor="checkout-notes"
+                className="block text-xs font-semibold uppercase tracking-wider text-[#161F33] mb-1.5"
+              >
                 Additional Order Notes <span className="text-gray-400 font-normal">(Optional)</span>
               </label>
               <div className="relative">
-                <FileText className="w-4 h-4 text-gray-400 absolute left-3.5 top-3.5" />
+                <FileText className="w-4 h-4 text-gray-400 absolute left-3.5 top-3.5 pointer-events-none" />
                 <textarea
+                  id="checkout-notes"
+                  name="order_notes"
                   rows={2}
                   value={orderNotes}
                   onChange={(e) => setOrderNotes(e.target.value)}

@@ -1,11 +1,15 @@
 import React, { useState } from 'react';
 import { X, Ruler, Sparkles, CheckCircle2, Shirt, Scissors } from 'lucide-react';
 import { useStore } from '../../context/StoreContext';
+import { useAccessibleDialog } from '../../hooks/useAccessibleDialog';
 
 export const SizeChartModal: React.FC = () => {
   const { isSizeChartOpen, setIsSizeChartOpen, settings } = useStore();
   const [unit, setUnit] = useState<'in' | 'cm'>('in');
   const [activeSizeCode, setActiveSizeCode] = useState<'S' | 'M' | 'L' | 'XL'>('M');
+  const dialogRef = useAccessibleDialog<HTMLDivElement>(isSizeChartOpen, () =>
+    setIsSizeChartOpen(false)
+  );
 
   if (!isSizeChartOpen) return null;
 
@@ -63,7 +67,14 @@ export const SizeChartModal: React.FC = () => {
       />
 
       {/* Modal Container */}
-      <div className="relative z-10 w-full max-w-4xl bg-gradient-to-b from-[#FAF6F0] via-white to-[#F3ECE0] border-2 border-[#D8B572] rounded-3xl shadow-[0_28px_70px_-10px_rgba(36,8,41,0.65)] overflow-hidden max-h-[90vh] flex flex-col">
+      <div
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="size-chart-title"
+        tabIndex={-1}
+        className="relative z-10 w-full max-w-4xl bg-gradient-to-b from-[#FAF6F0] via-white to-[#F3ECE0] border-2 border-[#D8B572] rounded-3xl shadow-[0_28px_70px_-10px_rgba(36,8,41,0.65)] overflow-hidden max-h-[90vh] flex flex-col focus:outline-none"
+      >
         {/* Top Shimmer Line */}
         <div className="h-1.5 w-full shrink-0 bg-gradient-to-r from-[#3A1042] via-[#D8B572] to-[#8C2D56]" />
 
@@ -86,7 +97,10 @@ export const SizeChartModal: React.FC = () => {
                 <Sparkles className="w-3 h-3 text-[#D8B572] animate-pulse" />
                 Rang e Rosh • Pret Tailoring Guide
               </span>
-              <h2 className="font-serif-editorial text-2xl sm:text-3xl font-bold tracking-wide text-white leading-snug">
+              <h2
+                id="size-chart-title"
+                className="font-serif-editorial text-2xl sm:text-3xl font-bold tracking-wide text-white leading-snug"
+              >
                 2-Piece Stitched Suits Size Chart
               </h2>
             </div>

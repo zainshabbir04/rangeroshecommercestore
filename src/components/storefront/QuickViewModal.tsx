@@ -6,6 +6,7 @@ import { useCart } from '../../context/CartContext';
 import { formatPrice, getProductPricing } from '../../utils/pricing';
 import { getCanonicalProductName, getDescriptiveGalleryAlt } from '../../constants/store';
 import { STANDARD_SIZES } from '../../types';
+import { useAccessibleDialog } from '../../hooks/useAccessibleDialog';
 
 const QUICK_SIZE_LABELS: Record<string, string> = {
   Small: 'Small',
@@ -25,6 +26,9 @@ export const QuickViewModal: React.FC = () => {
   const [quantity, setQuantity] = useState<number>(1);
   const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(
     null
+  );
+  const dialogRef = useAccessibleDialog<HTMLDivElement>(Boolean(quickViewProduct), () =>
+    setQuickViewProduct(null)
   );
 
   useEffect(() => {
@@ -86,7 +90,14 @@ export const QuickViewModal: React.FC = () => {
         className="fixed inset-0 bg-[#161F33]/70 backdrop-blur-xs"
       />
 
-      <div className="relative z-10 w-full max-w-4xl bg-[#FAF6F0] border border-[#E5D9C5] rounded-xs shadow-2xl overflow-hidden grid grid-cols-1 md:grid-cols-2 max-h-[90vh]">
+      <div
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="quick-view-title"
+        tabIndex={-1}
+        className="relative z-10 w-full max-w-4xl bg-[#FAF6F0] border border-[#E5D9C5] rounded-xs shadow-2xl overflow-hidden grid grid-cols-1 md:grid-cols-2 max-h-[90vh] focus:outline-none"
+      >
         <button
           type="button"
           onClick={() => setQuickViewProduct(null)}

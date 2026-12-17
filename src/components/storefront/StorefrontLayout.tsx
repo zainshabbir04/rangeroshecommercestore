@@ -23,6 +23,7 @@ import { CartDrawer } from './CartDrawer';
 import { QuickViewModal } from './QuickViewModal';
 import { SizeChartModal } from './SizeChartModal';
 import { CONTACT, buildStoreWhatsAppUrl } from '../../constants/store';
+import { useAccessibleDialog } from '../../hooks/useAccessibleDialog';
 
 const ANNOUNCEMENT_SLIDES = [
   '🌸 Welcome to Rang e Rosh — Colours That Reflect Your Elegance',
@@ -140,6 +141,25 @@ export const StorefrontLayout: React.FC = () => {
   const [searchQuery, setSearchQuery] = useState('');
   const [announcementIndex, setAnnouncementIndex] = useState(0);
   const [activePolicyKey, setActivePolicyKey] = useState<string | null>(null);
+
+  const infoModalRef = useAccessibleDialog<HTMLDivElement>(Boolean(activePolicyKey), () =>
+    setActivePolicyKey(null)
+  );
+  const mobileMenuRef = useAccessibleDialog<HTMLDivElement>(mobileMenuOpen, () =>
+    setMobileMenuOpen(false)
+  );
+
+  useEffect(() => {
+    if (!searchOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        setSearchOpen(false);
+      }
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => document.removeEventListener('keydown', onKeyDown);
+  }, [searchOpen]);
 
   const announcementSlides = React.useMemo(() => {
     const customText = settings?.announcement_text?.trim();
@@ -478,7 +498,14 @@ export const StorefrontLayout: React.FC = () => {
             onClick={() => setMobileMenuOpen(false)}
             className="fixed inset-0 bg-[#161F33]/65 backdrop-blur-xs animate-fadeIn"
           />
-          <div className="relative z-10 w-80 max-w-[85vw] bg-[#FAF6F0] h-full shadow-2xl flex flex-col justify-between p-5 sm:p-6 border-r-2 border-[#B8862D] animate-slide-in-left">
+          <div
+            ref={mobileMenuRef}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="mobile-menu-title"
+            tabIndex={-1}
+            className="relative z-10 w-80 max-w-[85vw] bg-[#FAF6F0] h-full shadow-2xl flex flex-col justify-between p-5 sm:p-6 border-r-2 border-[#B8862D] animate-slide-in-left focus:outline-none"
+          >
             <div>
               <div className="flex items-center justify-between pb-4 border-b border-[#E5D9C5]">
                 <div className="flex items-center gap-3">
@@ -491,6 +518,7 @@ export const StorefrontLayout: React.FC = () => {
                   </div>
                   <div className="flex flex-col">
                     <span
+                      id="mobile-menu-title"
                       style={{ fontFamily: "'Cormorant Garamond', 'Times New Roman', Georgia, serif" }}
                       className="flex items-baseline text-2xl font-bold text-[#0E1A38] leading-none whitespace-nowrap"
                     >
@@ -529,7 +557,8 @@ export const StorefrontLayout: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => setMobileMenuOpen(false)}
-                  className="p-1.5 text-[#161F33]"
+                  aria-label="Close navigation menu"
+                  className="p-1.5 text-[#161F33] cursor-pointer"
                 >
                   <X className="w-5 h-5" />
                 </button>
@@ -916,14 +945,24 @@ export const StorefrontLayout: React.FC = () => {
             onClick={() => setActivePolicyKey(null)}
             className="fixed inset-0 bg-[#120416]/75 backdrop-blur-md"
           />
-          <div className="relative z-10 w-full max-w-xl bg-gradient-to-b from-[#FAF6F0] via-white to-[#F3ECE0] border-2 border-[#D8B572] rounded-3xl shadow-2xl overflow-hidden">
+          <div
+            ref={infoModalRef}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="info-modal-title"
+            tabIndex={-1}
+            className="relative z-10 w-full max-w-xl bg-gradient-to-b from-[#FAF6F0] via-white to-[#F3ECE0] border-2 border-[#D8B572] rounded-3xl shadow-2xl overflow-hidden focus:outline-none"
+          >
             <div className="h-1.5 w-full bg-gradient-to-r from-[#3A1042] via-[#D8B572] to-[#8C2D56]" />
             <div className="px-6 py-5 bg-gradient-to-r from-[#200626] via-[#3A1042] to-[#1A051E] text-white flex items-center justify-between border-b border-[#D8B572]/60">
               <div>
                 <span className="text-[10px] font-bold tracking-[0.22em] uppercase text-[#F7E3B5] block">
                   Rang e Rosh • {FOOTER_INFO_MODAL_CONTENT[activePolicyKey].category}
                 </span>
-                <h3 className="font-serif-editorial text-2xl sm:text-3xl font-bold text-white mt-0.5">
+                <h3
+                  id="info-modal-title"
+                  className="font-serif-editorial text-2xl sm:text-3xl font-bold text-white mt-0.5"
+                >
                   {FOOTER_INFO_MODAL_CONTENT[activePolicyKey].title}
                 </h3>
               </div>

@@ -13,6 +13,8 @@ import {
 } from 'lucide-react';
 import { Product, ProductReview, ReviewSummary } from '../../types';
 import { api } from '../../services/api';
+import { useAccessibleDialog } from '../../hooks/useAccessibleDialog';
+import { getCanonicalProductName } from '../../constants/store';
 
 const REVIEWS_PER_PAGE = 5;
 
@@ -98,6 +100,9 @@ export const ProductReviewsSection: React.FC<ProductReviewsSectionProps> = ({
   const [loadingReviews, setLoadingReviews] = useState(true);
   const [visibleCount, setVisibleCount] = useState(REVIEWS_PER_PAGE);
   const [previewPhoto, setPreviewPhoto] = useState<string | null>(null);
+  const lightboxRef = useAccessibleDialog<HTMLDivElement>(Boolean(previewPhoto), () =>
+    setPreviewPhoto(null)
+  );
 
   const [showForm, setShowForm] = useState(false);
   const [rating, setRating] = useState(0);
@@ -311,7 +316,7 @@ export const ProductReviewsSection: React.FC<ProductReviewsSectionProps> = ({
           >
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E5D9C5] pb-3">
               <h3 className="font-serif-editorial text-2xl font-bold text-[#3A1042]">
-                Share Your Experience with {product.name}
+                Share Your Experience with {getCanonicalProductName(product)}
               </h3>
               <span className="text-[11px] font-semibold text-[#161F33]/65">
                 Reviews appear once approved
@@ -648,7 +653,18 @@ export const ProductReviewsSection: React.FC<ProductReviewsSectionProps> = ({
           onClick={() => setPreviewPhoto(null)}
           className="fixed inset-0 z-50 bg-[#161F33]/80 backdrop-blur-xs flex items-center justify-center p-4"
         >
-          <div className="relative max-w-2xl max-h-[88vh]" onClick={(e) => e.stopPropagation()}>
+          <div
+            ref={lightboxRef}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="review-photo-lightbox-title"
+            tabIndex={-1}
+            className="relative max-w-2xl max-h-[88vh] focus:outline-none"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h3 id="review-photo-lightbox-title" className="sr-only">
+              Customer Review Photo Preview
+            </h3>
             <button
               type="button"
               onClick={() => setPreviewPhoto(null)}

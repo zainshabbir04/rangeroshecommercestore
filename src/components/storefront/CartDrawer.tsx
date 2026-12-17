@@ -4,6 +4,7 @@ import { X, ShoppingBag, Plus, Minus, Trash2, ArrowRight, ShieldCheck, Truck } f
 import { useCart } from '../../context/CartContext';
 import { useStore } from '../../context/StoreContext';
 import { formatPrice } from '../../services/api';
+import { useAccessibleDialog } from '../../hooks/useAccessibleDialog';
 
 export const CartDrawer: React.FC = () => {
   const {
@@ -20,6 +21,7 @@ export const CartDrawer: React.FC = () => {
   const { settings } = useStore();
   const navigate = useNavigate();
   const [qtyError, setQtyError] = useState<string | null>(null);
+  const dialogRef = useAccessibleDialog<HTMLDivElement>(isCartOpen, () => setIsCartOpen(false));
 
   if (!isCartOpen) return null;
 
@@ -47,12 +49,22 @@ export const CartDrawer: React.FC = () => {
       />
 
       <div className="fixed inset-y-0 right-0 max-w-full flex pl-0 sm:pl-10">
-        <div className="w-screen max-w-md bg-[#FAF6F0] shadow-2xl flex flex-col justify-between border-l border-[#E5D9C5] animate-slide-in-right">
+        <div
+          ref={dialogRef}
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="cart-drawer-title"
+          tabIndex={-1}
+          className="w-screen max-w-md bg-[#FAF6F0] shadow-2xl flex flex-col justify-between border-l border-[#E5D9C5] animate-slide-in-right focus:outline-none"
+        >
           {/* Drawer Header */}
           <div className="p-5 bg-[#3A1042] text-[#FAF6F0] flex items-center justify-between">
             <div className="flex items-center gap-2.5">
               <ShoppingBag className="w-5 h-5 text-[#D8B572]" />
-              <h2 className="font-serif-editorial text-2xl font-semibold tracking-wide">
+              <h2
+                id="cart-drawer-title"
+                className="font-serif-editorial text-2xl font-semibold tracking-wide"
+              >
                 Your Shopping Bag
               </h2>
               <span className="ml-1 px-2 py-0.5 text-xs font-semibold rounded-full bg-[#B8862D] text-white">
