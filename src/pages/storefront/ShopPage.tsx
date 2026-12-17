@@ -4,6 +4,7 @@ import { Sparkles, X, Search } from 'lucide-react';
 import { useStore } from '../../context/StoreContext';
 import { ProductCard } from '../../components/storefront/ProductCard';
 import { matchesWholeWordProductSearch } from '../../constants/store';
+import { isProductInStock, isProductSoldOut } from '../../utils/inventory';
 
 const SUIT_COLOR_CHIPS = [
   { label: 'All Suits', isAll: true, query: '', dot: 'bg-gradient-to-r from-[#3A1042] via-[#B8862D] to-[#2E6F73]' },
@@ -48,9 +49,9 @@ export const ShopPage: React.FC = () => {
     }
 
     if (availabilityFilter === 'in_stock') {
-      list = list.filter((p) => p.inventory.available_stock > 0);
+      list = list.filter((p) => isProductInStock(p));
     } else if (availabilityFilter === 'out_of_stock') {
-      list = list.filter((p) => p.inventory.available_stock <= 0);
+      list = list.filter((p) => isProductSoldOut(p));
     }
 
     if (searchTerm.trim()) {

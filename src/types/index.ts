@@ -1,4 +1,5 @@
 export type StockStatus = 'In Stock' | 'Low Stock' | 'Out of Stock';
+export type PublicStockStatus = 'in_stock' | 'low_stock' | 'sold_out';
 
 export type OrderStatus =
   | 'Pending'
@@ -18,11 +19,16 @@ export interface ProductImage {
 
 export interface ProductVariant {
   id: number;
+  product_id?: number;
   size_label: string;
   color_label: string;
   sku_suffix: string;
+  variant_sku?: string;
   additional_price: number;
   is_available: number;
+  stock_status?: PublicStockStatus;
+  /** Exact stock count is returned on /api/admin/* endpoints only */
+  stock?: number;
 }
 
 export type StandardSize = 'Small' | 'Medium' | 'Large' | 'Extra Large';
@@ -30,13 +36,15 @@ export type StandardSize = 'Small' | 'Medium' | 'Large' | 'Extra Large';
 export const STANDARD_SIZES: StandardSize[] = ['Small', 'Medium', 'Large', 'Extra Large'];
 
 export interface ProductInventory {
-  available_stock: number;
-  reserved_stock: number;
-  sold_quantity: number;
-  low_stock_threshold: number;
-  stock_status: StockStatus;
-  size_stock?: Record<string, number>;
+  stock_status: PublicStockStatus | StockStatus;
+  size_status?: Record<string, PublicStockStatus>;
   updated_at: string;
+  /** Exact business numbers below are populated on /api/admin/* endpoints only */
+  available_stock?: number;
+  reserved_stock?: number;
+  sold_quantity?: number;
+  low_stock_threshold?: number;
+  size_stock?: Record<string, number>;
 }
 
 export interface Product {
@@ -110,6 +118,8 @@ export interface StoreSettings {
 export interface CartItem {
   key: string; // `${product.id}-${selectedSize}-${selectedColor}`
   product_id: number;
+  variant_id?: number;
+  variant_sku?: string;
   slug: string;
   sku: string;
   name: string;
@@ -127,6 +137,8 @@ export interface OrderItem {
   id?: number;
   order_id?: number;
   product_id: number;
+  variant_id?: number | null;
+  variant_sku?: string;
   product_name: string;
   product_sku: string;
   product_image: string;

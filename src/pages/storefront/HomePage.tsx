@@ -12,6 +12,7 @@ import {
 import { useStore } from '../../context/StoreContext';
 import { ProductCard } from '../../components/storefront/ProductCard';
 import { HOMEPAGE_STORY } from '../../constants/store';
+import { isProductInStock } from '../../utils/inventory';
 
 const HERO_BANNER_SLIDES = [
   {
@@ -69,7 +70,7 @@ export const HomePage: React.FC = () => {
     if (products.length > 0) {
       const inStockSlides = HERO_BANNER_SLIDES.filter((slide) => {
         const matched = products.find((p) => p.slug.toLowerCase() === slide.slug);
-        return matched ? (matched.inventory?.available_stock ?? 0) > 0 : false;
+        return matched ? isProductInStock(matched) : false;
       });
       if (inStockSlides.length > 0) return inStockSlides;
     }

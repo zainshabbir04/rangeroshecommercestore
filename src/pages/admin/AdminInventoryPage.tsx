@@ -106,7 +106,7 @@ export const AdminInventoryPage: React.FC = () => {
     if (map && size in map) {
       return Number(map[size] ?? 0);
     }
-    return Math.max(0, Math.floor(prod.inventory.available_stock / 4));
+    return Math.max(0, Math.floor((prod.inventory.available_stock ?? 0) / 4));
   };
 
   const handleQuickSizeDelta = async (
@@ -199,7 +199,9 @@ export const AdminInventoryPage: React.FC = () => {
     } else if (filterView === 'out_of_stock') {
       list = list.filter((p) => p.inventory.stock_status === 'Out of Stock');
     } else if (filterView === 'top_sales') {
-      list.sort((a, b) => b.inventory.sold_quantity - a.inventory.sold_quantity);
+      list.sort(
+        (a, b) => (b.inventory.sold_quantity ?? 0) - (a.inventory.sold_quantity ?? 0)
+      );
     }
     return list;
   }, [products, filterView]);

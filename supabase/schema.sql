@@ -84,15 +84,27 @@ CREATE TABLE IF NOT EXISTS product_images (
   FOREIGN KEY (product_id) REFERENCES products(id) ON DELETE CASCADE
 );
 
--- 5. PRODUCT VARIANTS (Manageable sizes & colors via Admin Dashboard)
+-- 4B. PRODUCT COLORS (Relational single/multi colour entries, never comma-split)
+CREATE TABLE IF NOT EXISTS product_colors (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  product_id INTEGER NOT NULL,
+  color_label TEXT NOT NULL,
+  sort_order INTEGER NOT NULL DEFAULT 0,
+  UNIQUE(product_id, color_label),
+  FOREIGN KEY (product_id) REFERENCES products(id) ON DELETE CASCADE
+);
+
+-- 5. PRODUCT VARIANTS (Single source of truth for per-size stock & globally unique IDs)
 CREATE TABLE IF NOT EXISTS product_variants (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   product_id INTEGER NOT NULL,
   size_label TEXT NOT NULL DEFAULT '',
   color_label TEXT NOT NULL DEFAULT '',
   sku_suffix TEXT NOT NULL DEFAULT '',
+  variant_sku TEXT NOT NULL DEFAULT '',
+  stock INTEGER NOT NULL DEFAULT 0 CHECK (stock >= 0),
   additional_price REAL NOT NULL DEFAULT 0,
-  is_available INTEGER NOT NULL DEFAULT 1,
+  is_available INTEGER NOT NULL DEFAULT 0,
   FOREIGN KEY (product_id) REFERENCES products(id) ON DELETE CASCADE
 );
 
@@ -173,6 +185,8 @@ CREATE TABLE IF NOT EXISTS order_items (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   order_id INTEGER NOT NULL,
   product_id INTEGER,
+  variant_id INTEGER,
+  variant_sku TEXT NOT NULL DEFAULT '',
   product_name TEXT NOT NULL,
   product_sku TEXT NOT NULL,
   product_image TEXT NOT NULL DEFAULT '',

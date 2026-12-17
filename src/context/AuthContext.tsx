@@ -22,11 +22,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [loading, setLoading] = useState<boolean>(true);
 
   useEffect(() => {
-    const token = getAdminToken();
-    if (!token) {
+    const isAdminRoute =
+      typeof window !== 'undefined' && window.location.pathname.startsWith('/admin');
+    if (!isAdminRoute && !getAdminToken()) {
       setLoading(false);
       return;
     }
+    // Verify active HttpOnly admin session cookie (or bearer fallback) on admin routes
     api
       .adminMe()
       .then((res) => {
@@ -54,13 +56,16 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const login = async (email: string, password: string) => {
     const res = await api.adminLogin(email, password);
-    setAdminToken(res.token);
+    // Session is stored in an HttpOnly, Secure, SameSite=Lax cookie set by the server.
+    // Clear any legacy localStorage token so credentials are never kept in JS-readable storage.
+    setAdminToken(null);
     setAdmin(res.admin);
   };
 
   const logout = () => {
     setAdminToken(null);
     setAdmin(null);
+    api.adminLogout().catch(() => {});
   };
 
   return (

@@ -423,12 +423,12 @@ export const AdminDashboardPage: React.FC = () => {
                   </div>
                   <span
                     className={`px-2.5 py-1 font-semibold rounded-xs ${
-                      prod.inventory.available_stock <= 0
+                      (prod.inventory.available_stock ?? 0) <= 0
                         ? 'bg-red-100 text-red-800'
                         : 'bg-[#B8862D]/20 text-[#B8862D]'
                     }`}
                   >
-                    {prod.inventory.available_stock} Left
+                    {prod.inventory.available_stock ?? 0} Left
                   </span>
                 </div>
               ))}
@@ -630,14 +630,14 @@ export const AdminDashboardPage: React.FC = () => {
                     </span>
                     <span
                       className={`font-semibold ${
-                        prod.inventory.available_stock <= 0
+                        (prod.inventory.available_stock ?? 0) <= 0
                           ? 'text-red-600'
                           : prod.inventory.stock_status === 'Low Stock'
                             ? 'text-[#B8862D]'
                             : 'text-[#2E6F73]'
                       }`}
                     >
-                      {prod.inventory.available_stock} in stock
+                      {prod.inventory.available_stock ?? 0} in stock
                     </span>
                   </div>
                 </div>

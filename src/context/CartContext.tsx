@@ -5,6 +5,12 @@ import { trackMetaEvent } from '../lib/trackMetaEvent';
 import { ttqTrack } from '../lib/tiktokPixel';
 import { getCanonicalProductName } from '../constants/store';
 import { getProductPricing } from '../utils/pricing';
+import {
+  getClientMaxOrderQty,
+  getProductVariantForSize,
+  isProductSoldOut,
+  isSizeInStock,
+} from '../utils/inventory';
 
 interface CartContextValue {
   items: CartItem[];
@@ -64,14 +70,13 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
         .map((item) => {
           const liveProd = products.find((p) => p.id === item.product_id);
           if (!liveProd) return item;
-          const sizeStockMap = liveProd.inventory.size_stock;
-          const sizeAvail =
-            sizeStockMap && item.selected_size in sizeStockMap
-              ? Number(sizeStockMap[item.selected_size] ?? 0)
-              : liveProd.inventory.available_stock;
+          const sizeAvail = getClientMaxOrderQty(liveProd, item.selected_size);
+          const variant = getProductVariantForSize(liveProd, item.selected_size);
           const { salePrice, originalPrice } = getProductPricing(liveProd);
           return {
             ...item,
+            variant_id: variant?.id ?? item.variant_id,
+            variant_sku: variant?.variant_sku ?? item.variant_sku,
             name: getCanonicalProductName(liveProd),
             unit_price: salePrice,
             regular_price: originalPrice,
@@ -98,8 +103,7 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
   ): { success: boolean; message: string } => {
     const canonicalName = getCanonicalProductName(product);
     const { salePrice, originalPrice } = getProductPricing(product);
-    const availStock = product.inventory.available_stock;
-    if (availStock <= 0) {
+    if (isProductSoldOut(product)) {
       return { success: false, message: `"${canonicalName}" is currently Out of Stock.` };
     }
 
@@ -109,14 +113,11 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
     const colorVal = (selectedColor || product.colors[0] || product.color_name || '').trim();
     const itemKey = `${product.id}__${sizeVal}__${colorVal}`;
+    const variant = getProductVariantForSize(product, sizeVal);
+    const maxForSize = getClientMaxOrderQty(product, sizeVal);
+    const maxForProduct = getClientMaxOrderQty(product);
 
-    const sizeStockMap = product.inventory.size_stock;
-    const maxForSize =
-      sizeStockMap && sizeVal in sizeStockMap
-        ? Number(sizeStockMap[sizeVal] ?? 0)
-        : availStock;
-
-    if (maxForSize <= 0) {
+    if (!isSizeInStock(product, sizeVal) || maxForSize <= 0) {
       return {
         success: false,
         message: `"${canonicalName}" in size "${sizeVal}" is currently Out of Stock.`,
@@ -135,7 +136,7 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
 
     const currentTotalForProduct = getProductQuantityInCart(product.id);
-    if (currentTotalForProduct + quantity > availStock) {
+    if (currentTotalForProduct + quantity > maxForProduct) {
       return {
         success: false,
         message: `Maximum available stock for "${canonicalName}" reached.`,
@@ -148,6 +149,8 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
         const updated = [...prev];
         updated[existingIndex] = {
           ...updated[existingIndex],
+          variant_id: variant?.id ?? updated[existingIndex].variant_id,
+          variant_sku: variant?.variant_sku ?? updated[existingIndex].variant_sku,
           name: canonicalName,
           quantity: updated[existingIndex].quantity + quantity,
           max_available: maxForSize,
@@ -162,6 +165,8 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
         {
           key: itemKey,
           product_id: product.id,
+          variant_id: variant?.id,
+          variant_sku: variant?.variant_sku,
           slug: product.slug,
           sku: product.sku,
           name: canonicalName,

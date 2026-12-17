@@ -213,7 +213,7 @@ export const AdminProductsPage: React.FC = () => {
 
   const openEditModal = (prod: Product) => {
     const rawMap = prod.inventory.size_stock || {};
-    const fallbackPerSize = Math.max(0, Math.floor(prod.inventory.available_stock / 4));
+    const fallbackPerSize = Math.max(0, Math.floor((prod.inventory.available_stock ?? 0) / 4));
     const resolvedSizeStock: Record<string, number> = {
       Small: Number(rawMap.Small ?? fallbackPerSize),
       Medium: Number(rawMap.Medium ?? fallbackPerSize),
@@ -258,7 +258,7 @@ export const AdminProductsPage: React.FC = () => {
       size_stock: resolvedSizeStock,
       images: prod.images.map((i) => i.image_url),
       sizes_input: STANDARD_SIZES.join(', '),
-      colors_input: prod.colors.join(', '),
+      colors_input: prod.colors.join('\n'),
     });
     setFormError(null);
     setEditorOpen(true);
@@ -383,7 +383,7 @@ export const AdminProductsPage: React.FC = () => {
         .map((s) => s.trim())
         .filter(Boolean);
       const colors = form.colors_input
-        .split(',')
+        .split(/\r?\n/)
         .map((c) => c.trim())
         .filter(Boolean);
 

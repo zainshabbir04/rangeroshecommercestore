@@ -4,6 +4,13 @@ import { X, ShoppingBag, Check, Plus, Minus, ArrowRight, Star } from 'lucide-rea
 import { useStore } from '../../context/StoreContext';
 import { useCart } from '../../context/CartContext';
 import { formatPrice, getProductPricing } from '../../utils/pricing';
+import {
+  getClientMaxOrderQty,
+  getPublicSizeLabel,
+  getSizeStockStatus,
+  isProductSoldOut,
+  isSizeInStock,
+} from '../../utils/inventory';
 import { getCanonicalProductName, getDescriptiveGalleryAlt } from '../../constants/store';
 import { STANDARD_SIZES } from '../../types';
 import { useAccessibleDialog } from '../../hooks/useAccessibleDialog';
@@ -44,18 +51,12 @@ export const QuickViewModal: React.FC = () => {
 
   if (!quickViewProduct) return null;
 
-  const sizeStockMap = quickViewProduct.inventory.size_stock || {};
-  const getSizeStock = (s: string) =>
-    s in sizeStockMap
-      ? Number(sizeStockMap[s] ?? 0)
-      : Math.max(0, Math.floor(quickViewProduct.inventory.available_stock / 4));
-
-  const selectedSizeStock = selectedSize
-    ? getSizeStock(selectedSize)
-    : quickViewProduct.inventory.available_stock;
-  const isFullySoldOut = quickViewProduct.inventory.available_stock <= 0;
-  const isOutOfStock = isFullySoldOut || (Boolean(selectedSize) && selectedSizeStock <= 0);
-  const maxStock = selectedSizeStock;
+  const isFullySoldOut = isProductSoldOut(quickViewProduct);
+  const selectedSizeAvailable = selectedSize
+    ? isSizeInStock(quickViewProduct, selectedSize)
+    : !isFullySoldOut;
+  const isOutOfStock = isFullySoldOut || (Boolean(selectedSize) && !selectedSizeAvailable);
+  const maxStock = getClientMaxOrderQty(quickViewProduct, selectedSize || undefined);
   const canonicalName = getCanonicalProductName(quickViewProduct);
   const { salePrice, originalPrice, savePercent } = getProductPricing(quickViewProduct);
 
@@ -249,8 +250,9 @@ export const QuickViewModal: React.FC = () => {
                 </div>
                 <div className="grid grid-cols-4 gap-2 mt-1.5">
                   {STANDARD_SIZES.map((s) => {
-                    const st = getSizeStock(s);
-                    const soldOut = isFullySoldOut || st <= 0;
+                    const sizeStatus = getSizeStockStatus(quickViewProduct, s);
+                    const soldOut = isFullySoldOut || sizeStatus === 'sold_out';
+                    const maxForSize = getClientMaxOrderQty(quickViewProduct, s);
                     const displayLabel = QUICK_SIZE_LABELS[s] || s;
                     return (
                       <button
@@ -261,7 +263,7 @@ export const QuickViewModal: React.FC = () => {
                         title={s}
                         onClick={() => {
                           setSelectedSize(s);
-                          setQuantity((q) => Math.min(q, Math.max(1, st)));
+                          setQuantity((q) => Math.min(q, Math.max(1, maxForSize)));
                           setFeedback(null);
                         }}
                         className={`px-1.5 py-2 text-xs font-bold border rounded-lg transition-colors flex flex-col items-center whitespace-nowrap ${
@@ -279,10 +281,12 @@ export const QuickViewModal: React.FC = () => {
                               ? 'text-red-400'
                               : selectedSize === s
                                 ? 'text-[#F7E3B5]'
-                                : 'text-[#2E6F73]'
+                                : sizeStatus === 'low_stock'
+                                  ? 'text-[#B8862D]'
+                                  : 'text-[#2E6F73]'
                           }`}
                         >
-                          {soldOut ? 'Sold Out' : 'In Stock'}
+                          {soldOut ? 'Sold Out' : getPublicSizeLabel(sizeStatus)}
                         </span>
                       </button>
                     );

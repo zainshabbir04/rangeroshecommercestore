@@ -138,6 +138,7 @@ async function request<T>(
   try {
     let res = await fetch(url, {
       ...options,
+      credentials: 'include',
       headers,
     });
 
@@ -146,6 +147,7 @@ async function request<T>(
       try {
         const cloudRes = await fetch(`${CLOUD_API_ORIGIN}${url}`, {
           ...options,
+          credentials: 'include',
           headers,
         });
         const cloudCt = cloudRes.headers.get('content-type') || '';
@@ -356,6 +358,7 @@ export const api = {
     payment_method: string;
     items: Array<{
       product_id: number;
+      variant_id?: number;
       quantity: number;
       selected_size?: string;
       selected_color?: string;
@@ -425,6 +428,9 @@ export const api = {
       },
       () => fallbackStore.adminLogin(email, password)
     ),
+
+  adminLogout: () =>
+    request<{ ok: boolean }>('/api/admin/logout', { method: 'POST' }, () => ({ ok: true })),
 
   adminMe: () =>
     request<{ admin: { id: number; email: string; name: string; role: string } }>(
@@ -532,7 +538,7 @@ export const api = {
         low_stock_products: lowStockProducts,
         out_of_stock_products: outOfStockProducts,
         top_selling_products: [...allKnownProducts].sort(
-          (a, b) => b.inventory.sold_quantity - a.inventory.sold_quantity
+          (a, b) => (b.inventory.sold_quantity ?? 0) - (a.inventory.sold_quantity ?? 0)
         ),
         daily_analytics: dailyAnalytics,
         recent_orders: mergedAllOrders.slice(0, 15),

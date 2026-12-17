@@ -322,9 +322,9 @@ const SEED_PRODUCTS: Product[] = [
     is_featured: true,
     is_new_arrival: true,
     is_published: true,
-    primary_image: '/assets/products/sabz/5.png',
-    secondary_image: '/assets/products/sabz/1.png',
-    images: makeImages('sabz', 11, 'png', 4),
+    primary_image: '/assets/products/sabz/5.webp',
+    secondary_image: '/assets/products/sabz/1.webp',
+    images: makeImages('sabz', 11, 'webp', 4),
     variants: makeVariants('Deep Emerald Green with Antique Gold & Tonal Green Threadwork'),
     sizes: [...STANDARD_SIZES],
     colors: ['Deep Emerald Green with Antique Gold & Tonal Green Threadwork'],
@@ -557,7 +557,9 @@ function saveToStorage<T>(key: string, value: T): void {
 function getProducts(): Product[] {
   const list = loadFromStorage<Product[]>(STORAGE_KEYS.PRODUCTS, SEED_PRODUCTS);
   return list.map((p) => {
-    const sizeStock = p.inventory.size_stock || distributeStock(p.inventory.available_stock);
+    const avail = Number(p.inventory.available_stock ?? 0);
+    const threshold = Number(p.inventory.low_stock_threshold ?? 5);
+    const sizeStock = p.inventory.size_stock || distributeStock(avail);
     const total = Object.values(sizeStock).reduce((s, n) => s + Number(n || 0), 0);
     return {
       ...p,
@@ -566,7 +568,8 @@ function getProducts(): Product[] {
         ...p.inventory,
         available_stock: total,
         size_stock: sizeStock,
-        stock_status: computeStockStatus(total, p.inventory.low_stock_threshold),
+        low_stock_threshold: threshold,
+        stock_status: computeStockStatus(total, threshold),
       },
     };
   });
@@ -681,9 +684,9 @@ export const fallbackStore = {
       list = list.filter((p) => p.category.toLowerCase() === params.category!.toLowerCase());
     }
     if (params?.availability === 'in_stock') {
-      list = list.filter((p) => p.inventory.available_stock > 0);
+      list = list.filter((p) => (p.inventory.available_stock ?? 0) > 0);
     } else if (params?.availability === 'out_of_stock') {
-      list = list.filter((p) => p.inventory.available_stock <= 0);
+      list = list.filter((p) => (p.inventory.available_stock ?? 0) <= 0);
     }
     if (params?.search?.trim()) {
       list = list.filter((p) => matchesWholeWordProductSearch(p, params.search!));
@@ -693,7 +696,7 @@ export const fallbackStore = {
     } else if (params?.sort === 'price_desc') {
       list.sort((a, b) => b.effective_price - a.effective_price);
     } else if (params?.sort === 'best_selling') {
-      list.sort((a, b) => b.inventory.sold_quantity - a.inventory.sold_quantity);
+      list.sort((a, b) => (b.inventory.sold_quantity ?? 0) - (a.inventory.sold_quantity ?? 0));
     }
     return { products: list };
   },
@@ -728,6 +731,7 @@ export const fallbackStore = {
       const prevRes = prod.inventory.reserved_stock || 0;
       prod.inventory.reserved_stock = prevRes + qty;
 
+      const prevAvail = Number(prod.inventory.available_stock ?? 0);
       txs.unshift({
         id: txs.length + 1,
         product_id: prod.id,
@@ -737,8 +741,8 @@ export const fallbackStore = {
         order_number: `RER-${1001 + orders.length}`,
         change_type: 'order_reserved',
         quantity_delta: qty,
-        previous_available: prod.inventory.available_stock,
-        new_available: prod.inventory.available_stock,
+        previous_available: prevAvail,
+        new_available: prevAvail,
         previous_reserved: prevRes,
         new_reserved: prod.inventory.reserved_stock,
         note: `Reserved ${qty} unit(s) (${selSize}) for Pending Order #RER-${1001 + orders.length}`,
@@ -1026,7 +1030,7 @@ export const fallbackStore = {
       low_stock_products: lowStock,
       out_of_stock_products: outOfStock,
       top_selling_products: [...products].sort(
-        (a, b) => b.inventory.sold_quantity - a.inventory.sold_quantity
+        (a, b) => (b.inventory.sold_quantity ?? 0) - (a.inventory.sold_quantity ?? 0)
       ),
       daily_analytics: dailyAnalytics,
       recent_orders: orders.slice(0, 15),
@@ -1134,8 +1138,12 @@ export const fallbackStore = {
 
     const sizeStock = payload.size_stock
       ? { ...existing.inventory.size_stock, ...payload.size_stock }
-      : existing.inventory.size_stock || distributeStock(existing.inventory.available_stock);
+      : existing.inventory.size_stock || distributeStock(Number(existing.inventory.available_stock ?? 0));
     const totalStock = Object.values(sizeStock).reduce((s: number, n: any) => s + Number(n || 0), 0);
+    const nextThreshold =
+      payload.low_stock_threshold !== undefined
+        ? Number(payload.low_stock_threshold)
+        : Number(existing.inventory.low_stock_threshold ?? 5);
     const imgs = Array.isArray(payload.images)
       ? payload.images.map((url: string, i: number) => ({
           id: i + 1,
@@ -1146,9 +1154,16 @@ export const fallbackStore = {
         }))
       : existing.images;
 
+    const {
+      available_stock: _dropAvail,
+      size_stock: _dropSizeStock,
+      low_stock_threshold: _dropThresh,
+      ...cleanPayload
+    } = payload || {};
+
     const updated: Product = {
       ...existing,
-      ...payload,
+      ...cleanPayload,
       regular_price: regPrice,
       discounted_price: discPrice,
       effective_price: effPrice,
@@ -1159,17 +1174,9 @@ export const fallbackStore = {
       inventory: {
         ...existing.inventory,
         available_stock: totalStock,
-        low_stock_threshold:
-          payload.low_stock_threshold !== undefined
-            ? Number(payload.low_stock_threshold)
-            : existing.inventory.low_stock_threshold,
+        low_stock_threshold: nextThreshold,
         size_stock: sizeStock,
-        stock_status: computeStockStatus(
-          totalStock,
-          payload.low_stock_threshold !== undefined
-            ? Number(payload.low_stock_threshold)
-            : existing.inventory.low_stock_threshold
-        ),
+        stock_status: computeStockStatus(totalStock, nextThreshold),
         updated_at: new Date().toISOString(),
       },
       updated_at: new Date().toISOString(),
@@ -1280,7 +1287,8 @@ export const fallbackStore = {
     const idx = products.findIndex((p) => p.id === Number(productId));
     if (idx === -1) throw new Error('Product not found');
     const prod = products[idx];
-    const prevAvail = prod.inventory.available_stock;
+    const prevAvail = Number(prod.inventory.available_stock ?? 0);
+    const prevRes = Number(prod.inventory.reserved_stock ?? 0);
     const sizeStock = {
       ...(prod.inventory.size_stock || distributeStock(prevAvail)),
     };
@@ -1315,7 +1323,7 @@ export const fallbackStore = {
     const threshold =
       payload.low_stock_threshold !== undefined
         ? Number(payload.low_stock_threshold)
-        : prod.inventory.low_stock_threshold;
+        : Number(prod.inventory.low_stock_threshold ?? 5);
 
     prod.inventory = {
       ...prod.inventory,
@@ -1337,8 +1345,8 @@ export const fallbackStore = {
       quantity_delta: newAvail - prevAvail,
       previous_available: prevAvail,
       new_available: newAvail,
-      previous_reserved: prod.inventory.reserved_stock,
-      new_reserved: prod.inventory.reserved_stock,
+      previous_reserved: prevRes,
+      new_reserved: prevRes,
       note: payload.note || `Adjusted ${payload.size || 'stock'} (${payload.mode})`,
       performed_by: 'Admin',
       created_at: new Date().toISOString().replace('T', ' ').slice(0, 19),
@@ -1416,18 +1424,19 @@ export const fallbackStore = {
       for (const item of order.items || []) {
         const p = products.find((pr) => pr.id === item.product_id);
         if (p && p.inventory.size_stock) {
-          const prevAvail = p.inventory.available_stock;
-          const prevRes = p.inventory.reserved_stock;
+          const prevAvail = Number(p.inventory.available_stock ?? 0);
+          const prevRes = Number(p.inventory.reserved_stock ?? 0);
           const sz = item.selected_size || 'Small';
           p.inventory.size_stock[sz] = (p.inventory.size_stock[sz] || 0) + item.quantity;
-          p.inventory.available_stock = Object.values(p.inventory.size_stock).reduce(
+          const nextAvail = Object.values(p.inventory.size_stock).reduce(
             (s, n) => s + n,
             0
           );
-          p.inventory.sold_quantity = Math.max(0, p.inventory.sold_quantity - item.quantity);
+          p.inventory.available_stock = nextAvail;
+          p.inventory.sold_quantity = Math.max(0, Number(p.inventory.sold_quantity ?? 0) - item.quantity);
           p.inventory.stock_status = computeStockStatus(
-            p.inventory.available_stock,
-            p.inventory.low_stock_threshold
+            nextAvail,
+            Number(p.inventory.low_stock_threshold ?? 5)
           );
           txs.unshift({
             id: Date.now() + p.id,
@@ -1439,7 +1448,7 @@ export const fallbackStore = {
             change_type: 'order_deleted',
             quantity_delta: item.quantity,
             previous_available: prevAvail,
-            new_available: p.inventory.available_stock,
+            new_available: nextAvail,
             previous_reserved: prevRes,
             new_reserved: prevRes,
             note: `Order #${order.order_number} deleted (${order.status}, unshipped) — restored ${item.quantity} unit(s)`,
@@ -1458,9 +1467,10 @@ export const fallbackStore = {
       for (const item of order.items || []) {
         const p = products.find((pr) => pr.id === item.product_id);
         if (p) {
-          const prevAvail = p.inventory.available_stock;
-          const prevRes = p.inventory.reserved_stock;
-          p.inventory.reserved_stock = Math.max(0, p.inventory.reserved_stock - item.quantity);
+          const prevAvail = Number(p.inventory.available_stock ?? 0);
+          const prevRes = Number(p.inventory.reserved_stock ?? 0);
+          const nextRes = Math.max(0, prevRes - item.quantity);
+          p.inventory.reserved_stock = nextRes;
           txs.unshift({
             id: Date.now() + p.id,
             product_id: p.id,
@@ -1473,7 +1483,7 @@ export const fallbackStore = {
             previous_available: prevAvail,
             new_available: prevAvail,
             previous_reserved: prevRes,
-            new_reserved: p.inventory.reserved_stock,
+            new_reserved: nextRes,
             note: `Pending Order #${order.order_number} deleted — released ${item.quantity} reserved unit(s)`,
             performed_by: 'Admin',
             created_at: new Date().toISOString().replace('T', ' ').slice(0, 19),
@@ -1544,8 +1554,8 @@ export const fallbackStore = {
             (s, n) => s + n,
             0
           );
-          p.inventory.sold_quantity += item.quantity;
-          p.inventory.reserved_stock = Math.max(0, p.inventory.reserved_stock - item.quantity);
+          p.inventory.sold_quantity = Number(p.inventory.sold_quantity ?? 0) + item.quantity;
+          p.inventory.reserved_stock = Math.max(0, Number(p.inventory.reserved_stock ?? 0) - item.quantity);
           markProductModified(p.id);
         }
       }
@@ -1562,9 +1572,9 @@ export const fallbackStore = {
               (s, n) => s + n,
               0
             );
-            p.inventory.sold_quantity = Math.max(0, p.inventory.sold_quantity - item.quantity);
+            p.inventory.sold_quantity = Math.max(0, Number(p.inventory.sold_quantity ?? 0) - item.quantity);
           } else if (order.stock_reserved) {
-            p.inventory.reserved_stock = Math.max(0, p.inventory.reserved_stock - item.quantity);
+            p.inventory.reserved_stock = Math.max(0, Number(p.inventory.reserved_stock ?? 0) - item.quantity);
           }
           markProductModified(p.id);
         }

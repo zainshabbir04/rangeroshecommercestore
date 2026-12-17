@@ -132,6 +132,7 @@ export const CheckoutPage: React.FC = () => {
         payment_method: paymentMethod,
         items: items.map((i) => ({
           product_id: i.product_id,
+          variant_id: i.variant_id,
           quantity: i.quantity,
           selected_size: i.selected_size,
           selected_color: i.selected_color,

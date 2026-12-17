@@ -303,9 +303,9 @@ const SEED_PRODUCTS = [
     is_featured: true,
     is_new_arrival: true,
     is_published: true,
-    primary_image: '/assets/products/sabz/5.png',
-    secondary_image: '/assets/products/sabz/1.png',
-    images: makeImages('sabz', 11, 'png', 4),
+    primary_image: '/assets/products/sabz/5.webp',
+    secondary_image: '/assets/products/sabz/1.webp',
+    images: makeImages('sabz', 11, 'webp', 4),
     variants: makeVariants('Deep Emerald Green with Antique Gold & Tonal Green Threadwork'),
     sizes: [...STANDARD_SIZES],
     colors: ['Deep Emerald Green with Antique Gold & Tonal Green Threadwork'],
@@ -1002,10 +1002,10 @@ export default function handler(req, res) {
       if (!validCurrent) {
         return res.status(401).json({ error: 'Current password is incorrect.' });
       }
-      if (newPassword.length < 6) {
+      if (newPassword.length < 10) {
         return res
           .status(400)
-          .json({ error: 'New password must be at least 6 characters long.' });
+          .json({ error: 'New password must be at least 10 characters long.' });
       }
       state.admin_auth = {
         email: body.email?.trim() || state.admin_auth?.email || 'rangerosh.official@gmail.com',

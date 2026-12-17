@@ -1,6 +1,28 @@
 import crypto from 'node:crypto';
 import { buildSitemapXml, renderStorefrontSsrPage } from './ssr';
 import { matchesWholeWordProductSearch } from '../src/constants/store';
+import {
+  MIN_ADMIN_PASSWORD_LENGTH,
+  ensureNormalizedD1Schema,
+  migrateLegacyProductsToNormalizedD1,
+  loadAllProductsFromD1,
+  loadInventoryTransactionsFromD1,
+  toPublicProduct,
+  placeOrderAtomicallyInD1,
+  createProductInD1,
+  updateProductInD1,
+  reorderProductsInD1,
+  deleteProductInD1,
+  adjustProductStockInD1,
+  updateOrderStatusInD1,
+  softDeleteOrderInD1,
+  checkAdminRateLimit,
+  recordAdminAuthFailure,
+  clearAdminRateLimit,
+  buildAdminSessionCookie,
+  clearAdminSessionCookie,
+  extractAdminSessionCookie,
+} from './db';
 
 export interface Env {
   DB?: any; // Optional Cloudflare D1Database binding (`[[d1_databases]] binding = "DB"`)
@@ -311,19 +333,19 @@ const SEED_PRODUCTS = [
     is_featured: true,
     is_new_arrival: true,
     is_published: true,
-    primary_image: '/assets/products/sabz/5.png',
-    secondary_image: '/assets/products/sabz/1.png',
-    images: makeImages('sabz', 11, 'png', 4),
+    primary_image: '/assets/products/sabz/5.webp',
+    secondary_image: '/assets/products/sabz/1.webp',
+    images: makeImages('sabz', 11, 'webp', 4),
     variants: makeVariants('Deep Emerald Green with Antique Gold & Tonal Green Threadwork'),
     sizes: [...STANDARD_SIZES],
     colors: ['Deep Emerald Green with Antique Gold & Tonal Green Threadwork'],
     inventory: {
-      available_stock: 11,
+      available_stock: 9,
       reserved_stock: 0,
       sold_quantity: 0,
       low_stock_threshold: 5,
       stock_status: 'In Stock',
-      size_stock: { Small: 3, Medium: 3, Large: 3, 'Extra Large': 2 },
+      size_stock: { Small: 3, Medium: 3, Large: 3, 'Extra Large': 0 },
       updated_at: new Date().toISOString(),
     },
     created_at: new Date().toISOString(),
@@ -880,19 +902,20 @@ function moveProductToPosition(products: any[], productId: number, targetPositio
 
 async function hydrateAppStateFromD1(db: any): Promise<void> {
   if (!db) return;
-  await ensureD1Schema(db);
+  await ensureNormalizedD1Schema(db);
+  await migrateLegacyProductsToNormalizedD1(db, memoryState.products);
   try {
-    const rowsRes = await db.prepare('SELECT key, value FROM app_state').all();
+    const [rowsRes, normalizedProducts, normalizedTransactions] = await Promise.all([
+      db.prepare("SELECT key, value FROM app_state WHERE key IN ('settings', 'admin_auth')").all(),
+      loadAllProductsFromD1(db),
+      loadInventoryTransactionsFromD1(db, 200),
+    ]);
     const rows = rowsRes?.results || [];
     for (const row of rows) {
       try {
         const parsed = JSON.parse(row.value);
-        if (row.key === 'products' && Array.isArray(parsed)) {
-          memoryState.products = normalizeProductPositions(parsed);
-        } else if (row.key === 'settings' && parsed && typeof parsed === 'object') {
+        if (row.key === 'settings' && parsed && typeof parsed === 'object') {
           memoryState.settings = { ...DEFAULT_SETTINGS, ...parsed };
-        } else if (row.key === 'transactions' && Array.isArray(parsed)) {
-          memoryState.transactions = parsed;
         } else if (row.key === 'admin_auth' && parsed && typeof parsed === 'object') {
           memoryState.admin_auth = parsed;
         }
@@ -900,6 +923,10 @@ async function hydrateAppStateFromD1(db: any): Promise<void> {
         // skip corrupted entry
       }
     }
+    if (normalizedProducts.length > 0) {
+      memoryState.products = normalizedProducts;
+    }
+    memoryState.transactions = normalizedTransactions;
   } catch (err: any) {
     console.error('[Cloudflare Worker D1 Hydrate Error]', { message: err?.message });
   }
@@ -952,9 +979,10 @@ function verifyAdminToken(
   request: Request,
   env: Env
 ): { id: number; email: string; name: string; role: string } | null {
+  const cookieToken = extractAdminSessionCookie(request.headers.get('cookie'));
   const authHeader = request.headers.get('authorization') || '';
-  if (!authHeader.startsWith('Bearer ')) return null;
-  const token = authHeader.slice(7).trim();
+  const bearerToken = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
+  const token = cookieToken || bearerToken;
   if (!token) return null;
 
   const parts = token.split('.');
@@ -1139,19 +1167,57 @@ function hashPhone(phone: string | undefined | null): string | undefined {
   return sha256Hash(digits);
 }
 
-const CORS_HEADERS: Record<string, string> = {
-  'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Methods': 'GET,POST,PUT,PATCH,DELETE,OPTIONS',
-  'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-Webhook-Signature',
-  'Cache-Control': 'no-store, no-cache, must-revalidate, proxy-revalidate',
-};
+function getClientIp(request: Request): string {
+  return (
+    request.headers.get('cf-connecting-ip') ||
+    request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ||
+    request.headers.get('x-real-ip') ||
+    'unknown'
+  );
+}
 
-function jsonResponse(data: any, status = 200): Response {
+function isSecureRequest(urlObj: URL, request: Request): boolean {
+  const host = urlObj.hostname.toLowerCase();
+  if (host === 'localhost' || host === '127.0.0.1') {
+    return urlObj.protocol === 'https:';
+  }
+  const cfProto = request.headers.get('x-forwarded-proto');
+  return urlObj.protocol === 'https:' || cfProto === 'https' || host.endsWith('rangerosh.com');
+}
+
+function buildCorsHeaders(request?: Request): Record<string, string> {
+  const origin = request?.headers.get('origin');
+  if (origin) {
+    return {
+      'Access-Control-Allow-Origin': origin,
+      'Access-Control-Allow-Credentials': 'true',
+      Vary: 'Origin',
+      'Access-Control-Allow-Methods': 'GET,POST,PUT,PATCH,DELETE,OPTIONS',
+      'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-Webhook-Signature',
+      'Cache-Control': 'no-store, no-cache, must-revalidate, proxy-revalidate',
+    };
+  }
+  return {
+    'Access-Control-Allow-Origin': '*',
+    'Access-Control-Allow-Methods': 'GET,POST,PUT,PATCH,DELETE,OPTIONS',
+    'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-Webhook-Signature',
+    'Cache-Control': 'no-store, no-cache, must-revalidate, proxy-revalidate',
+  };
+}
+
+let activeRequestForCors: Request | undefined;
+
+function jsonResponse(
+  data: any,
+  status = 200,
+  extraHeaders?: Record<string, string>
+): Response {
   return new Response(JSON.stringify(data), {
     status,
     headers: {
-      ...CORS_HEADERS,
+      ...buildCorsHeaders(activeRequestForCors),
       'Content-Type': 'application/json',
+      ...(extraHeaders || {}),
     },
   });
 }
@@ -1181,6 +1247,7 @@ export default {
     const urlObj = new URL(request.url);
     const pathname = urlObj.pathname.replace(/\/+$/, '') || '/';
     const method = request.method.toUpperCase();
+    activeRequestForCors = request;
 
     // 301 permanent redirect from www.rangerosh.com to apex https://rangerosh.com
     if (urlObj.hostname.toLowerCase() === 'www.rangerosh.com') {
@@ -1190,7 +1257,7 @@ export default {
 
     // Handle CORS preflight immediately
     if (method === 'OPTIONS' && pathname.startsWith('/api/')) {
-      return new Response(null, { status: 200, headers: CORS_HEADERS });
+      return new Response(null, { status: 200, headers: buildCorsHeaders(request) });
     }
 
     // Non-API routes: dynamic sitemap, static assets, admin SPA pass-through, and Edge SSR / HTTP 404
@@ -1215,7 +1282,22 @@ export default {
         STATIC_ASSET_REGEX.test(pathname)
       ) {
         if (env.ASSETS) {
-          return env.ASSETS.fetch(request);
+          const assetRes = await env.ASSETS.fetch(request);
+          if (
+            assetRes.ok &&
+            (pathname.startsWith('/assets/products/') ||
+              pathname.startsWith('/assets/banners/') ||
+              pathname.startsWith('/assets/logo/'))
+          ) {
+            const headers = new Headers(assetRes.headers);
+            headers.set('Cache-Control', 'public, max-age=31536000, immutable');
+            return new Response(assetRes.body, {
+              status: assetRes.status,
+              statusText: assetRes.statusText,
+              headers,
+            });
+          }
+          return assetRes;
         }
         return new Response('Not Found', { status: 404 });
       }
@@ -1240,17 +1322,17 @@ export default {
       if (method === 'GET' || method === 'HEAD') {
         await hydrateAppStateFromD1(env.DB);
         const reviewStats = await getApprovedReviewStatsMap(env.DB);
-        const published = attachReviewStats(
+        const publishedPublic = attachReviewStats(
           memoryState.products.filter((p) => p.is_published),
           reviewStats
-        );
+        ).map(toPublicProduct);
         const baseHtml = await fetchBaseIndexHtml(env, request.url);
         if (baseHtml) {
           const { status, html } = renderStorefrontSsrPage(
             pathname,
             urlObj.searchParams,
             baseHtml,
-            published,
+            publishedPublic,
             memoryState.settings
           );
           return new Response(method === 'HEAD' ? null : html, {
@@ -1437,7 +1519,7 @@ export default {
         return new Response(csv, {
           status: 200,
           headers: {
-            ...CORS_HEADERS,
+            ...buildCorsHeaders(request),
             'Content-Type': 'text/csv; charset=utf-8',
             'Content-Disposition': 'inline; filename="rang-e-rosh-meta-catalog.csv"',
           },
@@ -1454,13 +1536,13 @@ export default {
         });
       }
 
-      // 1. Storefront Init
+      // 1. Storefront Init (Public — redacted stock_status only, no internal stock counts)
       if (pathname === '/api/storefront/init' && method === 'GET') {
         const reviewStats = await getApprovedReviewStatsMap(env.DB);
         const published = attachReviewStats(
           memoryState.products.filter((p) => p.is_published),
           reviewStats
-        );
+        ).map(toPublicProduct);
         const categories = Array.from(new Set(published.map((p) => p.category)));
         return jsonResponse({
           persisted: Boolean(env.DB),
@@ -1470,7 +1552,7 @@ export default {
         });
       }
 
-      // 2. Public Products List
+      // 2. Public Products List (Redacted — stock_status per size only)
       if (pathname === '/api/products' && method === 'GET') {
         const reviewStats = await getApprovedReviewStatsMap(env.DB);
         let list = attachReviewStats(
@@ -1498,7 +1580,10 @@ export default {
         } else if (sort === 'price_desc') {
           list.sort((a, b) => b.effective_price - a.effective_price);
         }
-        return jsonResponse({ persisted: Boolean(env.DB), products: list });
+        return jsonResponse({
+          persisted: Boolean(env.DB),
+          products: list.map(toPublicProduct),
+        });
       }
 
       // 2.5 Product Reviews (Public GET approved only + POST validated pending)
@@ -1653,7 +1738,7 @@ export default {
         }
       }
 
-      // 3. Public Product Detail
+      // 3. Public Product Detail (Redacted — stock_status per size only)
       if (pathname.startsWith('/api/products/') && method === 'GET') {
         const slugOrId = decodeURIComponent(pathname.slice('/api/products/'.length));
         const reviewStats = await getApprovedReviewStatsMap(env.DB);
@@ -1666,11 +1751,32 @@ export default {
         );
         if (!product) return jsonResponse({ error: 'Product not found' }, 404);
         const relatedProducts = all.filter((p) => p.id !== product.id);
-        return jsonResponse({ persisted: Boolean(env.DB), product, relatedProducts });
+        return jsonResponse({
+          persisted: Boolean(env.DB),
+          product: toPublicProduct(product),
+          relatedProducts: relatedProducts.map(toPublicProduct),
+        });
       }
 
-      // 4. Create Order (Checkout Submission + D1 / Memory Persistence + Structured Logging)
+      // 4. Create Order (Atomic Transactional Stock Decrement in Normalized D1 product_variants)
       if (pathname === '/api/orders' && method === 'POST') {
+        if (env.DB) {
+          const result = await placeOrderAtomicallyInD1(
+            env.DB,
+            body,
+            memoryState.settings,
+            buildOrderWhatsAppLinks
+          );
+          if (!result.ok) {
+            return jsonResponse({ error: result.error }, result.status);
+          }
+          // Refresh memory snapshot from D1 single source of truth
+          memoryState.products = await loadAllProductsFromD1(env.DB);
+          memoryState.orders.unshift(result.order);
+          return jsonResponse({ order: result.order, persisted: true }, 201);
+        }
+
+        // Memory-only fallback (when DB binding is unavailable)
         const customerName = String(body.customer_name || '').trim();
         const customerPhone = String(body.customer_phone || '').trim();
         const customerEmail = String(body.customer_email || '').trim();
@@ -1704,7 +1810,6 @@ export default {
           );
         }
 
-        // Consolidate quantities by product & size to prevent split-row overselling
         const qtyByProdSize = new Map<string, number>();
         for (const item of items) {
           const pid = Number(item.product_id);
@@ -1712,7 +1817,10 @@ export default {
           if (!pid || !Number.isInteger(qty) || qty <= 0) {
             return jsonResponse({ error: 'Invalid product quantity in order.' }, 400);
           }
-          const selSize = String(item.selected_size || 'Small').trim();
+          const selSize = String(item.selected_size || '').trim();
+          if (!selSize) {
+            return jsonResponse({ error: 'Please select a size for every item.' }, 400);
+          }
           const key = `${pid}::${selSize}`;
           qtyByProdSize.set(key, (qtyByProdSize.get(key) || 0) + qty);
         }
@@ -1723,14 +1831,16 @@ export default {
           if (!prod) {
             return jsonResponse({ error: 'Selected product is no longer available.' }, 400);
           }
-          const sizeAvail = Number(
-            prod.inventory.size_stock?.[selSize] ?? prod.inventory.available_stock
-          );
-          if (totalReqQty > sizeAvail || totalReqQty > prod.inventory.available_stock) {
+          const sizeAvail = Number(prod.inventory.size_stock?.[selSize] ?? 0);
+          if (sizeAvail <= 0) {
             return jsonResponse(
-              {
-                error: `Insufficient stock for "${prod.name}" (${selSize}). Only ${sizeAvail} available.`,
-              },
+              { error: `"${prod.name}" (${selSize}) is currently sold out.` },
+              400
+            );
+          }
+          if (totalReqQty > sizeAvail) {
+            return jsonResponse(
+              { error: `Insufficient stock for "${prod.name}" (${selSize}).` },
               400
             );
           }
@@ -1742,15 +1852,29 @@ export default {
             (p) => p.id === Number(item.product_id)
           )!;
           const qty = Number(item.quantity);
-          const selSize = String(item.selected_size || 'Small').trim();
+          const selSize = String(item.selected_size).trim();
+          const matchedVariant = (prod.variants || []).find(
+            (v: any) => v.size_label.toLowerCase() === selSize.toLowerCase()
+          );
           const lineTotal = prod.effective_price * qty;
           subtotal += lineTotal;
 
-          prod.inventory.reserved_stock =
-            Number(prod.inventory.reserved_stock || 0) + qty;
+          if (prod.inventory.size_stock) {
+            prod.inventory.size_stock[selSize] = Math.max(
+              0,
+              Number(prod.inventory.size_stock[selSize] ?? 0) - qty
+            );
+            prod.inventory.available_stock = Object.values(prod.inventory.size_stock).reduce(
+              (s: number, n: any) => s + Number(n || 0),
+              0
+            );
+            prod.inventory.sold_quantity = Number(prod.inventory.sold_quantity || 0) + qty;
+          }
 
           return {
             product_id: prod.id,
+            variant_id: matchedVariant?.id ?? null,
+            variant_sku: matchedVariant?.variant_sku || prod.sku,
             product_name: prod.name,
             product_sku: prod.sku,
             product_image: prod.primary_image,
@@ -1762,42 +1886,18 @@ export default {
           };
         });
 
-        await loadOrdersFromD1IfAvailable(env.DB);
-
         const shipping =
           memoryState.settings.free_shipping_threshold > 0 &&
           subtotal >= memoryState.settings.free_shipping_threshold
             ? 0
             : memoryState.settings.shipping_charges;
         const totalAmount = subtotal + shipping;
-
-        let nextSeq =
-          1001 +
-          memoryState.orders.reduce((max, o) => {
-            const m = String(o.order_number || '').match(/(\d+)$/);
-            const num = m ? Number(m[1]) : 0;
-            return Math.max(max, num >= 1001 ? num - 1000 : o.id || 0);
-          }, 0);
-        if (env.DB) {
-          await ensureD1Schema(env.DB);
-          const maxRow = await env.DB.prepare(
-            'SELECT COALESCE(MAX(id), 0) as max_id FROM orders'
-          ).first();
-          nextSeq = Math.max(nextSeq, 1001 + Number(maxRow?.max_id || 0));
-          while (
-            await env.DB.prepare('SELECT id FROM orders WHERE order_number = ?')
-              .bind(`RER-${nextSeq}`)
-              .first()
-          ) {
-            nextSeq += 1;
-          }
-        }
+        const nextSeq = 1001 + memoryState.orders.length;
         const orderNumber = `RER-${nextSeq}`;
         const nowStr = new Date().toISOString().replace('T', ' ').slice(0, 19);
 
         const baseOrder = {
-          id:
-            memoryState.orders.reduce((max, o) => Math.max(max, Number(o.id || 0)), 0) + 1,
+          id: memoryState.orders.length + 1,
           order_number: orderNumber,
           customer_name: customerName,
           customer_phone: customerPhone,
@@ -1810,8 +1910,8 @@ export default {
           shipping_charges: shipping,
           total_amount: totalAmount,
           status: 'Pending',
-          stock_deducted: false,
-          stock_reserved: true,
+          stock_deducted: true,
+          stock_reserved: false,
           stock_restored: false,
           deleted_at: null,
           deleted_by: null,
@@ -1819,89 +1919,12 @@ export default {
           created_at: nowStr,
           updated_at: nowStr,
         };
-
-        const msgs = buildOrderWhatsAppLinks(baseOrder, resolvedItems);
         const newOrder: any = {
           ...baseOrder,
-          ...msgs,
+          ...buildOrderWhatsAppLinks(baseOrder, resolvedItems),
         };
-
-        // Always await Cloudflare D1 database persistence before returning Response
-        if (env.DB) {
-          try {
-            await ensureD1Schema(env.DB);
-            const insertOrderRes = await env.DB.prepare(
-              `INSERT INTO orders (
-                order_number, customer_name, customer_phone, customer_email,
-                shipping_address, city, order_notes, payment_method,
-                subtotal, shipping_charges, total_amount, status,
-                stock_deducted, stock_reserved, whatsapp_message, created_at, updated_at
-              ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 1, ?, ?, ?)`
-            )
-              .bind(
-                newOrder.order_number,
-                newOrder.customer_name,
-                newOrder.customer_phone,
-                newOrder.customer_email,
-                newOrder.shipping_address,
-                newOrder.city,
-                newOrder.order_notes,
-                newOrder.payment_method,
-                newOrder.subtotal,
-                newOrder.shipping_charges,
-                newOrder.total_amount,
-                newOrder.status,
-                newOrder.whatsapp_message,
-                newOrder.created_at,
-                newOrder.updated_at
-              )
-              .run();
-
-            const insertedOrderId =
-              Number(insertOrderRes?.meta?.last_row_id) || newOrder.id;
-            newOrder.id = insertedOrderId;
-
-            for (const rItem of resolvedItems) {
-              await env.DB.prepare(
-                `INSERT INTO order_items (
-                  order_id, product_id, product_name, product_sku, product_image,
-                  selected_size, selected_color, unit_price, quantity, line_total
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
-              )
-                .bind(
-                  insertedOrderId,
-                  rItem.product_id,
-                  rItem.product_name,
-                  rItem.product_sku,
-                  rItem.product_image,
-                  rItem.selected_size,
-                  rItem.selected_color,
-                  rItem.unit_price,
-                  rItem.quantity,
-                  rItem.line_total
-                )
-                .run();
-            }
-          } catch (d1Err: any) {
-            console.error('[Cloudflare Worker D1 Order Insert Failed]', {
-              order_number: newOrder.order_number,
-              customer_phone: newOrder.customer_phone,
-              error: d1Err?.message,
-              stack: d1Err?.stack,
-            });
-            return jsonResponse(
-              {
-                error: `Database write failed while saving order: ${d1Err?.message || 'D1 Error'}`,
-              },
-              500
-            );
-          }
-        }
-
         memoryState.orders.unshift(newOrder);
-        await saveAppStateToD1(env.DB, 'products', memoryState.products);
-
-        return jsonResponse({ order: newOrder, persisted: Boolean(env.DB) }, 201);
+        return jsonResponse({ order: newOrder, persisted: false }, 201);
       }
 
       // 4.5 Payment / Order Webhook Handler (Verifies Raw Body Signature & Awaits DB Update)
@@ -1965,8 +1988,30 @@ export default {
         return jsonResponse({ order });
       }
 
-      // 6. Admin Login, Session & Password Change
+      // 6. Admin Login, Logout, Session Cookie & Password Change (Rate-Limited + Min 10-Char Password)
+      if (pathname === '/api/admin/logout' && method === 'POST') {
+        const secure = isSecureRequest(urlObj, request);
+        return jsonResponse(
+          { ok: true, message: 'Signed out.' },
+          200,
+          { 'Set-Cookie': clearAdminSessionCookie(secure) }
+        );
+      }
+
       if (pathname === '/api/admin/login' && method === 'POST') {
+        const clientIp = getClientIp(request);
+        const rateCheck = await checkAdminRateLimit(env.DB, clientIp, 'login');
+        if (!rateCheck.allowed) {
+          const mins = Math.max(1, Math.ceil(rateCheck.retryAfterSeconds / 60));
+          return jsonResponse(
+            {
+              error: `Too many failed login attempts. Please try again in ${mins} minute(s).`,
+            },
+            429,
+            { 'Retry-After': String(rateCheck.retryAfterSeconds) }
+          );
+        }
+
         const email = String(body.email || '').trim().toLowerCase();
         const password = String(body.password || '');
         const savedEmail = String(
@@ -1993,22 +2038,54 @@ export default {
             password === 'RangeRosh@Admin2026';
 
         if (email === savedEmail && validPassword) {
+          await clearAdminRateLimit(env.DB, clientIp, 'login');
           const adminUser = {
             id: 1,
             email: savedEmail,
             name: 'Rang e Rosh Admin',
             role: 'super_admin',
           };
-          return jsonResponse({
-            token: signAdminToken(adminUser, env),
-            admin: adminUser,
-            persisted: Boolean(env.DB),
-          });
+          const token = signAdminToken(adminUser, env);
+          const secure = isSecureRequest(urlObj, request);
+          return jsonResponse(
+            {
+              token,
+              admin: adminUser,
+              persisted: Boolean(env.DB),
+            },
+            200,
+            { 'Set-Cookie': buildAdminSessionCookie(token, secure) }
+          );
+        }
+
+        const failState = await recordAdminAuthFailure(env.DB, clientIp, 'login');
+        if (failState.locked) {
+          const mins = Math.max(1, Math.ceil(failState.retryAfterSeconds / 60));
+          return jsonResponse(
+            {
+              error: `Too many failed login attempts. Account login is locked for ${mins} minute(s).`,
+            },
+            429,
+            { 'Retry-After': String(failState.retryAfterSeconds) }
+          );
         }
         return jsonResponse({ error: 'Invalid admin email or password.' }, 401);
       }
 
       if (pathname === '/api/admin/change-password' && method === 'POST') {
+        const clientIp = getClientIp(request);
+        const rateCheck = await checkAdminRateLimit(env.DB, clientIp, 'change_password');
+        if (!rateCheck.allowed) {
+          const mins = Math.max(1, Math.ceil(rateCheck.retryAfterSeconds / 60));
+          return jsonResponse(
+            {
+              error: `Too many failed password change attempts. Please try again in ${mins} minute(s).`,
+            },
+            429,
+            { 'Retry-After': String(rateCheck.retryAfterSeconds) }
+          );
+        }
+
         const authedAdmin = verifyAdminToken(request, env);
         const currentPassword = String(body.current_password || '');
         const newPassword = String(body.new_password || '').trim();
@@ -2024,6 +2101,14 @@ export default {
           .toLowerCase();
 
         if (reqEmail && reqEmail !== savedEmail) {
+          const failState = await recordAdminAuthFailure(env.DB, clientIp, 'change_password');
+          if (failState.locked) {
+            return jsonResponse(
+              { error: 'Too many failed attempts. Please try again in 15 minutes.' },
+              429,
+              { 'Retry-After': String(failState.retryAfterSeconds) }
+            );
+          }
           return jsonResponse(
             { error: 'Admin account not found for that email address.' },
             404
@@ -2047,14 +2132,25 @@ export default {
             currentPassword === 'RangeRosh@Admin2026';
 
         if (!validCurrent) {
+          const failState = await recordAdminAuthFailure(env.DB, clientIp, 'change_password');
+          if (failState.locked) {
+            return jsonResponse(
+              { error: 'Too many failed attempts. Please try again in 15 minutes.' },
+              429,
+              { 'Retry-After': String(failState.retryAfterSeconds) }
+            );
+          }
           return jsonResponse({ error: 'Current password is incorrect.' }, 401);
         }
-        if (newPassword.length < 6) {
+        if (newPassword.length < MIN_ADMIN_PASSWORD_LENGTH) {
           return jsonResponse(
-            { error: 'New password must be at least 6 characters long.' },
+            {
+              error: `New password must be at least ${MIN_ADMIN_PASSWORD_LENGTH} characters long.`,
+            },
             400
           );
         }
+        await clearAdminRateLimit(env.DB, clientIp, 'change_password');
         memoryState.admin_auth = {
           email: savedEmail,
           password: newPassword,
@@ -2213,6 +2309,12 @@ export default {
         }
 
         if (pathname === '/api/admin/products' && method === 'POST') {
+          if (env.DB) {
+            const created = await createProductInD1(env.DB, body, authedAdmin.name);
+            if (!created.ok) return jsonResponse({ error: created.error }, created.status);
+            memoryState.products = await loadAllProductsFromD1(env.DB);
+            return jsonResponse({ persisted: true, product: created.product }, 201);
+          }
           if (!body.name || !String(body.name).trim()) {
             return jsonResponse({ error: 'Product name is required.' }, 400);
           }
@@ -2367,16 +2469,27 @@ export default {
               400
             );
           }
+          if (env.DB) {
+            memoryState.products = await reorderProductsInD1(env.DB, rawIds);
+            return jsonResponse({ persisted: true, products: memoryState.products });
+          }
           memoryState.products = reorderProductsByIds(memoryState.products, rawIds);
-          await saveAppStateToD1(env.DB, 'products', memoryState.products);
           return jsonResponse({
-            persisted: Boolean(env.DB),
+            persisted: false,
             products: memoryState.products,
           });
         }
 
         if (pathname.startsWith('/api/admin/products/') && method === 'PUT') {
           const id = Number(pathname.slice('/api/admin/products/'.length));
+          if (env.DB) {
+            const updatedRes = await updateProductInD1(env.DB, id, body, authedAdmin.name);
+            if (!updatedRes.ok) {
+              return jsonResponse({ error: updatedRes.error }, updatedRes.status);
+            }
+            memoryState.products = await loadAllProductsFromD1(env.DB);
+            return jsonResponse({ persisted: true, product: updatedRes.product });
+          }
           const idx = memoryState.products.findIndex((p) => p.id === id);
           if (idx === -1) return jsonResponse({ error: 'Product not found' }, 404);
           const existing = memoryState.products[idx];
@@ -2508,6 +2621,15 @@ export default {
 
         if (pathname.startsWith('/api/admin/products/') && method === 'DELETE') {
           const id = Number(pathname.slice('/api/admin/products/'.length));
+          if (env.DB) {
+            const removed = await deleteProductInD1(env.DB, id);
+            if (!removed) return jsonResponse({ error: 'Product not found' }, 404);
+            memoryState.products = await loadAllProductsFromD1(env.DB);
+            return jsonResponse({
+              persisted: true,
+              message: 'Product deleted successfully.',
+            });
+          }
           const exists = memoryState.products.some((p) => p.id === id);
           if (!exists) return jsonResponse({ error: 'Product not found' }, 404);
           memoryState.products = normalizeProductPositions(
@@ -2544,6 +2666,13 @@ export default {
         const invMatch = pathname.match(/^\/api\/admin\/inventory\/(\d+)\/adjust$/);
         if (invMatch && method === 'POST') {
           const productId = Number(invMatch[1]);
+          if (env.DB) {
+            const adj = await adjustProductStockInD1(env.DB, productId, body, authedAdmin.name);
+            if (!adj.ok) return jsonResponse({ error: adj.error }, adj.status);
+            memoryState.products = await loadAllProductsFromD1(env.DB);
+            memoryState.transactions = await loadInventoryTransactionsFromD1(env.DB, 200);
+            return jsonResponse({ persisted: true, product: adj.product });
+          }
           const idx = memoryState.products.findIndex((p) => p.id === productId);
           if (idx === -1) return jsonResponse({ error: 'Product not found' }, 404);
           const prod = memoryState.products[idx];
@@ -2735,6 +2864,26 @@ export default {
             return jsonResponse({ error: 'Invalid order status.' }, 400);
           }
 
+          if (env.DB) {
+            const statusRes = await updateOrderStatusInD1(env.DB, order, status, authedAdmin.name);
+            if (!statusRes.ok) {
+              return jsonResponse({ error: statusRes.error }, statusRes.status);
+            }
+            order.status = status;
+            order.stock_deducted = statusRes.stock_deducted;
+            order.stock_reserved = statusRes.stock_reserved;
+            order.stock_restored = statusRes.stock_restored;
+            order.updated_at = new Date().toISOString().replace('T', ' ').slice(0, 19);
+            const refreshedOrder = {
+              ...order,
+              ...buildOrderWhatsAppLinks(order, order.items || []),
+            };
+            memoryState.orders[idx] = refreshedOrder;
+            memoryState.products = await loadAllProductsFromD1(env.DB);
+            memoryState.transactions = await loadInventoryTransactionsFromD1(env.DB, 200);
+            return jsonResponse({ persisted: true, order: refreshedOrder });
+          }
+
           const isConfirming = [
             'Confirmed',
             'Processing',
@@ -2908,6 +3057,36 @@ export default {
           }
 
           const order = memoryState.orders[idx];
+          if (env.DB) {
+            const delRes = await softDeleteOrderInD1(
+              env.DB,
+              order,
+              authedAdmin.email || authedAdmin.name || 'Admin'
+            );
+            memoryState.orders = memoryState.orders.filter((o) => o.id !== id);
+            memoryState.products = await loadAllProductsFromD1(env.DB);
+            memoryState.transactions = await loadInventoryTransactionsFromD1(env.DB, 200);
+            const detail =
+              delRes.stock_action === 'restored_available'
+                ? `Restored ${delRes.restored_units} unit(s) to available stock.`
+                : delRes.stock_action === 'released_reserved'
+                  ? `Released ${delRes.restored_units} reserved unit(s).`
+                  : delRes.stock_action === 'kept_shipped'
+                    ? 'Stock was not restored because this order was already shipped/delivered.'
+                    : delRes.stock_action === 'already_restored'
+                      ? 'Stock had already been restored previously.'
+                      : 'No stock changes needed.';
+            return jsonResponse({
+              persisted: true,
+              deleted: true,
+              order_id: id,
+              order_number: order.order_number,
+              stock_action: delRes.stock_action,
+              restored_units: delRes.restored_units,
+              message: `Order #${order.order_number} deleted. ${detail}`,
+            });
+          }
+
           const isShippedOrDelivered =
             order.status === 'Shipped' || order.status === 'Delivered';
           const alreadyRestored =

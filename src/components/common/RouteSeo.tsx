@@ -9,6 +9,7 @@ import {
 } from '../../constants/store';
 import { POLICY_DOCUMENTS, PolicySlug } from '../../constants/policies';
 import { getProductPricing } from '../../utils/pricing';
+import { isProductInStock } from '../../utils/inventory';
 
 const DEFAULT_OG_IMAGE = `${SITE_ORIGIN}/assets/logo/rang-e-rosh-logo-v2.jpg`;
 
@@ -112,7 +113,7 @@ export const RouteSeo: React.FC = () => {
       if (matched) {
         const canonicalName = getCanonicalProductName(matched);
         const pricing = getProductPricing(matched);
-        const inStock = (matched.inventory?.available_stock ?? 0) > 0;
+        const inStock = isProductInStock(matched);
         const galleryUrls = (
           matched.images?.length
             ? matched.images.map((img) => img.image_url)

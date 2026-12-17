@@ -118,6 +118,38 @@ export function initializeDatabase(): void {
     }
   }
 
+  // Safe migration: ensure product_variants has stock and variant_sku columns
+  const pvCols = db.prepare(`PRAGMA table_info(product_variants)`).all() as Array<{ name: string }>;
+  if (!pvCols.some((c) => c.name === 'variant_sku')) {
+    db.exec(`ALTER TABLE product_variants ADD COLUMN variant_sku TEXT NOT NULL DEFAULT '';`);
+  }
+  if (!pvCols.some((c) => c.name === 'stock')) {
+    db.exec(`ALTER TABLE product_variants ADD COLUMN stock INTEGER NOT NULL DEFAULT 0;`);
+  }
+
+  // Safe migration: ensure order_items has variant_id and variant_sku columns
+  const oiCols = db.prepare(`PRAGMA table_info(order_items)`).all() as Array<{ name: string }>;
+  if (!oiCols.some((c) => c.name === 'variant_id')) {
+    db.exec(`ALTER TABLE order_items ADD COLUMN variant_id INTEGER DEFAULT NULL;`);
+  }
+  if (!oiCols.some((c) => c.name === 'variant_sku')) {
+    db.exec(`ALTER TABLE order_items ADD COLUMN variant_sku TEXT NOT NULL DEFAULT '';`);
+  }
+
+  // Safe migration: fix any epoch 1970-01-01 created_at values on products
+  db.exec(
+    `UPDATE products
+     SET created_at = '2026-11-20T00:00:00.000Z'
+     WHERE created_at IS NULL OR TRIM(created_at) = '' OR created_at LIKE '1970-01-01%';`
+  );
+
+  // Safe migration: update Sabz PNG image paths to WebP
+  db.exec(
+    `UPDATE product_images
+     SET image_url = REPLACE(image_url, '.png', '.webp')
+     WHERE image_url LIKE '/assets/products/sabz/%.png';`
+  );
+
   // Safe migration: ensure product_reviews table has photo_url and status moderation columns
   const revCols = db.prepare(`PRAGMA table_info(product_reviews)`).all() as Array<{ name: string }>;
   if (!revCols.some((c) => c.name === 'photo_url')) {
@@ -301,19 +333,48 @@ export function initializeDatabase(): void {
     }
   }
 
-  // 4. Ensure every product has the 4 standard sizes (Small, Medium, Large, Extra Large) and valid size_stock_json
-  const allProducts = db.prepare('SELECT id, color_name FROM products').all() as Array<{
+  // 4. Ensure every product has the 4 standard sizes (Small, Medium, Large, Extra Large), relational colour, synced variant stock/is_available, and descriptive alt_text
+  const allProducts = db.prepare('SELECT id, slug, sku, name, color_name FROM products').all() as Array<{
     id: number;
+    slug: string;
+    sku: string;
+    name: string;
     color_name: string;
   }>;
+
+  const CANONICAL_NAME_BY_SLUG: Record<string, string> = {
+    anna: 'Anna Black',
+    hazel: 'Hazel Red',
+    olivia: 'Olivia Green',
+    orchid: 'Orchid Purple',
+    sabz: 'Sabz Emerald',
+    zayna: 'Zayna Mustard',
+    arabic: 'Arabic Midnight Navy',
+    ciel: 'Ciel Midnight Navy',
+    'green-glaze': 'Green Glaze Olive',
+  };
+  const GALLERY_VIEW_LABELS = [
+    'front view',
+    'embroidery detail view',
+    'full outfit view',
+    'sleeve and cuff detail',
+    'back silhouette view',
+    'neckline threadwork closeup',
+    'daman border detail',
+    'trouser hem detail',
+    'studio lookbook view',
+    'side drape view',
+    'fabric texture closeup',
+  ];
 
   for (const prod of allProducts) {
     const invRow = db
       .prepare('SELECT available_stock, size_stock_json FROM inventory WHERE product_id = ?')
       .get(prod.id) as { available_stock: number; size_stock_json: string } | undefined;
 
+    let sizeStock: Record<string, number> = distributeStockAcrossSizes(0);
     if (invRow) {
-      const sizeStock = parseSizeStock(invRow.size_stock_json, invRow.available_stock);
+      sizeStock = parseSizeStock(invRow.size_stock_json, invRow.available_stock);
       const totalFromSizes = Object.values(sizeStock).reduce((sum, n) => sum + n, 0);
       const nextJson = JSON.stringify(sizeStock);
       if (invRow.size_stock_json !== nextJson || invRow.available_stock !== totalFromSizes) {
@@ -323,9 +384,21 @@ export function initializeDatabase(): void {
       }
     }
 
+    // Ensure relational product_colors entry (single color, never comma-split)
+    const existingColorCount = (
+      db
+        .prepare('SELECT COUNT(*) as c FROM product_colors WHERE product_id = ?')
+        .get(prod.id) as { c: number }
+    ).c;
+    if (existingColorCount === 0 && prod.color_name) {
+      db.prepare(
+        `INSERT OR IGNORE INTO product_colors (product_id, color_label, sort_order) VALUES (?, ?, 0)`
+      ).run(prod.id, prod.color_name.trim());
+    }
+
     const existingVariants = db
-      .prepare('SELECT size_label FROM product_variants WHERE product_id = ?')
-      .all(prod.id) as Array<{ size_label: string }>;
+      .prepare('SELECT id, size_label FROM product_variants WHERE product_id = ?')
+      .all(prod.id) as Array<{ id: number; size_label: string }>;
 
     const hasAllStandardSizes = STANDARD_SIZES.every((sz) =>
       existingVariants.some((v) => v.size_label === sz)
@@ -334,8 +407,8 @@ export function initializeDatabase(): void {
     if (!hasAllStandardSizes) {
       db.prepare('DELETE FROM product_variants WHERE product_id = ?').run(prod.id);
       const insertVar = db.prepare(
-        `INSERT INTO product_variants (product_id, size_label, color_label, sku_suffix, additional_price, is_available)
-         VALUES (?, ?, ?, ?, 0, 1)`
+        `INSERT INTO product_variants (product_id, size_label, color_label, sku_suffix, variant_sku, stock, additional_price, is_available)
+         VALUES (?, ?, ?, ?, ?, ?, 0, ?)`
       );
       for (const sz of STANDARD_SIZES) {
         const suffix =
@@ -346,9 +419,50 @@ export function initializeDatabase(): void {
               : sz === 'Large'
                 ? 'L'
                 : 'XL';
-        insertVar.run(prod.id, sz, prod.color_name || '', suffix);
+        const qty = Number(sizeStock[sz] ?? 0);
+        insertVar.run(
+          prod.id,
+          sz,
+          prod.color_name || '',
+          suffix,
+          `${prod.sku}-${suffix}`,
+          qty,
+          qty > 0 ? 1 : 0
+        );
+      }
+    } else {
+      const updateVar = db.prepare(
+        `UPDATE product_variants
+         SET variant_sku = ?, stock = ?, is_available = ?
+         WHERE product_id = ? AND size_label = ?`
+      );
+      for (const sz of STANDARD_SIZES) {
+        const suffix =
+          sz === 'Small'
+            ? 'S'
+            : sz === 'Medium'
+              ? 'M'
+              : sz === 'Large'
+                ? 'L'
+                : 'XL';
+        const qty = Number(sizeStock[sz] ?? 0);
+        updateVar.run(`${prod.sku}-${suffix}`, qty, qty > 0 ? 1 : 0, prod.id, sz);
       }
     }
+
+    // Normalize image alt_text to canonical storefront format
+    const canonicalName = CANONICAL_NAME_BY_SLUG[String(prod.slug || '').toLowerCase()] || prod.name;
+    const prodImgs = db
+      .prepare('SELECT id, alt_text FROM product_images WHERE product_id = ? ORDER BY is_primary DESC, sort_order ASC, id ASC')
+      .all(prod.id) as Array<{ id: number; alt_text: string }>;
+    const updAlt = db.prepare('UPDATE product_images SET alt_text = ? WHERE id = ?');
+    prodImgs.forEach((img, idx) => {
+      const viewLabel = GALLERY_VIEW_LABELS[idx] || `view ${idx + 1}`;
+      const expectedAlt = `${canonicalName} 2-piece suit — ${viewLabel}`;
+      if (img.alt_text !== expectedAlt) {
+        updAlt.run(expectedAlt, img.id);
+      }
+    });
   }
 }
 

@@ -12,6 +12,7 @@ import {
 } from '../src/constants/store';
 import { POLICY_DOCUMENTS, PolicySlug } from '../src/constants/policies';
 import { getProductPricing } from '../src/utils/pricing';
+import { isProductInStock } from '../src/utils/inventory';
 
 const DEFAULT_OG_IMAGE = `${SITE_ORIGIN}/assets/logo/rang-e-rosh-logo-v2.jpg`;
 
@@ -117,7 +118,7 @@ function renderSsrShell(mainHtml: string): string {
 function renderProductCardHtml(p: any): string {
   const canonicalName = getCanonicalProductName(p);
   const pricing = getProductPricing(p);
-  const inStock = Number(p.inventory?.available_stock ?? 0) > 0;
+  const inStock = isProductInStock(p);
   const href = `/product/${encodeURIComponent(String(p.slug || p.id))}`;
   const imgAlt = getDescriptiveGalleryAlt(p, 0);
 
@@ -259,7 +260,7 @@ export function renderStorefrontSsrPage(
     } else {
       const canonicalName = getCanonicalProductName(product);
       const pricing = getProductPricing(product);
-      const inStock = Number(product.inventory?.available_stock ?? 0) > 0;
+      const inStock = isProductInStock(product);
       const galleryUrls = (
         Array.isArray(product.images) && product.images.length > 0
           ? product.images.map((img: any) => (typeof img === 'string' ? img : img?.image_url))

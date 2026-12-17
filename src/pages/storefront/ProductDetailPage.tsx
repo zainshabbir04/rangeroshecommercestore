@@ -41,6 +41,13 @@ import { ProductReviewsSection } from '../../components/storefront/ProductReview
 import { NotFoundPage } from './NotFoundPage';
 import { trackMetaEvent } from '../../lib/trackMetaEvent';
 import { ttqTrack } from '../../lib/tiktokPixel';
+import {
+  getClientMaxOrderQty,
+  getPublicSizeLabel,
+  getSizeStockStatus,
+  isProductSoldOut,
+  isSizeInStock,
+} from '../../utils/inventory';
 
 const SIZE_BUTTON_LABELS: Record<string, string> = {
   Small: 'Small',
@@ -218,18 +225,12 @@ export const ProductDetailPage: React.FC = () => {
   }
 
   const sizeOptions = STANDARD_SIZES;
-  const sizeStockMap = product.inventory.size_stock || {};
-  const getSizeStock = (sizeName: string): number => {
-    if (sizeName in sizeStockMap) {
-      return Number(sizeStockMap[sizeName] ?? 0);
-    }
-    return Math.max(0, Math.floor(product.inventory.available_stock / 4));
-  };
-
-  const selectedSizeStock = selectedSize ? getSizeStock(selectedSize) : product.inventory.available_stock;
-  const isProductFullySoldOut = product.inventory.available_stock <= 0;
-  const isOutOfStock = isProductFullySoldOut || (Boolean(selectedSize) && selectedSizeStock <= 0);
-  const maxStock = selectedSizeStock;
+  const isProductFullySoldOut = isProductSoldOut(product);
+  const selectedSizeAvailable = selectedSize
+    ? isSizeInStock(product, selectedSize)
+    : !isProductFullySoldOut;
+  const isOutOfStock = isProductFullySoldOut || (Boolean(selectedSize) && !selectedSizeAvailable);
+  const maxStock = getClientMaxOrderQty(product, selectedSize || undefined);
 
   const canonicalName = getCanonicalProductName(product);
   const fullDescriptiveTitle = getProductCardTitle(product);
@@ -619,8 +620,9 @@ export const ProductDetailPage: React.FC = () => {
               </div>
               <div className="grid grid-cols-4 gap-2">
                 {sizeOptions.map((size) => {
-                  const stockForThisSize = getSizeStock(size);
-                  const isSizeSoldOut = isProductFullySoldOut || stockForThisSize <= 0;
+                  const sizeStatus = getSizeStockStatus(product, size);
+                  const isSizeSoldOut = isProductFullySoldOut || sizeStatus === 'sold_out';
+                  const maxForThisSize = getClientMaxOrderQty(product, size);
                   const isSelected = !isProductFullySoldOut && selectedSize === size;
                   const displayLabel = SIZE_BUTTON_LABELS[size] || size;
                   return (
@@ -632,7 +634,7 @@ export const ProductDetailPage: React.FC = () => {
                       title={size}
                       onClick={() => {
                         setSelectedSize(size);
-                        setQuantity((q) => Math.min(q, Math.max(1, stockForThisSize)));
+                        setQuantity((q) => Math.min(q, Math.max(1, maxForThisSize)));
                         setFeedback(null);
                       }}
                       className={`py-2.5 px-1.5 rounded-xl border-2 transition-all flex flex-col items-center justify-center gap-0.5 whitespace-nowrap ${
@@ -652,10 +654,12 @@ export const ProductDetailPage: React.FC = () => {
                             ? 'text-red-500'
                             : isSelected
                               ? 'text-[#F7E3B5]'
-                              : 'text-[#2E6F73]'
+                              : sizeStatus === 'low_stock'
+                                ? 'text-[#B8862D]'
+                                : 'text-[#2E6F73]'
                         }`}
                       >
-                        {isSizeSoldOut ? 'Sold Out' : 'In Stock'}
+                        {isSizeSoldOut ? 'Sold Out' : getPublicSizeLabel(sizeStatus)}
                       </span>
                     </button>
                   );

@@ -5,6 +5,7 @@ import { Product, STANDARD_SIZES } from '../../types';
 import { useCart } from '../../context/CartContext';
 import { useStore } from '../../context/StoreContext';
 import { formatPrice, getProductPricing } from '../../utils/pricing';
+import { isProductSoldOut, isSizeInStock } from '../../utils/inventory';
 import {
   getCanonicalProductName,
   getDescriptiveGalleryAlt,
@@ -39,19 +40,13 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, index = 0 }) 
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [sizePickerOpen]);
 
-  const isOutOfStock = product.inventory.available_stock <= 0;
+  const isOutOfStock = isProductSoldOut(product);
   const canonicalName = getCanonicalProductName(product);
   const displayTitle = getProductCardTitle(product);
 
   const { salePrice, originalPrice, savePercent } = getProductPricing(product);
   const reviewCount = Number(product.review_count || 0);
   const averageRating = Number(product.average_rating || 0);
-
-  const sizeStockMap = product.inventory.size_stock || {};
-  const getSizeStock = (sizeName: string): number => {
-    if (sizeName in sizeStockMap) return Number(sizeStockMap[sizeName] ?? 0);
-    return Math.max(0, Math.floor(product.inventory.available_stock / 4));
-  };
 
   const handleOpenSizePicker = (e: React.MouseEvent) => {
     e.preventDefault();
@@ -162,8 +157,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, index = 0 }) 
             </div>
             <div className="grid grid-cols-4 gap-1.5">
               {STANDARD_SIZES.map((sz) => {
-                const st = getSizeStock(sz);
-                const soldOut = st <= 0;
+                const soldOut = isOutOfStock || !isSizeInStock(product, sz);
                 const shortLabel = SIZE_SHORT_LABELS[sz] || sz;
                 return (
                   <button

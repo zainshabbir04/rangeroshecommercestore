@@ -34,7 +34,7 @@ const PORT = Number(process.env.PORT || 3001);
 const JWT_SECRET = process.env.JWT_SECRET || 'rang-e-rosh-super-secret-jwt-key-change-in-production-2026';
 const ROOT_DIR = process.cwd();
 
-app.use(cors());
+app.use(cors({ origin: true, credentials: true }));
 app.use(express.json({ limit: '500mb' }));
 app.use(express.urlencoded({ limit: '500mb', extended: true }));
 
@@ -42,8 +42,21 @@ app.use(express.urlencoded({ limit: '500mb', extended: true }));
 const UPLOADS_DIR = path.join(ROOT_DIR, 'public', 'uploads');
 fs.mkdirSync(UPLOADS_DIR, { recursive: true });
 
-// Serve public static assets (including /assets and /uploads)
-app.use('/assets', express.static(path.join(ROOT_DIR, 'public', 'assets')));
+// Serve public static assets with long-term immutable caching for product images
+app.use(
+  '/assets/products',
+  express.static(path.join(ROOT_DIR, 'public', 'assets', 'products'), {
+    maxAge: '1y',
+    immutable: true,
+  })
+);
+app.use(
+  '/assets',
+  express.static(path.join(ROOT_DIR, 'public', 'assets'), {
+    maxAge: '1y',
+    immutable: true,
+  })
+);
 app.use('/uploads', express.static(UPLOADS_DIR));
 
 // Configure multer for image & video uploads (any video type & any video length)
@@ -80,6 +93,49 @@ const upload = multer({
   },
 });
 
+function computePublicStockStatus(available: number, threshold = 5): 'in_stock' | 'low_stock' | 'sold_out' {
+  if (available <= 0) return 'sold_out';
+  if (available <= threshold) return 'low_stock';
+  return 'in_stock';
+}
+
+function computePublicSizeStatus(qty: number, threshold = 5): 'in_stock' | 'low_stock' | 'sold_out' {
+  if (qty <= 0) return 'sold_out';
+  const perSizeLow = Math.max(1, Math.min(2, Math.floor(Math.max(1, threshold) / 2)));
+  return qty <= perSizeLow ? 'low_stock' : 'in_stock';
+}
+
+function toPublicExpressProduct(p: any) {
+  const threshold = Number(p.inventory?.low_stock_threshold ?? 5);
+  const avail = Number(p.inventory?.available_stock ?? 0);
+  const sizeStatus: Record<string, 'in_stock' | 'low_stock' | 'sold_out'> = {};
+  const publicVariants = (p.variants || []).map((v: any) => {
+    const qty = Number(p.inventory?.size_stock?.[v.size_label] ?? 0);
+    const st = computePublicSizeStatus(qty, threshold);
+    sizeStatus[v.size_label] = st;
+    return {
+      id: v.id,
+      product_id: p.id,
+      size_label: v.size_label,
+      color_label: v.color_label,
+      sku_suffix: v.sku_suffix,
+      variant_sku: `${p.sku}-${v.sku_suffix}`,
+      additional_price: Number(v.additional_price || 0),
+      is_available: qty > 0 ? 1 : 0,
+      stock_status: st,
+    };
+  });
+  return {
+    ...p,
+    variants: publicVariants,
+    inventory: {
+      stock_status: computePublicStockStatus(avail, threshold),
+      size_status: sizeStatus,
+      updated_at: p.inventory?.updated_at || p.updated_at,
+    },
+  };
+}
+
 // Helper to assemble an enriched product from pre-fetched rows (eliminates N+1 queries)
 function formatEnrichedProduct(prodRow: any, images: any[], variants: any[], inv: any) {
   const rawAvail = inv ? Number(inv.available_stock) : 0;
@@ -99,16 +155,22 @@ function formatEnrichedProduct(prodRow: any, images: any[], variants: any[], inv
       : Number(prodRow.regular_price);
 
   const sizes = [...STANDARD_SIZES];
-  const colors = Array.from(
-    new Set(
-      variants
-        .filter((v) => v.is_available && v.color_label && v.color_label.trim())
-        .map((v) => v.color_label.trim())
-    )
-  );
-  if (colors.length === 0 && prodRow.color_name) {
-    colors.push(prodRow.color_name);
-  }
+  const colorStr = String(prodRow.color_name || '').trim();
+  const colors = colorStr ? [colorStr] : ['Standard'];
+  const sizeStatus: Record<string, 'in_stock' | 'low_stock' | 'sold_out'> = {};
+  const enrichedVariants = variants.map((v: any) => {
+    const qty = Number(sizeStock[v.size_label] ?? 0);
+    const st = computePublicSizeStatus(qty, lowStockThreshold);
+    sizeStatus[v.size_label] = st;
+    return {
+      ...v,
+      product_id: Number(prodRow.id),
+      variant_sku: `${prodRow.sku}-${v.sku_suffix}`,
+      stock: qty,
+      is_available: qty > 0 ? 1 : 0,
+      stock_status: st,
+    };
+  });
 
   return {
     ...prodRow,
@@ -125,12 +187,13 @@ function formatEnrichedProduct(prodRow: any, images: any[], variants: any[], inv
     primary_image: images[0]?.image_url || '/assets/logo/rang-e-rosh-logo-v2.jpg',
     secondary_image: images[1]?.image_url || images[0]?.image_url || '/assets/logo/rang-e-rosh-logo-v2.jpg',
     images,
-    variants,
+    variants: enrichedVariants,
     sizes,
     colors,
     inventory: {
       available_stock: availableStock,
       size_stock: sizeStock,
+      size_status: sizeStatus,
       reserved_stock: reservedStock,
       sold_quantity: soldQuantity,
       low_stock_threshold: lowStockThreshold,
@@ -427,13 +490,65 @@ interface AuthenticatedRequest extends Request {
   };
 }
 
-function requireAdmin(req: AuthenticatedRequest, res: Response, next: NextFunction) {
-  const authHeader = req.headers.authorization;
-  if (!authHeader || !authHeader.startsWith('Bearer ')) {
-    res.status(401).json({ error: 'Authentication required. Please log in as Administrator.' });
-    return;
+const ADMIN_SESSION_COOKIE = 'rer_admin_session';
+const MIN_ADMIN_PASSWORD_LEN = 10;
+const RATE_LIMIT_MAX_ATTEMPTS = 5;
+const RATE_LIMIT_WINDOW_MS = 15 * 60 * 1000;
+const adminRateLimits = new Map<string, { attempts: number; windowStart: number; lockedUntil: number }>();
+
+function extractCookieToken(cookieHeader: string | undefined): string | null {
+  if (!cookieHeader) return null;
+  for (const part of cookieHeader.split(';')) {
+    const eq = part.indexOf('=');
+    if (eq === -1) continue;
+    if (part.slice(0, eq).trim() === ADMIN_SESSION_COOKIE) {
+      const val = part.slice(eq + 1).trim();
+      return val ? decodeURIComponent(val) : null;
+    }
   }
-  const token = authHeader.slice(7).trim();
+  return null;
+}
+
+function getExpressClientIp(req: Request): string {
+  const fwd = req.headers['x-forwarded-for'];
+  const raw = Array.isArray(fwd) ? fwd[0] : typeof fwd === 'string' ? fwd.split(',')[0] : req.ip;
+  return String(raw || '127.0.0.1').trim();
+}
+
+function checkExpressRateLimit(ip: string, action: string): { allowed: boolean; retryAfterSeconds: number } {
+  const key = `${ip}::${action}`;
+  const now = Date.now();
+  const entry = adminRateLimits.get(key);
+  if (!entry) return { allowed: true, retryAfterSeconds: 0 };
+  if (entry.lockedUntil > now) {
+    return { allowed: false, retryAfterSeconds: Math.max(1, Math.ceil((entry.lockedUntil - now) / 1000)) };
+  }
+  if (now - entry.windowStart > RATE_LIMIT_WINDOW_MS) {
+    adminRateLimits.delete(key);
+    return { allowed: true, retryAfterSeconds: 0 };
+  }
+  return { allowed: true, retryAfterSeconds: 0 };
+}
+
+function recordExpressAuthFailure(ip: string, action: string): { locked: boolean; retryAfterSeconds: number } {
+  const key = `${ip}::${action}`;
+  const now = Date.now();
+  const existing = adminRateLimits.get(key);
+  const attempts =
+    existing && now - existing.windowStart <= RATE_LIMIT_WINDOW_MS ? existing.attempts + 1 : 1;
+  const windowStart =
+    existing && now - existing.windowStart <= RATE_LIMIT_WINDOW_MS ? existing.windowStart : now;
+  const locked = attempts >= RATE_LIMIT_MAX_ATTEMPTS;
+  const lockedUntil = locked ? now + RATE_LIMIT_WINDOW_MS : 0;
+  adminRateLimits.set(key, { attempts, windowStart, lockedUntil });
+  return { locked, retryAfterSeconds: locked ? Math.ceil(RATE_LIMIT_WINDOW_MS / 1000) : 0 };
+}
+
+function requireAdmin(req: AuthenticatedRequest, res: Response, next: NextFunction) {
+  const cookieToken = extractCookieToken(req.headers.cookie);
+  const authHeader = req.headers.authorization;
+  const bearerToken = authHeader && authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
+  const token = cookieToken || bearerToken;
   if (!token) {
     res.status(401).json({ error: 'Authentication required. Please log in as Administrator.' });
     return;
@@ -548,7 +663,7 @@ app.get('/api/storefront/init', (_req: Request, res: Response) => {
     res.json({
       persisted: true,
       settings,
-      products,
+      products: products.map(toPublicExpressProduct),
       categories,
     });
   } catch (err: any) {
@@ -603,7 +718,7 @@ app.get('/api/products', (req: Request, res: Response) => {
       }
     }
 
-    res.json({ persisted: true, products });
+    res.json({ persisted: true, products: products.map(toPublicExpressProduct) });
   } catch (err: any) {
     res.status(500).json({ error: err.message || 'Failed to fetch products' });
   }
@@ -731,7 +846,11 @@ app.get('/api/products/:slugOrId', (req: Request, res: Response) => {
       .all(product.id) as any[];
     const relatedProducts = enrichProductsBatch(relatedRaw);
 
-    res.json({ persisted: true, product, relatedProducts });
+    res.json({
+      persisted: true,
+      product: toPublicExpressProduct(product),
+      relatedProducts: relatedProducts.map(toPublicExpressProduct),
+    });
   } catch (err: any) {
     res.status(500).json({ error: err.message || 'Failed to fetch product details' });
   }
@@ -842,10 +961,12 @@ app.post('/api/orders', (req: Request, res: Response) => {
         }
       }
 
-      // 2. Calculate pricing server-side
+      // 2. Calculate pricing server-side & resolve unique variant_id + variant_sku
       let subtotal = 0;
       const resolvedItems: Array<{
         product_id: number;
+        variant_id: number | null;
+        variant_sku: string;
         product_name: string;
         product_sku: string;
         product_image: string;
@@ -863,13 +984,27 @@ app.post('/api/orders', (req: Request, res: Response) => {
         const unitPrice = product.effective_price;
         const lineTotal = unitPrice * qty;
         subtotal += lineTotal;
+        const selSize = (item.selected_size || 'Medium').toString().trim();
+        const matchedVariant = (product.variants || []).find(
+          (v: any) => String(v.size_label || '').toLowerCase() === selSize.toLowerCase()
+        );
+        const suffix =
+          selSize === 'Small'
+            ? 'S'
+            : selSize === 'Medium'
+              ? 'M'
+              : selSize === 'Large'
+                ? 'L'
+                : 'XL';
 
         resolvedItems.push({
           product_id: pid,
+          variant_id: matchedVariant?.id ?? null,
+          variant_sku: matchedVariant?.variant_sku || `${product.sku}-${suffix}`,
           product_name: product.name,
           product_sku: product.sku,
           product_image: product.primary_image,
-          selected_size: (item.selected_size || product.fit || '').toString().trim(),
+          selected_size: selSize,
           selected_color: (item.selected_color || product.color_name || '').toString().trim(),
           unit_price: unitPrice,
           quantity: qty,
@@ -951,7 +1086,7 @@ app.post('/api/orders', (req: Request, res: Response) => {
         settings.store_name
       );
 
-      // 6. Insert Order row
+      // 6. Insert Order row (atomic stock deduction happens immediately inside BEGIN IMMEDIATE)
       const orderRes = db
         .prepare(
           `INSERT INTO orders (
@@ -959,7 +1094,7 @@ app.post('/api/orders', (req: Request, res: Response) => {
             shipping_address, city, order_notes, payment_method,
             subtotal, shipping_charges, total_amount, status,
             stock_deducted, stock_reserved, whatsapp_message
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 0, ?)`
         )
         .run(
           orderNumber,
@@ -975,25 +1110,25 @@ app.post('/api/orders', (req: Request, res: Response) => {
           shippingCharges,
           totalAmount,
           initialStatus,
-          autoConfirm ? 1 : 0,
-          autoConfirm ? 0 : 1,
           clientConfirmationMessage
         );
 
       const orderId = Number(orderRes.lastInsertRowid);
 
-      // 7. Insert Order Items
+      // 7. Insert Order Items with product_id + variant_id + variant_sku
       const insertOrderItem = db.prepare(
         `INSERT INTO order_items (
-          order_id, product_id, product_name, product_sku, product_image,
+          order_id, product_id, variant_id, variant_sku, product_name, product_sku, product_image,
           selected_size, selected_color, unit_price, quantity, line_total
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
       );
 
       for (const rItem of resolvedItems) {
         insertOrderItem.run(
           orderId,
           rItem.product_id,
+          rItem.variant_id,
+          rItem.variant_sku,
           rItem.product_name,
           rItem.product_sku,
           rItem.product_image,
@@ -1005,82 +1140,59 @@ app.post('/api/orders', (req: Request, res: Response) => {
         );
       }
 
-      // 8. Deduct stock immediately if autoConfirm is true, otherwise reserve stock
-      if (autoConfirm) {
-        for (const [pid, requestedQty] of qtyByProduct.entries()) {
-          const invRow = db
-            .prepare('SELECT available_stock, reserved_stock, sold_quantity, size_stock_json FROM inventory WHERE product_id = ?')
-            .get(pid) as any;
+      // 8. Atomically deduct per-size stock immediately inside the BEGIN IMMEDIATE transaction
+      for (const [pid, requestedQty] of qtyByProduct.entries()) {
+        const invRow = db
+          .prepare('SELECT available_stock, reserved_stock, sold_quantity, size_stock_json FROM inventory WHERE product_id = ?')
+          .get(pid) as any;
 
-          const prevAvail = Number(invRow.available_stock);
-          const prevRes = Number(invRow.reserved_stock);
-          const prevSold = Number(invRow.sold_quantity);
-          const sizeStock = parseSizeStock(invRow.size_stock_json, prevAvail);
+        const prevAvail = Number(invRow.available_stock);
+        const prevRes = Number(invRow.reserved_stock);
+        const prevSold = Number(invRow.sold_quantity);
+        const sizeStock = parseSizeStock(invRow.size_stock_json, prevAvail);
 
-          for (const oi of resolvedItems.filter((x) => x.product_id === pid)) {
-            const sz = String(oi.selected_size || 'Small').trim();
-            if (STANDARD_SIZES.includes(sz)) {
-              sizeStock[sz] = Math.max(0, (sizeStock[sz] ?? 0) - oi.quantity);
+        for (const oi of resolvedItems.filter((x) => x.product_id === pid)) {
+          const sz = String(oi.selected_size || 'Medium').trim();
+          if (STANDARD_SIZES.includes(sz)) {
+            const currentSizeStock = Number(sizeStock[sz] ?? 0);
+            if (currentSizeStock < oi.quantity) {
+              throw new Error(`Insufficient stock for "${oi.product_name}" (${sz}).`);
             }
+            const nextSizeStock = currentSizeStock - oi.quantity;
+            sizeStock[sz] = nextSizeStock;
+            db.prepare(
+              `UPDATE product_variants
+               SET stock = ?, is_available = ?
+               WHERE product_id = ? AND size_label = ?`
+            ).run(nextSizeStock, nextSizeStock > 0 ? 1 : 0, pid, sz);
           }
-
-          const newAvail = Object.values(sizeStock).reduce((sum, n) => sum + n, 0);
-          const newSold = prevSold + requestedQty;
-
-          db.prepare(
-            `UPDATE inventory
-             SET available_stock = ?, sold_quantity = ?, size_stock_json = ?, updated_at = datetime('now')
-             WHERE product_id = ?`
-          ).run(newAvail, newSold, JSON.stringify(sizeStock), pid);
-
-          db.prepare(
-            `INSERT INTO inventory_transactions (
-              product_id, order_id, change_type, quantity_delta,
-              previous_available, new_available, previous_reserved, new_reserved, note, performed_by
-            ) VALUES (?, ?, 'order_confirmed', ?, ?, ?, ?, ?, ?, ?)`
-          ).run(
-            pid,
-            orderId,
-            -requestedQty,
-            prevAvail,
-            newAvail,
-            prevRes,
-            prevRes,
-            `Order #${orderNumber} auto-confirmed — deducted ${requestedQty} unit(s)`,
-            cleanName
-          );
         }
-      } else {
-        for (const [pid, requestedQty] of qtyByProduct.entries()) {
-          const invRow = db
-            .prepare('SELECT available_stock, reserved_stock FROM inventory WHERE product_id = ?')
-            .get(pid) as { available_stock: number; reserved_stock: number };
 
-          const prevAvail = Number(invRow.available_stock);
-          const prevRes = Number(invRow.reserved_stock);
-          const newRes = prevRes + requestedQty;
+        const newAvail = Object.values(sizeStock).reduce((sum, n) => sum + n, 0);
+        const newSold = prevSold + requestedQty;
 
-          db.prepare(
-            `UPDATE inventory SET reserved_stock = ?, updated_at = datetime('now') WHERE product_id = ?`
-          ).run(newRes, pid);
+        db.prepare(
+          `UPDATE inventory
+           SET available_stock = ?, sold_quantity = ?, size_stock_json = ?, updated_at = datetime('now')
+           WHERE product_id = ?`
+        ).run(newAvail, newSold, JSON.stringify(sizeStock), pid);
 
-          db.prepare(
-            `INSERT INTO inventory_transactions (
-              product_id, order_id, change_type, quantity_delta,
-              previous_available, new_available, previous_reserved, new_reserved, note, performed_by
-            ) VALUES (?, ?, 'order_reserved', ?, ?, ?, ?, ?, ?, ?)`
-          ).run(
-            pid,
-            orderId,
-            requestedQty,
-            prevAvail,
-            prevAvail,
-            prevRes,
-            newRes,
-            `Reserved ${requestedQty} unit(s) for Pending Order #${orderNumber}`,
-            cleanName
-          );
-        }
+        db.prepare(
+          `INSERT INTO inventory_transactions (
+            product_id, order_id, change_type, quantity_delta,
+            previous_available, new_available, previous_reserved, new_reserved, note, performed_by
+          ) VALUES (?, ?, 'order_placed', ?, ?, ?, ?, ?, ?, ?)`
+        ).run(
+          pid,
+          orderId,
+          -requestedQty,
+          prevAvail,
+          newAvail,
+          prevRes,
+          prevRes,
+          `Order #${orderNumber} placed — atomically deducted ${requestedQty} unit(s)`,
+          cleanName
+        );
       }
 
       recalculateCustomerTotals(customerId);
@@ -1205,8 +1317,27 @@ app.post('/api/newsletter', (req: Request, res: Response) => {
 // ADMIN AUTHENTICATION ENDPOINTS
 // ============================================================================
 
+app.post('/api/admin/logout', (req: Request, res: Response) => {
+  const isSecure = req.secure || req.headers['x-forwarded-proto'] === 'https';
+  res.setHeader(
+    'Set-Cookie',
+    `${ADMIN_SESSION_COOKIE}=; HttpOnly; ${isSecure ? 'Secure; ' : ''}SameSite=Lax; Path=/; Max-Age=0`
+  );
+  res.json({ ok: true, message: 'Signed out.' });
+});
+
 app.post('/api/admin/login', (req: Request, res: Response) => {
   try {
+    const clientIp = getExpressClientIp(req);
+    const rate = checkExpressRateLimit(clientIp, 'login');
+    if (!rate.allowed) {
+      res.setHeader('Retry-After', String(rate.retryAfterSeconds));
+      res.status(429).json({
+        error: `Too many failed login attempts. Please try again in ${Math.max(1, Math.ceil(rate.retryAfterSeconds / 60))} minute(s).`,
+      });
+      return;
+    }
+
     const { email, password } = req.body;
     if (!email || !password) {
       res.status(400).json({ error: 'Email and password are required.' });
@@ -1222,10 +1353,19 @@ app.post('/api/admin/login', (req: Request, res: Response) => {
     );
 
     if (!adminRow || !isValidPassword) {
+      const fail = recordExpressAuthFailure(clientIp, 'login');
+      if (fail.locked) {
+        res.setHeader('Retry-After', String(fail.retryAfterSeconds));
+        res.status(429).json({
+          error: 'Too many failed login attempts. Account login is locked for 15 minutes.',
+        });
+        return;
+      }
       res.status(401).json({ error: 'Invalid admin email or password.' });
       return;
     }
 
+    adminRateLimits.delete(`${clientIp}::login`);
     db.prepare("UPDATE admin_users SET last_login_at = datetime('now') WHERE id = ?").run(adminRow.id);
 
     const payload = {
@@ -1236,6 +1376,11 @@ app.post('/api/admin/login', (req: Request, res: Response) => {
     };
 
     const token = jwt.sign(payload, JWT_SECRET, { expiresIn: '7d' });
+    const isSecure = req.secure || req.headers['x-forwarded-proto'] === 'https';
+    res.setHeader(
+      'Set-Cookie',
+      `${ADMIN_SESSION_COOKIE}=${encodeURIComponent(token)}; HttpOnly; ${isSecure ? 'Secure; ' : ''}SameSite=Lax; Path=/; Max-Age=604800`
+    );
 
     res.json({
       token,
@@ -1252,21 +1397,36 @@ app.get('/api/admin/me', requireAdmin, (req: AuthenticatedRequest, res: Response
 
 app.post('/api/admin/change-password', (req: Request, res: Response) => {
   try {
+    const clientIp = getExpressClientIp(req);
+    const rate = checkExpressRateLimit(clientIp, 'change_password');
+    if (!rate.allowed) {
+      res.setHeader('Retry-After', String(rate.retryAfterSeconds));
+      res.status(429).json({
+        error: `Too many failed password change attempts. Please try again in ${Math.max(1, Math.ceil(rate.retryAfterSeconds / 60))} minute(s).`,
+      });
+      return;
+    }
+
     const { email, current_password, new_password } = req.body || {};
     if (!current_password || !new_password) {
       res.status(400).json({ error: 'Current password and new password are required.' });
       return;
     }
-    if (String(new_password).trim().length < 6) {
-      res.status(400).json({ error: 'New password must be at least 6 characters long.' });
+    if (String(new_password).trim().length < MIN_ADMIN_PASSWORD_LEN) {
+      res.status(400).json({
+        error: `New password must be at least ${MIN_ADMIN_PASSWORD_LEN} characters long.`,
+      });
       return;
     }
 
     let targetEmail = email ? String(email).trim().toLowerCase() : '';
+    const cookieToken = extractCookieToken(req.headers.cookie);
     const authHeader = req.headers.authorization;
-    if (!targetEmail && authHeader && authHeader.startsWith('Bearer ')) {
+    const rawToken =
+      cookieToken || (authHeader && authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '');
+    if (!targetEmail && rawToken) {
       try {
-        const decoded = jwt.verify(authHeader.slice(7), JWT_SECRET) as { email?: string };
+        const decoded = jwt.verify(rawToken, JWT_SECRET) as { email?: string };
         if (decoded?.email) targetEmail = decoded.email.trim().toLowerCase();
       } catch {
         // ignore invalid token here; require explicit email below
@@ -1283,6 +1443,7 @@ app.post('/api/admin/change-password', (req: Request, res: Response) => {
       .get(targetEmail) as any;
 
     if (!adminRow) {
+      recordExpressAuthFailure(clientIp, 'change_password');
       res.status(404).json({ error: 'Admin account not found for that email address.' });
       return;
     }
@@ -1290,10 +1451,19 @@ app.post('/api/admin/change-password', (req: Request, res: Response) => {
     const isValidCurrent = bcrypt.compareSync(String(current_password), adminRow.password_hash);
 
     if (!isValidCurrent) {
+      const fail = recordExpressAuthFailure(clientIp, 'change_password');
+      if (fail.locked) {
+        res.setHeader('Retry-After', String(fail.retryAfterSeconds));
+        res.status(429).json({
+          error: 'Too many failed password change attempts. Please try again in 15 minutes.',
+        });
+        return;
+      }
       res.status(401).json({ error: 'Current password is incorrect.' });
       return;
     }
 
+    adminRateLimits.delete(`${clientIp}::change_password`);
     const newHash = bcrypt.hashSync(String(new_password).trim(), 10);
     db.prepare('UPDATE admin_users SET password_hash = ? WHERE id = ?').run(newHash, adminRow.id);
 

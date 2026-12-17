@@ -48,10 +48,10 @@ export const AdminLoginPage: React.FC = () => {
     e.preventDefault();
     setCpFeedback(null);
 
-    if (newPassword.trim().length < 6) {
+    if (newPassword.trim().length < 10) {
       setCpFeedback({
         type: 'error',
-        text: 'New password must be at least 6 characters long.',
+        text: 'New password must be at least 10 characters long.',
       });
       return;
     }
@@ -251,9 +251,10 @@ export const AdminLoginPage: React.FC = () => {
                   <input
                     type="password"
                     required
+                    minLength={10}
                     value={newPassword}
                     onChange={(e) => setNewPassword(e.target.value)}
-                    placeholder="Enter new password (min 6 chars)"
+                    placeholder="Enter new password (min 10 chars)"
                     className="w-full pl-10 pr-4 py-2.5 bg-white border border-[#E5D9C5] rounded-xs text-sm focus:outline-none focus:border-[#3A1042]"
                   />
                 </div>
