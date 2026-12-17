@@ -201,7 +201,7 @@ export const CheckoutPage: React.FC = () => {
           ...(createdOrder.items || []).map(
             (i) => `• ${i.quantity}x *${i.product_name}* (${i.selected_size || 'Standard'})`
           ),
-          `Total: *PKR ${Number(createdOrder.total_amount || 0).toLocaleString('en-PK')}* (${createdOrder.payment_method})`,
+          `Total: *Rs ${Math.round(Number(createdOrder.total_amount || 0)).toLocaleString('en-PK')}* (${createdOrder.payment_method})`,
           `Name: ${createdOrder.customer_name}`,
           `City: ${createdOrder.city}`,
           `Please confirm my order.`,

@@ -106,9 +106,9 @@ const SEED_PRODUCTS: Product[] = [
     name: 'ANNA',
     collection_name: 'Rang e Rosh Pret Collection',
     category: '2-Piece Stitched Suit',
-    regular_price: 7490,
-    discounted_price: null,
-    effective_price: 7490,
+    regular_price: 4999,
+    discounted_price: 3499,
+    effective_price: 3499,
     overview:
       'ANNA from the Rang e Rosh collection features an embroidered shirt paired with a plain-dyed trouser. The intricate light-toned embroidery adds a refined, elegant touch to the rich black Premium Cambric Fabric, complemented by the understated simplicity of the trouser for a beautifully balanced ensemble.',
     product_type_detail: '2-Piece Stitched Suit (Shirt + Trouser)',
@@ -154,9 +154,9 @@ const SEED_PRODUCTS: Product[] = [
     name: 'HAZEL',
     collection_name: 'Rang e Rosh Pret Collection',
     category: '2-Piece Stitched Suit',
-    regular_price: 7490,
-    discounted_price: null,
-    effective_price: 7490,
+    regular_price: 4999,
+    discounted_price: 3499,
+    effective_price: 3499,
     overview:
       'Hazel is a beautifully crafted ensemble that brings together timeless elegance and contemporary charm. Featuring intricate embroidery on a Premium Cambric Fabric shirt, this sophisticated design is paired with a plain-dyed trouser for a graceful, effortlessly coordinated look. Thoughtful detailing and Premium Cambric Fabric add depth and character, making Hazel a perfect choice for women who appreciate understated luxury, everyday comfort, and refined style.',
     product_type_detail: '2-Piece Stitched Suit (Shirt + Trouser)',
@@ -202,9 +202,9 @@ const SEED_PRODUCTS: Product[] = [
     name: 'OLIVIA',
     collection_name: 'Rang e Rosh Pret Collection',
     category: '2-Piece Stitched Suit',
-    regular_price: 8999,
-    discounted_price: null,
-    effective_price: 8999,
+    regular_price: 4999,
+    discounted_price: 3499,
+    effective_price: 3499,
     overview:
       'OLIVIA from the Rang e Rosh Pret collection is a sophisticated 2-piece stitched ensemble in a rich olive green tone. Adorned with delicate floral embroidery in vibrant shades of magenta, teal, blue, and gold threadwork, this suit pairs an intricately detailed shirt with matching embroidered straight trousers for an effortless, regal look.',
     product_type_detail: '2-Piece Stitched Suit (Shirt + Trouser)',
@@ -250,9 +250,9 @@ const SEED_PRODUCTS: Product[] = [
     name: 'ORCHID',
     collection_name: 'Rang e Rosh Pret Collection',
     category: '2-Piece Stitched Suit',
-    regular_price: 11450,
-    discounted_price: null,
-    effective_price: 11450,
+    regular_price: 4999,
+    discounted_price: 3499,
+    effective_price: 3499,
     overview:
       'ORCHID from the Rang e Rosh Pret collection is a regal 2-piece stitched suit presented in a deep plum purple tone. Accented with delicate floral thread embroidery and refined schiffli cutwork detailing along the sleeves and scalloped trouser hem, this ensemble blends traditional elegance with fluid modern tailoring.',
     product_type_detail: '2-Piece Stitched Suit (Kameez / Long Shirt + Straight Trouser)',
@@ -298,9 +298,9 @@ const SEED_PRODUCTS: Product[] = [
     name: 'SABZ',
     collection_name: 'Rang e Rosh Pret Collection',
     category: '2-Piece Stitched Suit',
-    regular_price: 8450,
-    discounted_price: null,
-    effective_price: 8450,
+    regular_price: 5429,
+    discounted_price: 3799,
+    effective_price: 3799,
     overview:
       'SABZ from the Rang e Rosh Pret collection is a luxurious 2-piece stitched ensemble in a rich jewel-toned emerald green. Showcasing delicate antique gold tilla and tonal threadwork along the neckline, sleeves, and hem, this suit pairs an elongated straight-cut tunic with matching trousers for a regal, sophisticated statement.',
     product_type_detail: '2-Piece Stitched Suit (Long Shirt + Straight Trouser)',
@@ -346,9 +346,9 @@ const SEED_PRODUCTS: Product[] = [
     name: 'ZAYNA',
     collection_name: 'Rang e Rosh Pret Collection',
     category: '2-Piece Stitched Suit',
-    regular_price: 4700,
-    discounted_price: null,
-    effective_price: 4700,
+    regular_price: 4999,
+    discounted_price: 3499,
+    effective_price: 3499,
     overview:
       'ZAYNA from the Rang e Rosh collection is a vibrant 2-piece stitched suit crafted in a warm mustard-yellow shade. Featuring traditional embroidered motifs scattered across the shirt and intricate geometric-floral border artwork on wide statement sleeves and trousers, this ensemble strikes a perfect balance between timeless heritage and modern comfort.',
     product_type_detail: '2-Piece Stitched Suit (Shirt + Trouser)',
@@ -394,8 +394,8 @@ const SEED_PRODUCTS: Product[] = [
     name: 'ARABIC',
     collection_name: 'Rang e Rosh Pret Collection',
     category: '2-Piece Stitched Suit',
-    regular_price: 3499,
-    discounted_price: null,
+    regular_price: 4999,
+    discounted_price: 3499,
     effective_price: 3499,
     overview:
       'Elevate your ready-to-wear wardrobe with ARABIC from the Rang e Rosh Pret Collection. Designed in a deep midnight-navy hue, this 2-piece stitched ensemble pairs a flowing, relaxed ankle-length kurta anchored by bold white floral embroidery across the neckline and chest with a matching plain-dyed trouser.',
@@ -442,8 +442,8 @@ const SEED_PRODUCTS: Product[] = [
     name: 'CIEL',
     collection_name: 'Rang e Rosh Pret Collection',
     category: '2-Piece Stitched Suit',
-    regular_price: 3499,
-    discounted_price: null,
+    regular_price: 4999,
+    discounted_price: 3499,
     effective_price: 3499,
     overview:
       'Elevate your everyday wardrobe with CIEL from the Rang e Rosh Pret Collection. Designed in a rich midnight-navy, this 2-piece ready-to-wear stitched suit pairs a timeless, straight-cut embroidered kurta with delicate white floral threadwork and matching straight-leg trousers for an effortlessly refined look.',
@@ -490,8 +490,8 @@ const SEED_PRODUCTS: Product[] = [
     name: 'GREEN GLAZE',
     collection_name: 'Rang e Rosh Pret Collection',
     category: '2-Piece Stitched Suit',
-    regular_price: 3499,
-    discounted_price: null,
+    regular_price: 4999,
+    discounted_price: 3499,
     effective_price: 3499,
     overview:
       'Make a refined statement with GREEN GLAZE from the Rang e Rosh Pret Collection. Crafted in a rich olive-green hue, this 2-piece ready-to-wear stitched suit pairs a structured straight-cut kurta with matching wide-leg trousers, elevated by intricate tonal and light-champagne embroidery.',
@@ -780,7 +780,7 @@ export const fallbackStore = {
       `Assalam-o-Alaikum *${settings.store_name}*!`,
       `I placed Order *#${orderNumber}*`,
       shortItems,
-      `Total: *PKR ${totalAmount.toLocaleString('en-PK')}* (${payload.payment_method || 'Cash on Delivery (COD)'})`,
+      `Total: *Rs ${Math.round(totalAmount).toLocaleString('en-PK')}* (${payload.payment_method || 'Cash on Delivery (COD)'})`,
       `Name: ${payload.customer_name}`,
       `City: ${payload.city}`,
       `Please confirm my order.`,
@@ -789,7 +789,7 @@ export const fallbackStore = {
     const detailedItemsLines = resolvedItems
       .map(
         (i: any, idx: number) =>
-          `${idx + 1}. *${i.product_name}* (${i.selected_size}${i.selected_color ? ` • ${i.selected_color}` : ''})\n   Qty: ${i.quantity} × PKR ${i.unit_price.toLocaleString('en-PK')} = *PKR ${i.line_total.toLocaleString('en-PK')}*`
+          `${idx + 1}. *${i.product_name}* (${i.selected_size}${i.selected_color ? ` • ${i.selected_color}` : ''})\n   Qty: ${i.quantity} × Rs ${Math.round(i.unit_price).toLocaleString('en-PK')} = *Rs ${Math.round(i.line_total).toLocaleString('en-PK')}*`
       )
       .join('\n\n');
 
@@ -808,9 +808,9 @@ export const fallbackStore = {
       `👗 *PRODUCT & ORDER DETAILS*`,
       detailedItemsLines,
       ``,
-      `• Subtotal: PKR ${subtotal.toLocaleString('en-PK')}`,
-      `• Delivery: ${shipping === 0 ? 'FREE' : `PKR ${shipping.toLocaleString('en-PK')}`}`,
-      `💰 *Total Payable: PKR ${totalAmount.toLocaleString('en-PK')}*`,
+      `• Subtotal: Rs ${Math.round(subtotal).toLocaleString('en-PK')}`,
+      `• Delivery: ${shipping === 0 ? 'FREE' : `Rs ${Math.round(shipping).toLocaleString('en-PK')}`}`,
+      `💰 *Total Payable: Rs ${Math.round(totalAmount).toLocaleString('en-PK')}*`,
       ``,
       `📍 *DELIVERY DETAILS*`,
       `• Name: ${payload.customer_name}`,

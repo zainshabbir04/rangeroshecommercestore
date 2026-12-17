@@ -1,9 +1,9 @@
 import React, { useState, useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { X, ShoppingBag, Check, Plus, Minus, ArrowRight } from 'lucide-react';
+import { X, ShoppingBag, Check, Plus, Minus, ArrowRight, Star } from 'lucide-react';
 import { useStore } from '../../context/StoreContext';
 import { useCart } from '../../context/CartContext';
-import { formatPrice } from '../../services/api';
+import { formatPrice, getProductPricing } from '../../utils/pricing';
 import { STANDARD_SIZES } from '../../types';
 
 export const QuickViewModal: React.FC = () => {
@@ -47,6 +47,7 @@ export const QuickViewModal: React.FC = () => {
     : quickViewProduct.inventory.available_stock;
   const isOutOfStock = quickViewProduct.inventory.available_stock <= 0 || selectedSizeStock <= 0;
   const maxStock = selectedSizeStock;
+  const { salePrice, originalPrice, savePercent } = getProductPricing(quickViewProduct);
 
   const handleAdd = (buyNow = false) => {
     const res = addToCart(
@@ -130,18 +131,41 @@ export const QuickViewModal: React.FC = () => {
                 {quickViewProduct.name}
               </h2>
               <p className="text-xs text-[#161F33]/60 mt-0.5">SKU: {quickViewProduct.sku}</p>
+              {Number(quickViewProduct.review_count || 0) > 0 && (
+                <div className="flex items-center gap-1 mt-1.5">
+                  {[1, 2, 3, 4, 5].map((s) => (
+                    <Star
+                      key={s}
+                      className={`w-3.5 h-3.5 ${
+                        s <= Math.round(Number(quickViewProduct.average_rating || 0))
+                          ? 'fill-[#F59E0B] text-[#F59E0B]'
+                          : 'text-gray-300'
+                      }`}
+                    />
+                  ))}
+                  <span className="text-xs text-[#161F33]/75 font-medium ml-0.5">
+                    {Number(quickViewProduct.average_rating || 0).toFixed(1)} (
+                    {Number(quickViewProduct.review_count)}{' '}
+                    {Number(quickViewProduct.review_count) === 1 ? 'review' : 'reviews'})
+                  </span>
+                </div>
+              )}
             </div>
 
-            <div className="flex items-center gap-3">
+            <div className="flex items-center gap-2.5 flex-wrap">
               <span className="text-2xl font-semibold text-[#3A1042]">
-                {formatPrice(quickViewProduct.effective_price)}
+                {formatPrice(salePrice)}
               </span>
-              {quickViewProduct.discounted_price &&
-                quickViewProduct.discounted_price < quickViewProduct.regular_price && (
-                  <span className="text-sm text-gray-400 line-through">
-                    {formatPrice(quickViewProduct.regular_price)}
-                  </span>
-                )}
+              {originalPrice > salePrice && (
+                <span className="text-sm text-gray-400 line-through">
+                  {formatPrice(originalPrice)}
+                </span>
+              )}
+              {savePercent > 0 && (
+                <span className="px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider bg-[#C92A2A] text-white rounded-xs">
+                  SAVE {savePercent}%
+                </span>
+              )}
               <span
                 className={`ml-auto px-2.5 py-0.5 text-[11px] font-semibold uppercase tracking-wider rounded-xs ${
                   isOutOfStock
@@ -149,7 +173,7 @@ export const QuickViewModal: React.FC = () => {
                     : 'bg-[#2E6F73]/15 text-[#2E6F73]'
                 }`}
               >
-                {isOutOfStock ? 'Out of Stock' : 'In Stock'}
+                {isOutOfStock ? 'Sold Out' : 'In Stock'}
               </span>
             </div>
 

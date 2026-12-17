@@ -31,7 +31,7 @@ function buildShortOrderMessage(ord: Order): string {
     `Assalam-o-Alaikum *Rang e Rosh*!`,
     `I placed Order *#${ord.order_number}*`,
     shortItems,
-    `Total: *PKR ${Number(ord.total_amount || 0).toLocaleString('en-PK')}* (${ord.payment_method})`,
+    `Total: *Rs ${Math.round(Number(ord.total_amount || 0)).toLocaleString('en-PK')}* (${ord.payment_method})`,
     `Name: ${ord.customer_name}`,
     `City: ${ord.city}`,
     `Please confirm my order.`,

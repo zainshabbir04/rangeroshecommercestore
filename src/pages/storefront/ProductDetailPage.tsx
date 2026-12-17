@@ -22,8 +22,9 @@ import {
   Palette,
   ChevronDown,
 } from 'lucide-react';
-import { Product, STANDARD_SIZES } from '../../types';
+import { Product, ReviewSummary, STANDARD_SIZES } from '../../types';
 import { api } from '../../services/api';
+import { formatPrice, getProductPricing } from '../../utils/pricing';
 import { useCart } from '../../context/CartContext';
 import { useStore } from '../../context/StoreContext';
 import { ProductCard } from '../../components/storefront/ProductCard';
@@ -32,72 +33,35 @@ import { ProductReviewsSection } from '../../components/storefront/ProductReview
 import { trackMetaEvent } from '../../lib/trackMetaEvent';
 import { ttqTrack } from '../../lib/tiktokPixel';
 
-const PRODUCT_META_LOOKUP: Record<
-  string,
-  { fullTitle: string; rating: string; comparePrice: number; savePercent: number }
-> = {
+const PRODUCT_META_LOOKUP: Record<string, { fullTitle: string }> = {
   anna: {
     fullTitle: 'Anna Black 2Pc - Stitched Embroidered Dress',
-    rating: '4.8',
-    comparePrice: 10500,
-    savePercent: 29,
   },
   hazel: {
     fullTitle: 'Hazel Red 2Pc - Stitched Embroidered Dress',
-    rating: '4.7',
-    comparePrice: 10500,
-    savePercent: 29,
   },
   olivia: {
     fullTitle: 'Olivia Green 2Pc - Stitched Embroidered Dress',
-    rating: '4.9',
-    comparePrice: 12500,
-    savePercent: 28,
   },
   orchid: {
     fullTitle: 'Orchid Purple 2Pc - Stitched Embroidered Dress',
-    rating: '4.9',
-    comparePrice: 15990,
-    savePercent: 28,
   },
   sabz: {
     fullTitle: 'Sabz Emerald 2Pc - Stitched Embroidered Dress',
-    rating: '4.8',
-    comparePrice: 11990,
-    savePercent: 30,
   },
   zayna: {
     fullTitle: 'Zayna Mustard 2Pc - Stitched Embroidered Cambric Dress',
-    rating: '4.7',
-    comparePrice: 6990,
-    savePercent: 33,
   },
   arabic: {
     fullTitle: 'Arabic Midnight Navy 2Pc - Stitched Embroidered Dress',
-    rating: '4.9',
-    comparePrice: 5499,
-    savePercent: 36,
   },
   ciel: {
     fullTitle: 'Ciel Midnight Navy 2Pc - Stitched Embroidered Dress',
-    rating: '4.8',
-    comparePrice: 5499,
-    savePercent: 36,
   },
   'green-glaze': {
     fullTitle: 'Green Glaze Olive 2Pc - Stitched Embroidered Dress',
-    rating: '4.9',
-    comparePrice: 5499,
-    savePercent: 36,
   },
 };
-
-function formatRsPrice(amount: number): string {
-  return `Rs.${Number(amount || 0).toLocaleString('en-PK', {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  })}`;
-}
 
 export const ProductDetailPage: React.FC = () => {
   const { slug } = useParams<{ slug: string }>();
@@ -107,6 +71,11 @@ export const ProductDetailPage: React.FC = () => {
 
   const [product, setProduct] = useState<Product | null>(null);
   const [relatedProducts, setRelatedProducts] = useState<Product[]>([]);
+  const [reviewSummary, setReviewSummary] = useState<ReviewSummary>({
+    average_rating: 0,
+    review_count: 0,
+    rating_counts: { 5: 0, 4: 0, 3: 0, 2: 0, 1: 0 },
+  });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -135,6 +104,11 @@ export const ProductDetailPage: React.FC = () => {
           res.product;
         setProduct(syncedProd);
         setRelatedProducts(res.relatedProducts);
+        setReviewSummary({
+          average_rating: Number(res.product.average_rating ?? syncedProd.average_rating ?? 0),
+          review_count: Number(res.product.review_count ?? syncedProd.review_count ?? 0),
+          rating_counts: { 5: 0, 4: 0, 3: 0, 2: 0, 1: 0 },
+        });
         setActiveMediaIndex(0);
         setShowVideo(false);
         const sizeStockMap = syncedProd.inventory.size_stock || {};
@@ -251,19 +225,8 @@ export const ProductDetailPage: React.FC = () => {
     meta && isDefaultName
       ? meta.fullTitle
       : `${product.name} ${product.color_name ? product.color_name.split(' ')[0] : ''} 2Pc - Stitched Embroidered Dress`;
-  const ratingValue = meta?.rating || '4.8';
 
-  const compareAtPrice =
-    product.discounted_price !== null &&
-    product.discounted_price > 0 &&
-    product.discounted_price < product.regular_price
-      ? product.regular_price
-      : meta?.comparePrice || Math.round((product.effective_price * 1.3) / 100) * 100;
-
-  const savePercent =
-    compareAtPrice > product.effective_price
-      ? Math.round(((compareAtPrice - product.effective_price) / compareAtPrice) * 100)
-      : meta?.savePercent || 25;
+  const { salePrice, originalPrice, savePercent } = getProductPricing(product);
 
   const images =
     product.images.length > 0
@@ -295,7 +258,7 @@ export const ProductDetailPage: React.FC = () => {
   };
 
   const whatsappInquiryMsg = encodeURIComponent(
-    `Assalam-o-Alaikum Rang e Rosh! I would like to inquire about *${fullDescriptiveTitle}* (SKU: ${product.sku}, Size: ${selectedSize || 'Medium'}, Price: ${formatRsPrice(product.effective_price)}).`
+    `Assalam-o-Alaikum Rang e Rosh! I would like to inquire about *${fullDescriptiveTitle}* (SKU: ${product.sku}, Size: ${selectedSize || 'Medium'}, Price: ${formatPrice(salePrice)}).`
   );
   const whatsappClean = settings?.whatsapp_clean || '923130888048';
 
@@ -371,12 +334,14 @@ export const ProductDetailPage: React.FC = () => {
             </p>
           </div>
 
-          {/* Right Side of Top Banner: Price, Save Badge & 5-Star Rating */}
+          {/* Right Side of Top Banner: Price, Save Badge & Real Rating (only if approved reviews exist) */}
           <div className="flex flex-wrap lg:flex-col lg:items-end justify-between gap-3 pt-3 lg:pt-0 border-t lg:border-t-0 border-white/15 shrink-0">
             <div className="flex items-center gap-2.5">
-              <span className="save-badge-animated px-3 py-1 rounded-full bg-[#C92A2A] text-white text-xs font-extrabold uppercase tracking-wider">
-                SAVE {savePercent}%
-              </span>
+              {savePercent > 0 && (
+                <span className="save-badge-animated px-3 py-1 rounded-full bg-[#C92A2A] text-white text-xs font-extrabold uppercase tracking-wider">
+                  SAVE {savePercent}%
+                </span>
+              )}
               <span
                 className={`px-3 py-1 rounded-full text-xs font-bold uppercase tracking-wider border ${
                   isOutOfStock
@@ -390,23 +355,36 @@ export const ProductDetailPage: React.FC = () => {
 
             <div className="flex items-baseline gap-2.5">
               <span className="font-serif-editorial text-2xl sm:text-3xl font-bold text-[#F7E3B5]">
-                {formatRsPrice(product.effective_price)}
+                {formatPrice(salePrice)}
               </span>
-              {compareAtPrice > product.effective_price && (
+              {originalPrice > salePrice && (
                 <span className="text-sm text-white/55 line-through">
-                  {formatRsPrice(compareAtPrice)}
+                  {formatPrice(originalPrice)}
                 </span>
               )}
             </div>
 
-            <div className="flex items-center gap-1">
-              {[1, 2, 3, 4, 5].map((s) => (
-                <Star key={s} className="w-3.5 h-3.5 fill-[#F59E0B] text-[#F59E0B]" />
-              ))}
-              <span className="text-xs text-[#FAF6F0]/85 font-semibold ml-1">
-                ({ratingValue} / 5.0 Customer Rating)
-              </span>
-            </div>
+            {reviewSummary.review_count > 0 && (
+              <a
+                href="#customer-reviews"
+                className="flex items-center gap-1 hover:opacity-90 transition-opacity"
+              >
+                {[1, 2, 3, 4, 5].map((s) => (
+                  <Star
+                    key={s}
+                    className={`w-3.5 h-3.5 ${
+                      s <= Math.round(reviewSummary.average_rating)
+                        ? 'fill-[#F59E0B] text-[#F59E0B]'
+                        : 'text-white/30'
+                    }`}
+                  />
+                ))}
+                <span className="text-xs text-[#FAF6F0]/90 font-semibold ml-1">
+                  {reviewSummary.average_rating.toFixed(1)} ({reviewSummary.review_count}{' '}
+                  {reviewSummary.review_count === 1 ? 'review' : 'reviews'})
+                </span>
+              </a>
+            )}
           </div>
         </div>
       </div>
@@ -590,7 +568,7 @@ export const ProductDetailPage: React.FC = () => {
                     {/* Top Overlay Title Pill on Image */}
                     <div className="absolute top-3 left-3 right-3 flex items-center justify-between gap-2 pointer-events-none">
                       <span className="px-3 py-1 rounded-full bg-[#200626]/85 border border-[#D8B572]/60 backdrop-blur-xs text-[#F7E3B5] text-[11px] font-bold tracking-wider uppercase truncate">
-                        {product.name} • {formatRsPrice(product.effective_price)}
+                        {product.name} • {formatPrice(salePrice)}
                       </span>
                       <span className="px-2.5 py-1 rounded-full bg-[#161F33]/80 text-white text-[11px] font-semibold">
                         {activeMediaIndex + 1} / {images.length}
@@ -864,7 +842,7 @@ export const ProductDetailPage: React.FC = () => {
       </div>
 
       {/* 3. CUSTOMER REVIEWS & RATINGS SECTION */}
-      <ProductReviewsSection product={product} />
+      <ProductReviewsSection product={product} onSummaryChange={setReviewSummary} />
 
       {/* 4. RELATED PRODUCTS SECTION */}
       {relatedProducts.length > 0 && (

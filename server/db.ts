@@ -118,6 +118,15 @@ export function initializeDatabase(): void {
     }
   }
 
+  // Safe migration: ensure product_reviews table has photo_url and status moderation columns
+  const revCols = db.prepare(`PRAGMA table_info(product_reviews)`).all() as Array<{ name: string }>;
+  if (!revCols.some((c) => c.name === 'photo_url')) {
+    db.exec(`ALTER TABLE product_reviews ADD COLUMN photo_url TEXT DEFAULT NULL;`);
+  }
+  if (!revCols.some((c) => c.name === 'status')) {
+    db.exec(`ALTER TABLE product_reviews ADD COLUMN status TEXT NOT NULL DEFAULT 'pending';`);
+  }
+
   // Ensure secondary performance indexes exist on both new and migrated databases
   db.exec(`
     CREATE INDEX IF NOT EXISTS idx_products_sort_order ON products(sort_order ASC, id ASC);
@@ -131,6 +140,7 @@ export function initializeDatabase(): void {
     CREATE INDEX IF NOT EXISTS idx_orders_customer_phone ON orders(customer_phone);
     CREATE INDEX IF NOT EXISTS idx_order_items_order_id ON order_items(order_id);
     CREATE INDEX IF NOT EXISTS idx_product_reviews_slug ON product_reviews(product_slug);
+    CREATE INDEX IF NOT EXISTS idx_product_reviews_slug_status ON product_reviews(product_slug, status, created_at DESC);
   `);
 
   // Sync original logo and product images/videos to public/assets non-destructively

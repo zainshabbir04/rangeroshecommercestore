@@ -27,7 +27,7 @@ function buildDetailedClientWhatsappMessage(ord: Order): string {
   const itemLines = (ord.items || [])
     .map(
       (it, idx) =>
-        `${idx + 1}. *${it.product_name}* (${it.selected_size || 'Small'}${it.selected_color ? ` • ${it.selected_color}` : ''})\n   SKU: ${it.product_sku} | Qty: ${it.quantity} × PKR ${Number(it.unit_price || 0).toLocaleString('en-PK')} = *PKR ${Number(it.line_total || 0).toLocaleString('en-PK')}*`
+        `${idx + 1}. *${it.product_name}* (${it.selected_size || 'Small'}${it.selected_color ? ` • ${it.selected_color}` : ''})\n   SKU: ${it.product_sku} | Qty: ${it.quantity} × Rs ${Math.round(Number(it.unit_price || 0)).toLocaleString('en-PK')} = *Rs ${Math.round(Number(it.line_total || 0)).toLocaleString('en-PK')}*`
     )
     .join('\n\n');
 
@@ -46,9 +46,9 @@ function buildDetailedClientWhatsappMessage(ord: Order): string {
     `👗 *PRODUCT & ORDER DETAILS*`,
     itemLines,
     ``,
-    `• Subtotal: PKR ${Number(ord.subtotal || ord.total_amount || 0).toLocaleString('en-PK')}`,
-    `• Delivery: ${Number(ord.shipping_charges || 0) === 0 ? 'FREE' : `PKR ${Number(ord.shipping_charges || 0).toLocaleString('en-PK')}`}`,
-    `💰 *Total Payable: PKR ${Number(ord.total_amount || 0).toLocaleString('en-PK')}*`,
+    `• Subtotal: Rs ${Math.round(Number(ord.subtotal || ord.total_amount || 0)).toLocaleString('en-PK')}`,
+    `• Delivery: ${Number(ord.shipping_charges || 0) === 0 ? 'FREE' : `Rs ${Math.round(Number(ord.shipping_charges || 0)).toLocaleString('en-PK')}`}`,
+    `💰 *Total Payable: Rs ${Math.round(Number(ord.total_amount || 0)).toLocaleString('en-PK')}*`,
     ``,
     `📍 *DELIVERY DETAILS*`,
     `• Name: ${ord.customer_name}`,

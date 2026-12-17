@@ -64,6 +64,8 @@ export interface Product {
   is_new_arrival: boolean;
   is_published: boolean;
   sort_order?: number;
+  average_rating?: number;
+  review_count?: number;
   primary_image: string;
   secondary_image: string;
   images: ProductImage[];
@@ -165,6 +167,31 @@ export interface Order {
   items: OrderItem[];
   created_at: string;
   updated_at: string;
+}
+
+export type ReviewStatus = 'pending' | 'approved' | 'rejected';
+
+export interface ProductReview {
+  id: string;
+  productSlug: string;
+  product_slug: string;
+  name: string;
+  customer_name: string;
+  city: string;
+  rating: number;
+  text: string;
+  comment: string;
+  photoUrl: string | null;
+  photo_url: string | null;
+  status: ReviewStatus;
+  createdAt: string;
+  created_at: string;
+}
+
+export interface ReviewSummary {
+  average_rating: number;
+  review_count: number;
+  rating_counts: Record<number, number>;
 }
 
 export interface PaginationMeta {

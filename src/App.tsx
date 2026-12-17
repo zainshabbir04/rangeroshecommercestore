@@ -19,6 +19,7 @@ import { AdminDashboardPage } from './pages/admin/AdminDashboardPage';
 import { AdminOrdersPage } from './pages/admin/AdminOrdersPage';
 import { AdminProductsPage } from './pages/admin/AdminProductsPage';
 import { AdminInventoryPage } from './pages/admin/AdminInventoryPage';
+import { AdminReviewsPage } from './pages/admin/AdminReviewsPage';
 import { AdminSettingsPage } from './pages/admin/AdminSettingsPage';
 import { FacebookPixel } from './components/common/FacebookPixel';
 import { TikTokPixel } from './components/common/TikTokPixel';
@@ -39,6 +40,7 @@ const AppRoutes: React.FC = () => {
         <Route path="orders" element={<AdminOrdersPage />} />
         <Route path="products" element={<AdminProductsPage />} />
         <Route path="inventory" element={<AdminInventoryPage />} />
+        <Route path="reviews" element={<AdminReviewsPage />} />
         <Route path="settings" element={<AdminSettingsPage />} />
       </Route>
 

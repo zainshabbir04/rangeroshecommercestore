@@ -1,10 +1,11 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { NavLink, Outlet, Navigate, Link, useNavigate } from 'react-router-dom';
 import {
   LayoutDashboard,
   ShoppingBag,
   Package,
   Boxes,
+  MessageSquare,
   Settings,
   LogOut,
   ExternalLink,
@@ -14,12 +15,33 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useStore } from '../../context/StoreContext';
+import { api } from '../../services/api';
 
 export const AdminLayout: React.FC = () => {
   const { admin, loading, logout } = useAuth();
   const { settings } = useStore();
   const navigate = useNavigate();
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [pendingReviewsCount, setPendingReviewsCount] = useState(0);
+
+  useEffect(() => {
+    if (!admin) return;
+    let active = true;
+    const fetchPendingCount = () => {
+      api
+        .getAdminReviews({ status: 'pending' })
+        .then((res) => {
+          if (active) setPendingReviewsCount(Number(res?.counts?.pending || 0));
+        })
+        .catch(() => {});
+    };
+    fetchPendingCount();
+    window.addEventListener('rer-admin-reviews-updated', fetchPendingCount);
+    return () => {
+      active = false;
+      window.removeEventListener('rer-admin-reviews-updated', fetchPendingCount);
+    };
+  }, [admin]);
 
   if (loading) {
     return (
@@ -43,6 +65,13 @@ export const AdminLayout: React.FC = () => {
     { to: '/admin/orders', label: 'Orders & WhatsApp', icon: ShoppingBag, end: false },
     { to: '/admin/products', label: 'Products Management', icon: Package, end: false },
     { to: '/admin/inventory', label: 'Stock & Inventory', icon: Boxes, end: false },
+    {
+      to: '/admin/reviews',
+      label: 'Customer Reviews',
+      icon: MessageSquare,
+      end: false,
+      badge: pendingReviewsCount > 0 ? pendingReviewsCount : undefined,
+    },
     { to: '/admin/settings', label: 'Store Settings', icon: Settings, end: false },
   ];
 
@@ -113,7 +142,12 @@ export const AdminLayout: React.FC = () => {
                   }
                 >
                   <Icon className="w-4 h-4 text-[#D8B572] shrink-0" />
-                  <span>{item.label}</span>
+                  <span className="flex-1">{item.label}</span>
+                  {'badge' in item && item.badge ? (
+                    <span className="px-1.5 py-0.5 rounded-full bg-[#C92A2A] text-white text-[10px] font-bold">
+                      {item.badge}
+                    </span>
+                  ) : null}
                 </NavLink>
               );
             })}

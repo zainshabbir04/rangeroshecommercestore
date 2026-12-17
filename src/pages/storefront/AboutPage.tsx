@@ -196,7 +196,7 @@ export const AboutPage: React.FC = () => {
             },
             {
               title: 'WhatsApp Confirmation',
-              desc: 'Every order is verified directly with you on WhatsApp for 100% peace of mind.',
+              desc: 'Every order is confirmed directly with you on WhatsApp for 100% peace of mind.',
               Icon: MessageCircle,
               cardStyle: 'bg-gradient-to-br from-[#1A4B4E] to-[#2E6F73] text-white border-[#8CE0E5]/55',
               delay: '0.7s',

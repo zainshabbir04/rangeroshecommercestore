@@ -88,9 +88,9 @@ const SEED_PRODUCTS = [
     name: 'ANNA',
     collection_name: 'Rang e Rosh Pret Collection',
     category: '2-Piece Stitched Suit',
-    regular_price: 7490,
-    discounted_price: null,
-    effective_price: 7490,
+    regular_price: 4999,
+    discounted_price: 3499,
+    effective_price: 3499,
     overview:
       'ANNA from the Rang e Rosh collection features an embroidered shirt paired with a plain-dyed trouser. The intricate light-toned embroidery adds a refined, elegant touch to the rich black Premium Cambric Fabric, complemented by the understated simplicity of the trouser for a beautifully balanced ensemble.',
     product_type_detail: '2-Piece Stitched Suit (Shirt + Trouser)',
@@ -136,9 +136,9 @@ const SEED_PRODUCTS = [
     name: 'HAZEL',
     collection_name: 'Rang e Rosh Pret Collection',
     category: '2-Piece Stitched Suit',
-    regular_price: 7490,
-    discounted_price: null,
-    effective_price: 7490,
+    regular_price: 4999,
+    discounted_price: 3499,
+    effective_price: 3499,
     overview:
       'Hazel is a beautifully crafted ensemble that brings together timeless elegance and contemporary charm. Featuring intricate embroidery on a Premium Cambric Fabric shirt, this sophisticated design is paired with a plain-dyed trouser for a graceful, effortlessly coordinated look. Thoughtful detailing and Premium Cambric Fabric add depth and character, making Hazel a perfect choice for women who appreciate understated luxury, everyday comfort, and refined style.',
     product_type_detail: '2-Piece Stitched Suit (Shirt + Trouser)',
@@ -184,9 +184,9 @@ const SEED_PRODUCTS = [
     name: 'OLIVIA',
     collection_name: 'Rang e Rosh Pret Collection',
     category: '2-Piece Stitched Suit',
-    regular_price: 8999,
-    discounted_price: null,
-    effective_price: 8999,
+    regular_price: 4999,
+    discounted_price: 3499,
+    effective_price: 3499,
     overview:
       'OLIVIA from the Rang e Rosh Pret collection is a sophisticated 2-piece stitched ensemble in a rich olive green tone. Adorned with delicate floral embroidery in vibrant shades of magenta, teal, blue, and gold threadwork, this suit pairs an intricately detailed shirt with matching embroidered straight trousers for an effortless, regal look.',
     product_type_detail: '2-Piece Stitched Suit (Shirt + Trouser)',
@@ -232,9 +232,9 @@ const SEED_PRODUCTS = [
     name: 'ORCHID',
     collection_name: 'Rang e Rosh Pret Collection',
     category: '2-Piece Stitched Suit',
-    regular_price: 11450,
-    discounted_price: null,
-    effective_price: 11450,
+    regular_price: 4999,
+    discounted_price: 3499,
+    effective_price: 3499,
     overview:
       'ORCHID from the Rang e Rosh Pret collection is a regal 2-piece stitched suit presented in a deep plum purple tone. Accented with delicate floral thread embroidery and refined schiffli cutwork detailing along the sleeves and scalloped trouser hem, this ensemble blends traditional elegance with fluid modern tailoring.',
     product_type_detail: '2-Piece Stitched Suit (Kameez / Long Shirt + Straight Trouser)',
@@ -280,9 +280,9 @@ const SEED_PRODUCTS = [
     name: 'SABZ',
     collection_name: 'Rang e Rosh Pret Collection',
     category: '2-Piece Stitched Suit',
-    regular_price: 8450,
-    discounted_price: null,
-    effective_price: 8450,
+    regular_price: 5429,
+    discounted_price: 3799,
+    effective_price: 3799,
     overview:
       'SABZ from the Rang e Rosh Pret collection is a luxurious 2-piece stitched ensemble in a rich jewel-toned emerald green. Showcasing delicate antique gold tilla and tonal threadwork along the neckline, sleeves, and hem, this suit pairs an elongated straight-cut tunic with matching trousers for a regal, sophisticated statement.',
     product_type_detail: '2-Piece Stitched Suit (Long Shirt + Straight Trouser)',
@@ -328,9 +328,9 @@ const SEED_PRODUCTS = [
     name: 'ZAYNA',
     collection_name: 'Rang e Rosh Pret Collection',
     category: '2-Piece Stitched Suit',
-    regular_price: 4700,
-    discounted_price: null,
-    effective_price: 4700,
+    regular_price: 4999,
+    discounted_price: 3499,
+    effective_price: 3499,
     overview:
       'ZAYNA from the Rang e Rosh collection is a vibrant 2-piece stitched suit crafted in a warm mustard-yellow shade. Featuring traditional embroidered motifs scattered across the shirt and intricate geometric-floral border artwork on wide statement sleeves and trousers, this ensemble strikes a perfect balance between timeless heritage and modern comfort.',
     product_type_detail: '2-Piece Stitched Suit (Shirt + Trouser)',
@@ -376,8 +376,8 @@ const SEED_PRODUCTS = [
     name: 'ARABIC',
     collection_name: 'Rang e Rosh Pret Collection',
     category: '2-Piece Stitched Suit',
-    regular_price: 3499,
-    discounted_price: null,
+    regular_price: 4999,
+    discounted_price: 3499,
     effective_price: 3499,
     overview:
       'Elevate your ready-to-wear wardrobe with ARABIC from the Rang e Rosh Pret Collection. Designed in a deep midnight-navy hue, this 2-piece stitched ensemble pairs a flowing, relaxed ankle-length kurta anchored by bold white floral embroidery across the neckline and chest with a matching plain-dyed trouser.',
@@ -424,8 +424,8 @@ const SEED_PRODUCTS = [
     name: 'CIEL',
     collection_name: 'Rang e Rosh Pret Collection',
     category: '2-Piece Stitched Suit',
-    regular_price: 3499,
-    discounted_price: null,
+    regular_price: 4999,
+    discounted_price: 3499,
     effective_price: 3499,
     overview:
       'Elevate your everyday wardrobe with CIEL from the Rang e Rosh Pret Collection. Designed in a rich midnight-navy, this 2-piece ready-to-wear stitched suit pairs a timeless, straight-cut embroidered kurta with delicate white floral threadwork and matching straight-leg trousers for an effortlessly refined look.',
@@ -472,8 +472,8 @@ const SEED_PRODUCTS = [
     name: 'GREEN GLAZE',
     collection_name: 'Rang e Rosh Pret Collection',
     category: '2-Piece Stitched Suit',
-    regular_price: 3499,
-    discounted_price: null,
+    regular_price: 4999,
+    discounted_price: 3499,
     effective_price: 3499,
     overview:
       'Make a refined statement with GREEN GLAZE from the Rang e Rosh Pret Collection. Crafted in a rich olive-green hue, this 2-piece ready-to-wear stitched suit pairs a structured straight-cut kurta with matching wide-leg trousers, elevated by intricate tonal and light-champagne embroidery.',
@@ -651,31 +651,85 @@ export default function handler(req, res) {
       return res.status(200).json({ products: list });
     }
 
-    // 2.5 Product Reviews (GET & POST /api/products/:slug/reviews)
+    // 2.5 Product Reviews (GET approved only & POST validated pending)
     const revMatch = pathname.match(/^\/api\/products\/([^/]+)\/reviews$/);
     if (revMatch) {
       const slugKey = decodeURIComponent(revMatch[1]).toLowerCase();
       if (!state.reviews) state.reviews = {};
+      const stripHtml = (v, max) =>
+        String(v ?? '')
+          .replace(/<script[\s\S]*?>[\s\S]*?<\/script>/gi, ' ')
+          .replace(/<style[\s\S]*?>[\s\S]*?<\/style>/gi, ' ')
+          .replace(/<[^>]*>/g, '')
+          .replace(/(?:javascript|vbscript|data)\s*:/gi, '')
+          .trim()
+          .slice(0, max);
+
       if (method === 'GET') {
-        return res.status(200).json({ reviews: state.reviews[slugKey] || [] });
+        const approved = (state.reviews[slugKey] || []).filter((r) => r.status === 'approved');
+        const counts = { 5: 0, 4: 0, 3: 0, 2: 0, 1: 0 };
+        let sum = 0;
+        for (const r of approved) {
+          const st = Math.min(5, Math.max(1, Math.round(Number(r.rating) || 5)));
+          counts[st] = (counts[st] || 0) + 1;
+          sum += st;
+        }
+        return res.status(200).json({
+          reviews: approved,
+          summary: {
+            average_rating: approved.length ? Number((sum / approved.length).toFixed(1)) : 0,
+            review_count: approved.length,
+            rating_counts: counts,
+          },
+        });
       }
       if (method === 'POST') {
         const list = state.reviews[slugKey] || [];
+        const cleanName = stripHtml(body.name ?? body.customer_name, 80);
+        const cleanCity = stripHtml(body.city ?? '', 80);
+        const cleanText = stripHtml(body.text ?? body.comment, 1200);
+        const rating = Number(body.rating);
+        if (!cleanName || cleanName.length < 2) {
+          return res.status(400).json({ error: 'Please enter your name (at least 2 characters).' });
+        }
+        if (!Number.isInteger(rating) || rating < 1 || rating > 5) {
+          return res.status(400).json({ error: 'Please select a star rating between 1 and 5.' });
+        }
+        if (cleanText.length < 10 || cleanText.length > 1000) {
+          return res.status(400).json({ error: 'Review text must be between 10 and 1000 characters.' });
+        }
+        const normText = cleanText.toLowerCase().replace(/\s+/g, ' ');
+        if (
+          list.some(
+            (r) =>
+              String(r.comment || r.text || '').trim().toLowerCase().replace(/\s+/g, ' ') === normText
+          )
+        ) {
+          return res.status(409).json({ error: 'This review has already been submitted.' });
+        }
+        const createdAt = new Date().toISOString();
         const newRev = {
-          id: body.id || `rev-${slugKey}-${Date.now()}`,
+          id: `rev-${slugKey}-${Date.now()}`,
+          productSlug: slugKey,
           product_slug: slugKey,
-          customer_name: String(body.customer_name || 'Verified Customer').trim(),
-          city: String(body.city || 'Pakistan').trim(),
-          rating: Math.min(5, Math.max(1, Number(body.rating) || 5)),
-          selected_size: String(body.selected_size || 'Medium').trim(),
-          title: String(body.title || '').trim(),
-          comment: String(body.comment || '').trim(),
-          verified: true,
-          created_at: body.created_at || 'Just now',
+          name: cleanName,
+          customer_name: cleanName,
+          city: cleanCity,
+          rating,
+          text: cleanText,
+          comment: cleanText,
+          photoUrl: body.photoUrl || body.photo_url || null,
+          photo_url: body.photoUrl || body.photo_url || null,
+          status: 'pending',
+          createdAt,
+          created_at: createdAt,
         };
         state.reviews[slugKey] = [newRev, ...list];
         saveCloudState(state);
-        return res.status(201).json({ review: newRev, reviews: state.reviews[slugKey] });
+        return res.status(201).json({
+          review: newRev,
+          message: 'Thank you! Your review has been submitted and will appear once approved.',
+        });
       }
     }
 
@@ -785,7 +839,7 @@ export default function handler(req, res) {
           `Assalam-o-Alaikum *${state.settings.store_name}*!`,
           `I placed Order *#${orderNumber}*`,
           shortItems,
-          `Total: *PKR ${totalAmount.toLocaleString('en-PK')}* (${body.payment_method || 'Cash on Delivery (COD)'})`,
+          `Total: *Rs ${Math.round(totalAmount).toLocaleString('en-PK')}* (${body.payment_method || 'Cash on Delivery (COD)'})`,
           `Name: ${customerName}`,
           `City: ${city}`,
           `Please confirm my order.`,
@@ -794,7 +848,7 @@ export default function handler(req, res) {
         const detailedItemsLines = resolvedItems
           .map(
             (i, idx) =>
-              `${idx + 1}. *${i.product_name}* (${i.selected_size}${i.selected_color ? ` • ${i.selected_color}` : ''})\n   Qty: ${i.quantity} × PKR ${i.unit_price.toLocaleString('en-PK')} = *PKR ${i.line_total.toLocaleString('en-PK')}*`
+              `${idx + 1}. *${i.product_name}* (${i.selected_size}${i.selected_color ? ` • ${i.selected_color}` : ''})\n   Qty: ${i.quantity} × Rs ${Math.round(i.unit_price).toLocaleString('en-PK')} = *Rs ${Math.round(i.line_total).toLocaleString('en-PK')}*`
           )
           .join('\n\n');
 
@@ -813,9 +867,9 @@ export default function handler(req, res) {
           `👗 *PRODUCT & ORDER DETAILS*`,
           detailedItemsLines,
           ``,
-          `• Subtotal: PKR ${subtotal.toLocaleString('en-PK')}`,
-          `• Delivery: ${shipping === 0 ? 'FREE' : `PKR ${shipping.toLocaleString('en-PK')}`}`,
-          `💰 *Total Payable: PKR ${totalAmount.toLocaleString('en-PK')}*`,
+          `• Subtotal: Rs ${Math.round(subtotal).toLocaleString('en-PK')}`,
+          `• Delivery: ${shipping === 0 ? 'FREE' : `Rs ${Math.round(shipping).toLocaleString('en-PK')}`}`,
+          `💰 *Total Payable: Rs ${Math.round(totalAmount).toLocaleString('en-PK')}*`,
           ``,
           `📍 *DELIVERY DETAILS*`,
           `• Name: ${customerName}`,

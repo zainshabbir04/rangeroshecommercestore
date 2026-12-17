@@ -100,9 +100,9 @@ const SEED_PRODUCTS = [
     name: 'ANNA',
     collection_name: 'Rang e Rosh Pret Collection',
     category: '2-Piece Stitched Suit',
-    regular_price: 7490,
-    discounted_price: null,
-    effective_price: 7490,
+    regular_price: 4999,
+    discounted_price: 3499,
+    effective_price: 3499,
     overview:
       'ANNA from the Rang e Rosh collection features an embroidered shirt paired with a plain-dyed trouser. The intricate light-toned embroidery adds a refined, elegant touch to the rich black Premium Cambric Fabric, complemented by the understated simplicity of the trouser for a beautifully balanced ensemble.',
     product_type_detail: '2-Piece Stitched Suit (Shirt + Trouser)',
@@ -148,9 +148,9 @@ const SEED_PRODUCTS = [
     name: 'HAZEL',
     collection_name: 'Rang e Rosh Pret Collection',
     category: '2-Piece Stitched Suit',
-    regular_price: 7490,
-    discounted_price: null,
-    effective_price: 7490,
+    regular_price: 4999,
+    discounted_price: 3499,
+    effective_price: 3499,
     overview:
       'Hazel is a beautifully crafted ensemble that brings together timeless elegance and contemporary charm. Featuring intricate embroidery on a Premium Cambric Fabric shirt, this sophisticated design is paired with a plain-dyed trouser for a graceful, effortlessly coordinated look.',
     product_type_detail: '2-Piece Stitched Suit (Shirt + Trouser)',
@@ -196,9 +196,9 @@ const SEED_PRODUCTS = [
     name: 'OLIVIA',
     collection_name: 'Rang e Rosh Pret Collection',
     category: '2-Piece Stitched Suit',
-    regular_price: 8999,
-    discounted_price: null,
-    effective_price: 8999,
+    regular_price: 4999,
+    discounted_price: 3499,
+    effective_price: 3499,
     overview:
       'OLIVIA from the Rang e Rosh Pret collection is a sophisticated 2-piece stitched ensemble in a rich olive green tone. Adorned with delicate floral embroidery in vibrant shades of magenta, teal, blue, and gold threadwork.',
     product_type_detail: '2-Piece Stitched Suit (Shirt + Trouser)',
@@ -242,9 +242,9 @@ const SEED_PRODUCTS = [
     name: 'ORCHID',
     collection_name: 'Rang e Rosh Pret Collection',
     category: '2-Piece Stitched Suit',
-    regular_price: 11450,
-    discounted_price: null,
-    effective_price: 11450,
+    regular_price: 4999,
+    discounted_price: 3499,
+    effective_price: 3499,
     overview:
       'ORCHID from the Rang e Rosh Pret collection is a regal 2-piece stitched suit presented in a deep plum purple tone. Accented with delicate floral thread embroidery and refined schiffli cutwork detailing.',
     product_type_detail: '2-Piece Stitched Suit (Kameez / Long Shirt + Straight Trouser)',
@@ -288,9 +288,9 @@ const SEED_PRODUCTS = [
     name: 'SABZ',
     collection_name: 'Rang e Rosh Pret Collection',
     category: '2-Piece Stitched Suit',
-    regular_price: 8450,
-    discounted_price: null,
-    effective_price: 8450,
+    regular_price: 5429,
+    discounted_price: 3799,
+    effective_price: 3799,
     overview:
       'SABZ from the Rang e Rosh Pret collection is a luxurious 2-piece stitched ensemble in a rich jewel-toned emerald green. Showcasing delicate antique gold tilla and tonal threadwork.',
     product_type_detail: '2-Piece Stitched Suit (Long Shirt + Straight Trouser)',
@@ -334,9 +334,9 @@ const SEED_PRODUCTS = [
     name: 'ZAYNA',
     collection_name: 'Rang e Rosh Pret Collection',
     category: '2-Piece Stitched Suit',
-    regular_price: 4700,
-    discounted_price: null,
-    effective_price: 4700,
+    regular_price: 4999,
+    discounted_price: 3499,
+    effective_price: 3499,
     overview:
       'ZAYNA from the Rang e Rosh collection is a vibrant 2-piece stitched suit crafted in a warm mustard-yellow shade. Featuring traditional embroidered motifs scattered across the shirt.',
     product_type_detail: '2-Piece Stitched Suit (Shirt + Trouser)',
@@ -380,8 +380,8 @@ const SEED_PRODUCTS = [
     name: 'ARABIC',
     collection_name: 'Rang e Rosh Pret Collection',
     category: '2-Piece Stitched Suit',
-    regular_price: 3499,
-    discounted_price: null,
+    regular_price: 4999,
+    discounted_price: 3499,
     effective_price: 3499,
     overview:
       'Elevate your ready-to-wear wardrobe with ARABIC from the Rang e Rosh Pret Collection. Designed in a deep midnight-navy hue, this 2-piece stitched ensemble pairs a flowing, relaxed ankle-length kurta anchored by bold white floral embroidery across the neckline and chest with a matching plain-dyed trouser.',
@@ -428,8 +428,8 @@ const SEED_PRODUCTS = [
     name: 'CIEL',
     collection_name: 'Rang e Rosh Pret Collection',
     category: '2-Piece Stitched Suit',
-    regular_price: 3499,
-    discounted_price: null,
+    regular_price: 4999,
+    discounted_price: 3499,
     effective_price: 3499,
     overview:
       'Elevate your everyday wardrobe with CIEL from the Rang e Rosh Pret Collection. Designed in a rich midnight-navy, this 2-piece ready-to-wear stitched suit pairs a timeless, straight-cut embroidered kurta with delicate white floral threadwork and matching straight-leg trousers for an effortlessly refined look.',
@@ -476,8 +476,8 @@ const SEED_PRODUCTS = [
     name: 'GREEN GLAZE',
     collection_name: 'Rang e Rosh Pret Collection',
     category: '2-Piece Stitched Suit',
-    regular_price: 3499,
-    discounted_price: null,
+    regular_price: 4999,
+    discounted_price: 3499,
     effective_price: 3499,
     overview:
       'Make a refined statement with GREEN GLAZE from the Rang e Rosh Pret Collection. Crafted in a rich olive-green hue, this 2-piece ready-to-wear stitched suit pairs a structured straight-cut kurta with matching wide-leg trousers, elevated by intricate tonal and light-champagne embroidery.',
@@ -633,16 +633,34 @@ async function ensureD1Schema(db: any): Promise<void> {
           id TEXT PRIMARY KEY,
           product_slug TEXT NOT NULL,
           customer_name TEXT NOT NULL,
-          city TEXT NOT NULL DEFAULT 'Pakistan',
+          city TEXT NOT NULL DEFAULT '',
           rating INTEGER NOT NULL DEFAULT 5,
-          selected_size TEXT NOT NULL DEFAULT 'Medium',
+          selected_size TEXT NOT NULL DEFAULT '',
           title TEXT NOT NULL DEFAULT '',
           comment TEXT NOT NULL DEFAULT '',
-          verified INTEGER NOT NULL DEFAULT 1,
+          photo_url TEXT DEFAULT NULL,
+          status TEXT NOT NULL DEFAULT 'pending',
+          verified INTEGER NOT NULL DEFAULT 0,
           created_at TEXT NOT NULL DEFAULT (datetime('now'))
         )`
       )
       .run();
+
+    // Safe migration for existing product_reviews table in D1
+    try {
+      const revInfo = await db.prepare('PRAGMA table_info(product_reviews)').all();
+      const revCols = new Set((revInfo?.results || []).map((c: any) => String(c.name)));
+      if (!revCols.has('photo_url')) {
+        await db.prepare('ALTER TABLE product_reviews ADD COLUMN photo_url TEXT DEFAULT NULL').run();
+      }
+      if (!revCols.has('status')) {
+        await db
+          .prepare("ALTER TABLE product_reviews ADD COLUMN status TEXT NOT NULL DEFAULT 'pending'")
+          .run();
+      }
+    } catch {
+      // ignore if already migrated
+    }
 
     // Performance indexes on D1 tables
     await db
@@ -656,6 +674,11 @@ async function ensureD1Schema(db: any): Promise<void> {
     await db
       .prepare('CREATE INDEX IF NOT EXISTS idx_product_reviews_slug ON product_reviews(product_slug)')
       .run();
+    await db
+      .prepare(
+        'CREATE INDEX IF NOT EXISTS idx_product_reviews_slug_status ON product_reviews(product_slug, status, created_at DESC)'
+      )
+      .run();
 
     d1Initialized = true;
   } catch (err: any) {
@@ -664,6 +687,137 @@ async function ensureD1Schema(db: any): Promise<void> {
       stack: err?.stack,
     });
   }
+}
+
+function sanitizeReviewInput(value: unknown, maxLen: number): string {
+  let str = String(value ?? '');
+  str = str.replace(/<script[\s\S]*?>[\s\S]*?<\/script>/gi, ' ');
+  str = str.replace(/<style[\s\S]*?>[\s\S]*?<\/style>/gi, ' ');
+  str = str.replace(/<[^>]*>/g, '');
+  str = str.replace(/(?:javascript|vbscript|data)\s*:/gi, '');
+  str = str.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, '');
+  str = str.replace(/\r\n/g, '\n').replace(/[ \t]+/g, ' ').replace(/\n{3,}/g, '\n\n').trim();
+  return str.slice(0, maxLen);
+}
+
+function validateReviewPhotoUrl(
+  value: unknown
+): { ok: true; url: string | null } | { ok: false; error: string } {
+  if (value === undefined || value === null || String(value).trim() === '') {
+    return { ok: true, url: null };
+  }
+  const str = String(value).trim();
+  if (str.length > 1_500_000) {
+    return { ok: false, error: 'Review photo is too large. Please upload a smaller image.' };
+  }
+  if (
+    /^data:image\/(jpeg|jpg|png|webp|gif);base64,[A-Za-z0-9+/=\s]+$/i.test(str) ||
+    /^\/uploads\/[A-Za-z0-9._/-]+$/.test(str) ||
+    /^https:\/\/[^\s"'<>]+$/i.test(str)
+  ) {
+    return { ok: true, url: str };
+  }
+  return { ok: false, error: 'Invalid photo format. Please upload a JPG, PNG, or WebP image.' };
+}
+
+function formatReviewRow(r: any) {
+  const productSlug = String(r.product_slug || r.productSlug || '').toLowerCase();
+  const name = String(r.customer_name || r.name || '').trim();
+  const city = String(r.city || '').trim();
+  const rating = Math.min(5, Math.max(1, Math.round(Number(r.rating) || 1)));
+  const text = String(r.comment || r.text || '').trim();
+  const photoUrl = r.photo_url || r.photoUrl || null;
+  const rawStatus = String(r.status || 'pending').toLowerCase();
+  const status = rawStatus === 'approved' || rawStatus === 'rejected' ? rawStatus : 'pending';
+  const createdAt = String(r.created_at || r.createdAt || new Date().toISOString());
+  return {
+    id: String(r.id),
+    productSlug,
+    product_slug: productSlug,
+    name,
+    customer_name: name,
+    city,
+    rating,
+    text,
+    comment: text,
+    photoUrl,
+    photo_url: photoUrl,
+    status,
+    createdAt,
+    created_at: createdAt,
+  };
+}
+
+function computeReviewSummary(approvedReviews: any[]) {
+  const counts: Record<number, number> = { 5: 0, 4: 0, 3: 0, 2: 0, 1: 0 };
+  const total = approvedReviews.length;
+  if (total === 0) {
+    return { average_rating: 0, review_count: 0, rating_counts: counts };
+  }
+  let sum = 0;
+  for (const r of approvedReviews) {
+    const star = Math.min(5, Math.max(1, Math.round(Number(r.rating) || 5)));
+    counts[star] = (counts[star] || 0) + 1;
+    sum += star;
+  }
+  return {
+    average_rating: Number((sum / total).toFixed(1)),
+    review_count: total,
+    rating_counts: counts,
+  };
+}
+
+async function getApprovedReviewStatsMap(
+  db: any
+): Promise<Map<string, { average_rating: number; review_count: number }>> {
+  const map = new Map<string, { average_rating: number; review_count: number }>();
+  if (db) {
+    await ensureD1Schema(db);
+    try {
+      const res = await db
+        .prepare(
+          `SELECT LOWER(product_slug) as slug, COUNT(*) as review_count, ROUND(AVG(rating), 1) as average_rating
+           FROM product_reviews
+           WHERE status = 'approved'
+           GROUP BY LOWER(product_slug)`
+        )
+        .all();
+      for (const row of res?.results || []) {
+        map.set(String(row.slug || '').toLowerCase(), {
+          average_rating: Number(row.average_rating || 0),
+          review_count: Number(row.review_count || 0),
+        });
+      }
+      return map;
+    } catch (err: any) {
+      console.error('[Cloudflare Worker Review Stats Error]', { message: err?.message });
+    }
+  }
+  for (const [slug, list] of Object.entries(memoryState.reviews)) {
+    const approved = (list || []).filter((r: any) => r.status === 'approved');
+    if (approved.length > 0) {
+      const summary = computeReviewSummary(approved);
+      map.set(slug.toLowerCase(), {
+        average_rating: summary.average_rating,
+        review_count: summary.review_count,
+      });
+    }
+  }
+  return map;
+}
+
+function attachReviewStats(
+  products: any[],
+  statsMap: Map<string, { average_rating: number; review_count: number }>
+): any[] {
+  return products.map((p) => {
+    const stat = statsMap.get(String(p.slug || '').toLowerCase());
+    return {
+      ...p,
+      average_rating: stat ? stat.average_rating : 0,
+      review_count: stat ? stat.review_count : 0,
+    };
+  });
 }
 
 function normalizeProductPositions(products: any[]): any[] {
@@ -904,7 +1058,7 @@ function buildOrderWhatsAppLinks(orderData: any, items: any[]) {
     `Assalam-o-Alaikum *${memoryState.settings.store_name}*!`,
     `I placed Order *#${orderNumber}*`,
     shortItems,
-    `Total: *PKR ${totalAmount.toLocaleString('en-PK')}* (${orderData.payment_method || 'Cash on Delivery (COD)'})`,
+    `Total: *Rs ${Math.round(totalAmount).toLocaleString('en-PK')}* (${orderData.payment_method || 'Cash on Delivery (COD)'})`,
     `Name: ${orderData.customer_name}`,
     `City: ${orderData.city}`,
     `Please confirm my order.`,
@@ -913,7 +1067,7 @@ function buildOrderWhatsAppLinks(orderData: any, items: any[]) {
   const detailedItemsLines = (items || [])
     .map(
       (i: any, idx: number) =>
-        `${idx + 1}. *${i.product_name}* (${i.selected_size || 'Small'}${i.selected_color ? ` • ${i.selected_color}` : ''})\n   SKU: ${i.product_sku} | Qty: ${i.quantity} × PKR ${Number(i.unit_price || 0).toLocaleString('en-PK')} = *PKR ${Number(i.line_total || 0).toLocaleString('en-PK')}*`
+        `${idx + 1}. *${i.product_name}* (${i.selected_size || 'Small'}${i.selected_color ? ` • ${i.selected_color}` : ''})\n   SKU: ${i.product_sku} | Qty: ${i.quantity} × Rs ${Math.round(Number(i.unit_price || 0)).toLocaleString('en-PK')} = *Rs ${Math.round(Number(i.line_total || 0)).toLocaleString('en-PK')}*`
     )
     .join('\n\n');
 
@@ -932,9 +1086,9 @@ function buildOrderWhatsAppLinks(orderData: any, items: any[]) {
     `👗 *PRODUCT & ORDER DETAILS*`,
     detailedItemsLines,
     ``,
-    `• Subtotal: PKR ${subtotal.toLocaleString('en-PK')}`,
-    `• Delivery: ${shipping === 0 ? 'FREE' : `PKR ${shipping.toLocaleString('en-PK')}`}`,
-    `💰 *Total Payable: PKR ${totalAmount.toLocaleString('en-PK')}*`,
+    `• Subtotal: Rs ${Math.round(subtotal).toLocaleString('en-PK')}`,
+    `• Delivery: ${shipping === 0 ? 'FREE' : `Rs ${Math.round(shipping).toLocaleString('en-PK')}`}`,
+    `💰 *Total Payable: Rs ${Math.round(totalAmount).toLocaleString('en-PK')}*`,
     ``,
     `📍 *DELIVERY DETAILS*`,
     `• Name: ${orderData.customer_name}`,
@@ -1205,7 +1359,11 @@ export default {
 
       // 1. Storefront Init
       if (pathname === '/api/storefront/init' && method === 'GET') {
-        const published = memoryState.products.filter((p) => p.is_published);
+        const reviewStats = await getApprovedReviewStatsMap(env.DB);
+        const published = attachReviewStats(
+          memoryState.products.filter((p) => p.is_published),
+          reviewStats
+        );
         const categories = Array.from(new Set(published.map((p) => p.category)));
         return jsonResponse({
           persisted: Boolean(env.DB),
@@ -1217,7 +1375,11 @@ export default {
 
       // 2. Public Products List
       if (pathname === '/api/products' && method === 'GET') {
-        let list = memoryState.products.filter((p) => p.is_published);
+        const reviewStats = await getApprovedReviewStatsMap(env.DB);
+        let list = attachReviewStats(
+          memoryState.products.filter((p) => p.is_published),
+          reviewStats
+        );
         const category = urlObj.searchParams.get('category');
         const availability = urlObj.searchParams.get('availability');
         const search = urlObj.searchParams.get('search');
@@ -1249,52 +1411,128 @@ export default {
         return jsonResponse({ persisted: Boolean(env.DB), products: list });
       }
 
-      // 2.5 Product Reviews
+      // 2.5 Product Reviews (Public GET approved only + POST validated pending)
       const revMatch = pathname.match(/^\/api\/products\/([^/]+)\/reviews$/);
       if (revMatch) {
         const slugKey = decodeURIComponent(revMatch[1]).toLowerCase();
         if (method === 'GET') {
+          let approved: any[] = [];
           if (env.DB) {
             await ensureD1Schema(env.DB);
             const d1Revs = await env.DB.prepare(
-              'SELECT * FROM product_reviews WHERE product_slug = ? ORDER BY rowid DESC'
+              `SELECT * FROM product_reviews
+               WHERE LOWER(product_slug) = ? AND status = 'approved'
+               ORDER BY created_at DESC, rowid DESC`
             )
               .bind(slugKey)
               .all();
-            if (d1Revs?.results?.length) {
-              return jsonResponse({
-                reviews: d1Revs.results.map((r: any) => ({
-                  ...r,
-                  verified: Boolean(r.verified),
-                })),
-              });
-            }
+            approved = (d1Revs?.results || []).map(formatReviewRow);
+          } else {
+            approved = (memoryState.reviews[slugKey] || [])
+              .filter((r: any) => r.status === 'approved')
+              .map(formatReviewRow);
           }
-          return jsonResponse({ reviews: memoryState.reviews[slugKey] || [] });
+          return jsonResponse({
+            persisted: Boolean(env.DB),
+            reviews: approved,
+            summary: computeReviewSummary(approved),
+          });
         }
+
         if (method === 'POST') {
-          const newRev = {
-            id: body.id || `rev-${slugKey}-${Date.now()}`,
-            product_slug: slugKey,
-            customer_name: String(body.customer_name || 'Verified Customer').trim(),
-            city: String(body.city || 'Pakistan').trim(),
-            rating: Math.min(5, Math.max(1, Number(body.rating) || 5)),
-            selected_size: String(body.selected_size || 'Medium').trim(),
-            title: String(body.title || '').trim(),
-            comment: String(body.comment || '').trim(),
-            verified: true,
-            created_at: body.created_at || 'Just now',
-          };
-          memoryState.reviews[slugKey] = [
-            newRev,
-            ...(memoryState.reviews[slugKey] || []),
-          ];
+          const productExists = memoryState.products.some(
+            (p) => String(p.slug || '').toLowerCase() === slugKey
+          );
+          if (!productExists) {
+            return jsonResponse({ error: 'Product not found.' }, 404);
+          }
+
+          const cleanName = sanitizeReviewInput(body.name ?? body.customer_name, 80);
+          const cleanCity = sanitizeReviewInput(body.city ?? '', 80);
+          const cleanText = sanitizeReviewInput(body.text ?? body.comment, 1200);
+          const rawRating = Number(body.rating);
+          const photoCheck = validateReviewPhotoUrl(body.photoUrl ?? body.photo_url);
+
+          if (!cleanName || cleanName.length < 2) {
+            return jsonResponse({ error: 'Please enter your name (at least 2 characters).' }, 400);
+          }
+          if (!Number.isInteger(rawRating) || rawRating < 1 || rawRating > 5) {
+            return jsonResponse({ error: 'Please select a star rating between 1 and 5.' }, 400);
+          }
+          if (cleanText.length < 10 || cleanText.length > 1000) {
+            return jsonResponse(
+              { error: 'Review text must be between 10 and 1000 characters.' },
+              400
+            );
+          }
+          if (!photoCheck.ok) {
+            return jsonResponse({ error: photoCheck.error }, 400);
+          }
+
+          const normText = cleanText.toLowerCase().replace(/\s+/g, ' ');
+          const normName = cleanName.toLowerCase().replace(/\s+/g, ' ');
+
           if (env.DB) {
             await ensureD1Schema(env.DB);
+            const existingRes = await env.DB.prepare(
+              `SELECT id, customer_name, comment FROM product_reviews WHERE LOWER(product_slug) = ?`
+            )
+              .bind(slugKey)
+              .all();
+            const isDup = (existingRes?.results || []).some((row: any) => {
+              const exText = String(row.comment || '').trim().toLowerCase().replace(/\s+/g, ' ');
+              const exName = String(row.customer_name || '')
+                .trim()
+                .toLowerCase()
+                .replace(/\s+/g, ' ');
+              return exText === normText && (exName === normName || normText.length >= 15);
+            });
+            if (isDup) {
+              return jsonResponse(
+                { error: 'This review has already been submitted.' },
+                409
+              );
+            }
+          } else {
+            const existingMem = memoryState.reviews[slugKey] || [];
+            const isDup = existingMem.some((row: any) => {
+              const exText = String(row.comment || row.text || '')
+                .trim()
+                .toLowerCase()
+                .replace(/\s+/g, ' ');
+              const exName = String(row.customer_name || row.name || '')
+                .trim()
+                .toLowerCase()
+                .replace(/\s+/g, ' ');
+              return exText === normText && (exName === normName || normText.length >= 15);
+            });
+            if (isDup) {
+              return jsonResponse(
+                { error: 'This review has already been submitted.' },
+                409
+              );
+            }
+          }
+
+          const createdAt = new Date().toISOString();
+          const id = `rev-${slugKey}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+          const newRev = formatReviewRow({
+            id,
+            product_slug: slugKey,
+            customer_name: cleanName,
+            city: cleanCity,
+            rating: rawRating,
+            comment: cleanText,
+            photo_url: photoCheck.url,
+            status: 'pending',
+            created_at: createdAt,
+          });
+
+          if (env.DB) {
             await env.DB.prepare(
-              `INSERT OR REPLACE INTO product_reviews (
-                id, product_slug, customer_name, city, rating, selected_size, title, comment, verified, created_at
-              ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?)`
+              `INSERT INTO product_reviews (
+                id, product_slug, customer_name, city, rating, selected_size, title, comment, photo_url, status, verified, created_at
+              ) VALUES (?, ?, ?, ?, ?, '', '', ?, ?, 'pending', 0, ?)`
             )
               .bind(
                 newRev.id,
@@ -1302,15 +1540,24 @@ export default {
                 newRev.customer_name,
                 newRev.city,
                 newRev.rating,
-                newRev.selected_size,
-                newRev.title,
                 newRev.comment,
+                newRev.photo_url,
                 newRev.created_at
               )
               .run();
+          } else {
+            memoryState.reviews[slugKey] = [
+              newRev,
+              ...(memoryState.reviews[slugKey] || []),
+            ];
           }
+
           return jsonResponse(
-            { review: newRev, reviews: memoryState.reviews[slugKey] },
+            {
+              persisted: Boolean(env.DB),
+              review: newRev,
+              message: 'Thank you! Your review has been submitted and will appear once approved.',
+            },
             201
           );
         }
@@ -1319,7 +1566,11 @@ export default {
       // 3. Public Product Detail
       if (pathname.startsWith('/api/products/') && method === 'GET') {
         const slugOrId = decodeURIComponent(pathname.slice('/api/products/'.length));
-        const all = memoryState.products.filter((p) => p.is_published);
+        const reviewStats = await getApprovedReviewStatsMap(env.DB);
+        const all = attachReviewStats(
+          memoryState.products.filter((p) => p.is_published),
+          reviewStats
+        );
         const product = all.find(
           (p) => p.slug === slugOrId || String(p.id) === slugOrId
         );
@@ -2702,6 +2953,128 @@ export default {
             restored_units: restoredUnits,
             message: `Order #${order.order_number} deleted successfully. ${actionDetail}`,
           });
+        }
+
+        // 10.5 Admin Reviews Moderation
+        if (pathname === '/api/admin/reviews' && method === 'GET') {
+          const statusFilter = (urlObj.searchParams.get('status') || 'all').trim().toLowerCase();
+          const productFilter = (urlObj.searchParams.get('product') || '').trim().toLowerCase();
+          const search = (urlObj.searchParams.get('search') || '').trim().toLowerCase();
+
+          let allReviews: any[] = [];
+          if (env.DB) {
+            await ensureD1Schema(env.DB);
+            const res = await env.DB.prepare(
+              'SELECT * FROM product_reviews ORDER BY created_at DESC, rowid DESC'
+            ).all();
+            allReviews = (res?.results || []).map(formatReviewRow);
+          } else {
+            allReviews = Object.values(memoryState.reviews)
+              .flat()
+              .map(formatReviewRow)
+              .sort((a, b) => b.created_at.localeCompare(a.created_at));
+          }
+
+          const counts = {
+            all: allReviews.length,
+            pending: allReviews.filter((r) => r.status === 'pending').length,
+            approved: allReviews.filter((r) => r.status === 'approved').length,
+            rejected: allReviews.filter((r) => r.status === 'rejected').length,
+          };
+
+          let filtered = allReviews;
+          if (statusFilter && statusFilter !== 'all') {
+            filtered = filtered.filter((r) => r.status === statusFilter);
+          }
+          if (productFilter && productFilter !== 'all') {
+            filtered = filtered.filter((r) => r.product_slug === productFilter);
+          }
+          if (search) {
+            filtered = filtered.filter(
+              (r) =>
+                r.name.toLowerCase().includes(search) ||
+                r.city.toLowerCase().includes(search) ||
+                r.text.toLowerCase().includes(search) ||
+                r.product_slug.toLowerCase().includes(search)
+            );
+          }
+
+          return jsonResponse({
+            persisted: Boolean(env.DB),
+            reviews: filtered,
+            counts,
+          });
+        }
+
+        const adminRevMatch = pathname.match(/^\/api\/admin\/reviews\/([^/]+)$/);
+        if (adminRevMatch && method === 'PATCH') {
+          const reviewId = decodeURIComponent(adminRevMatch[1]);
+          const nextStatus = String(body?.status || '').trim().toLowerCase();
+          if (!['approved', 'rejected', 'pending'].includes(nextStatus)) {
+            return jsonResponse(
+              { error: 'Status must be one of: approved, rejected, pending.' },
+              400
+            );
+          }
+
+          if (env.DB) {
+            await ensureD1Schema(env.DB);
+            const existing = await env.DB.prepare('SELECT * FROM product_reviews WHERE id = ?')
+              .bind(reviewId)
+              .first();
+            if (!existing) {
+              return jsonResponse({ error: 'Review not found.' }, 404);
+            }
+            await env.DB.prepare('UPDATE product_reviews SET status = ? WHERE id = ?')
+              .bind(nextStatus, reviewId)
+              .run();
+            const updated = formatReviewRow({ ...existing, status: nextStatus });
+            return jsonResponse({ persisted: true, review: updated });
+          }
+
+          let updatedMem: any = null;
+          for (const slug of Object.keys(memoryState.reviews)) {
+            const idx = (memoryState.reviews[slug] || []).findIndex((r: any) => r.id === reviewId);
+            if (idx !== -1) {
+              memoryState.reviews[slug][idx] = formatReviewRow({
+                ...memoryState.reviews[slug][idx],
+                status: nextStatus,
+              });
+              updatedMem = memoryState.reviews[slug][idx];
+              break;
+            }
+          }
+          if (!updatedMem) return jsonResponse({ error: 'Review not found.' }, 404);
+          return jsonResponse({ persisted: false, review: updatedMem });
+        }
+
+        if (adminRevMatch && method === 'DELETE') {
+          const reviewId = decodeURIComponent(adminRevMatch[1]);
+          if (env.DB) {
+            await ensureD1Schema(env.DB);
+            const existing = await env.DB.prepare('SELECT id FROM product_reviews WHERE id = ?')
+              .bind(reviewId)
+              .first();
+            if (!existing) {
+              return jsonResponse({ error: 'Review not found.' }, 404);
+            }
+            await env.DB.prepare('DELETE FROM product_reviews WHERE id = ?').bind(reviewId).run();
+            return jsonResponse({ persisted: true, deleted: true, id: reviewId });
+          }
+
+          let found = false;
+          for (const slug of Object.keys(memoryState.reviews)) {
+            const before = (memoryState.reviews[slug] || []).length;
+            memoryState.reviews[slug] = (memoryState.reviews[slug] || []).filter(
+              (r: any) => r.id !== reviewId
+            );
+            if (memoryState.reviews[slug].length < before) {
+              found = true;
+              break;
+            }
+          }
+          if (!found) return jsonResponse({ error: 'Review not found.' }, 404);
+          return jsonResponse({ persisted: false, deleted: true, id: reviewId });
         }
 
         // 11. Admin Settings

@@ -5,9 +5,13 @@ import {
   DashboardData,
   InventoryTransaction,
   PaginationMeta,
+  ProductReview,
+  ReviewSummary,
+  ReviewStatus,
 } from '../types';
 import { fallbackStore } from './fallbackStore';
 import { compressImageToDataUrl, saveFileToMediaStore } from './mediaStorage';
+import { formatPrice as formatUnifiedPrice } from '../utils/pricing';
 
 function emitStoreSync(scope: 'storefront' | 'orders' | 'all' = 'storefront'): void {
   if (typeof window !== 'undefined') {
@@ -274,21 +278,73 @@ export const api = {
   },
 
   getProductReviews: (slug: string) =>
-    request<{ reviews: any[] }>(
+    request<{ persisted?: boolean; reviews: ProductReview[]; summary?: ReviewSummary }>(
       `/api/products/${encodeURIComponent(slug)}/reviews`,
       {},
-      () => ({ reviews: [] })
+      () => ({
+        reviews: [],
+        summary: {
+          average_rating: 0,
+          review_count: 0,
+          rating_counts: { 5: 0, 4: 0, 3: 0, 2: 0, 1: 0 },
+        },
+      })
     ),
 
-  createProductReview: (slug: string, payload: any) =>
-    request<{ review: any; reviews: any[] }>(
+  createProductReview: (
+    slug: string,
+    payload: {
+      name: string;
+      city?: string;
+      rating: number;
+      text: string;
+      photoUrl?: string | null;
+    }
+  ) =>
+    request<{ persisted?: boolean; review: ProductReview; message?: string }>(
       `/api/products/${encodeURIComponent(slug)}/reviews`,
       {
         method: 'POST',
         body: JSON.stringify(payload),
-      },
-      () => ({ review: payload, reviews: [payload] })
+      }
     ),
+
+  // Admin Reviews Moderation
+  getAdminReviews: (params?: { status?: string; product?: string; search?: string }) => {
+    const qs = new URLSearchParams();
+    if (params?.status) qs.set('status', params.status);
+    if (params?.product) qs.set('product', params.product);
+    if (params?.search) qs.set('search', params.search);
+    const queryStr = qs.toString();
+    return request<{
+      persisted?: boolean;
+      reviews: ProductReview[];
+      counts: { all: number; pending: number; approved: number; rejected: number };
+    }>(`/api/admin/reviews${queryStr ? `?${queryStr}` : ''}`);
+  },
+
+  updateAdminReviewStatus: async (id: string, status: ReviewStatus) => {
+    const res = await request<{ persisted?: boolean; review: ProductReview }>(
+      `/api/admin/reviews/${encodeURIComponent(id)}`,
+      {
+        method: 'PATCH',
+        body: JSON.stringify({ status }),
+      }
+    );
+    emitStoreSync('storefront');
+    return res;
+  },
+
+  deleteAdminReview: async (id: string) => {
+    const res = await request<{ persisted?: boolean; deleted: boolean; id: string }>(
+      `/api/admin/reviews/${encodeURIComponent(id)}`,
+      {
+        method: 'DELETE',
+      }
+    );
+    emitStoreSync('storefront');
+    return res;
+  },
 
   createOrder: async (payload: {
     customer_name: string;
@@ -904,6 +960,6 @@ export const api = {
   },
 };
 
-export function formatPrice(amount: number, currency = 'PKR'): string {
-  return `${currency} ${Number(amount || 0).toLocaleString('en-PK')}`;
+export function formatPrice(amount: number, _currency?: string): string {
+  return formatUnifiedPrice(amount);
 }

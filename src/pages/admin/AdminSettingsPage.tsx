@@ -335,7 +335,7 @@ export const AdminSettingsPage: React.FC = () => {
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <div>
               <label className="block font-semibold uppercase tracking-wider mb-1">
-                Standard Shipping Charges (PKR)
+                Standard Shipping Charges (Rs)
               </label>
               <input
                 type="number"
@@ -350,7 +350,7 @@ export const AdminSettingsPage: React.FC = () => {
 
             <div>
               <label className="block font-semibold uppercase tracking-wider mb-1">
-                Free Shipping Threshold (PKR)
+                Free Shipping Threshold (Rs)
               </label>
               <input
                 type="number"

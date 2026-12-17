@@ -45,7 +45,7 @@ export function normalizeWhatsAppNumber(rawPhone: string): string {
 }
 
 export function formatPKR(amount: number): string {
-  return `PKR ${Number(amount || 0).toLocaleString('en-PK')}`;
+  return `Rs ${Math.round(Number(amount || 0)).toLocaleString('en-PK')}`;
 }
 
 /**

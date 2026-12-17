@@ -140,6 +140,107 @@ function formatEnrichedProduct(prodRow: any, images: any[], variants: any[], inv
   };
 }
 
+function sanitizeReviewInput(value: unknown, maxLen: number): string {
+  let str = String(value ?? '');
+  str = str.replace(/<script[\s\S]*?>[\s\S]*?<\/script>/gi, ' ');
+  str = str.replace(/<style[\s\S]*?>[\s\S]*?<\/style>/gi, ' ');
+  str = str.replace(/<[^>]*>/g, '');
+  str = str.replace(/(?:javascript|vbscript|data)\s*:/gi, '');
+  str = str.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, '');
+  str = str.replace(/\r\n/g, '\n').replace(/[ \t]+/g, ' ').replace(/\n{3,}/g, '\n\n').trim();
+  return str.slice(0, maxLen);
+}
+
+function validateReviewPhotoUrl(
+  value: unknown
+): { ok: true; url: string | null } | { ok: false; error: string } {
+  if (value === undefined || value === null || String(value).trim() === '') {
+    return { ok: true, url: null };
+  }
+  const str = String(value).trim();
+  if (str.length > 1_500_000) {
+    return { ok: false, error: 'Review photo is too large. Please upload a smaller image.' };
+  }
+  if (
+    /^data:image\/(jpeg|jpg|png|webp|gif);base64,[A-Za-z0-9+/=\s]+$/i.test(str) ||
+    /^\/uploads\/[A-Za-z0-9._/-]+$/.test(str) ||
+    /^https:\/\/[^\s"'<>]+$/i.test(str)
+  ) {
+    return { ok: true, url: str };
+  }
+  return { ok: false, error: 'Invalid photo format. Please upload a JPG, PNG, or WebP image.' };
+}
+
+function formatReviewRow(r: any) {
+  const productSlug = String(r.product_slug || r.productSlug || '').toLowerCase();
+  const name = String(r.customer_name || r.name || '').trim();
+  const city = String(r.city || '').trim();
+  const rating = Math.min(5, Math.max(1, Math.round(Number(r.rating) || 1)));
+  const text = String(r.comment || r.text || '').trim();
+  const photoUrl = r.photo_url || r.photoUrl || null;
+  const rawStatus = String(r.status || 'pending').toLowerCase();
+  const status = rawStatus === 'approved' || rawStatus === 'rejected' ? rawStatus : 'pending';
+  const createdAt = String(r.created_at || r.createdAt || new Date().toISOString());
+  return {
+    id: String(r.id),
+    productSlug,
+    product_slug: productSlug,
+    name,
+    customer_name: name,
+    city,
+    rating,
+    text,
+    comment: text,
+    photoUrl,
+    photo_url: photoUrl,
+    status,
+    createdAt,
+    created_at: createdAt,
+  };
+}
+
+function computeReviewSummary(approvedReviews: any[]) {
+  const counts: Record<number, number> = { 5: 0, 4: 0, 3: 0, 2: 0, 1: 0 };
+  const total = approvedReviews.length;
+  if (total === 0) {
+    return { average_rating: 0, review_count: 0, rating_counts: counts };
+  }
+  let sum = 0;
+  for (const r of approvedReviews) {
+    const star = Math.min(5, Math.max(1, Math.round(Number(r.rating) || 5)));
+    counts[star] = (counts[star] || 0) + 1;
+    sum += star;
+  }
+  return {
+    average_rating: Number((sum / total).toFixed(1)),
+    review_count: total,
+    rating_counts: counts,
+  };
+}
+
+function getApprovedReviewStatsMap(): Map<string, { average_rating: number; review_count: number }> {
+  const map = new Map<string, { average_rating: number; review_count: number }>();
+  try {
+    const rows = db
+      .prepare(
+        `SELECT LOWER(product_slug) as slug, COUNT(*) as review_count, ROUND(AVG(rating), 1) as average_rating
+         FROM product_reviews
+         WHERE status = 'approved'
+         GROUP BY LOWER(product_slug)`
+      )
+      .all() as any[];
+    for (const row of rows) {
+      map.set(String(row.slug || '').toLowerCase(), {
+        average_rating: Number(row.average_rating || 0),
+        review_count: Number(row.review_count || 0),
+      });
+    }
+  } catch {
+    // ignore if table empty
+  }
+  return map;
+}
+
 function enrichProductsBatch(prodRows: any[]) {
   if (!prodRows || prodRows.length === 0) return [];
   const ids = prodRows.map((p) => Number(p.id));
@@ -205,14 +306,22 @@ function enrichProductsBatch(prodRows: any[]) {
     invByProd.set(Number(inv.product_id), inv);
   }
 
-  return prodRows.map((row) =>
-    formatEnrichedProduct(
+  const reviewStatsMap = getApprovedReviewStatsMap();
+
+  return prodRows.map((row) => {
+    const formatted = formatEnrichedProduct(
       row,
       imgsByProd.get(Number(row.id)) || [],
       varsByProd.get(Number(row.id)) || [],
       invByProd.get(Number(row.id)) || null
-    )
-  );
+    );
+    const stat = reviewStatsMap.get(String(row.slug || '').toLowerCase());
+    return {
+      ...formatted,
+      average_rating: stat ? stat.average_rating : 0,
+      review_count: stat ? stat.review_count : 0,
+    };
+  });
 }
 
 // Single-row helper backed by batch loader
@@ -499,54 +608,99 @@ app.get('/api/products/:slug/reviews', (req: Request, res: Response) => {
   try {
     const slugKey = String(req.params.slug || '').toLowerCase();
     const rows = db
-      .prepare('SELECT * FROM product_reviews WHERE product_slug = ? ORDER BY rowid DESC')
+      .prepare(
+        `SELECT * FROM product_reviews
+         WHERE LOWER(product_slug) = ? AND status = 'approved'
+         ORDER BY created_at DESC, rowid DESC`
+      )
       .all(slugKey) as any[];
+    const reviews = rows.map(formatReviewRow);
     res.json({
-      reviews: rows.map((r) => ({ ...r, verified: Boolean(r.verified) })),
+      persisted: true,
+      reviews,
+      summary: computeReviewSummary(reviews),
     });
   } catch {
-    res.json({ reviews: [] });
+    res.json({
+      persisted: true,
+      reviews: [],
+      summary: { average_rating: 0, review_count: 0, rating_counts: { 5: 0, 4: 0, 3: 0, 2: 0, 1: 0 } },
+    });
   }
 });
 
 app.post('/api/products/:slug/reviews', (req: Request, res: Response) => {
   try {
     const slugKey = String(req.params.slug || '').toLowerCase();
+    const prod = db.prepare('SELECT id FROM products WHERE LOWER(slug) = ?').get(slugKey);
+    if (!prod) {
+      res.status(404).json({ error: 'Product not found.' });
+      return;
+    }
+
     const body = req.body || {};
-    const newRev = {
-      id: body.id || `rev-${slugKey}-${Date.now()}`,
-      product_slug: slugKey,
-      customer_name: String(body.customer_name || 'Verified Customer').trim(),
-      city: String(body.city || 'Pakistan').trim(),
-      rating: Math.min(5, Math.max(1, Number(body.rating) || 5)),
-      selected_size: String(body.selected_size || 'Medium').trim(),
-      title: String(body.title || '').trim(),
-      comment: String(body.comment || '').trim(),
-      verified: 1,
-      created_at: body.created_at || 'Just now',
-    };
-    db.prepare(
-      `INSERT OR REPLACE INTO product_reviews (
-        id, product_slug, customer_name, city, rating, selected_size, title, comment, verified, created_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
-    ).run(
-      newRev.id,
-      newRev.product_slug,
-      newRev.customer_name,
-      newRev.city,
-      newRev.rating,
-      newRev.selected_size,
-      newRev.title,
-      newRev.comment,
-      newRev.verified,
-      newRev.created_at
-    );
-    const rows = db
-      .prepare('SELECT * FROM product_reviews WHERE product_slug = ? ORDER BY rowid DESC')
+    const cleanName = sanitizeReviewInput(body.name ?? body.customer_name, 80);
+    const cleanCity = sanitizeReviewInput(body.city ?? '', 80);
+    const cleanText = sanitizeReviewInput(body.text ?? body.comment, 1200);
+    const rawRating = Number(body.rating);
+    const photoCheck = validateReviewPhotoUrl(body.photoUrl ?? body.photo_url);
+
+    if (!cleanName || cleanName.length < 2) {
+      res.status(400).json({ error: 'Please enter your name (at least 2 characters).' });
+      return;
+    }
+    if (!Number.isInteger(rawRating) || rawRating < 1 || rawRating > 5) {
+      res.status(400).json({ error: 'Please select a star rating between 1 and 5.' });
+      return;
+    }
+    if (cleanText.length < 10 || cleanText.length > 1000) {
+      res.status(400).json({ error: 'Review text must be between 10 and 1000 characters.' });
+      return;
+    }
+    if (!photoCheck.ok) {
+      res.status(400).json({ error: photoCheck.error });
+      return;
+    }
+
+    const normText = cleanText.toLowerCase().replace(/\s+/g, ' ');
+    const normName = cleanName.toLowerCase().replace(/\s+/g, ' ');
+    const existingRows = db
+      .prepare('SELECT customer_name, comment FROM product_reviews WHERE LOWER(product_slug) = ?')
       .all(slugKey) as any[];
+    const isDup = existingRows.some((row) => {
+      const exText = String(row.comment || '').trim().toLowerCase().replace(/\s+/g, ' ');
+      const exName = String(row.customer_name || '').trim().toLowerCase().replace(/\s+/g, ' ');
+      return exText === normText && (exName === normName || normText.length >= 15);
+    });
+    if (isDup) {
+      res.status(409).json({ error: 'This review has already been submitted.' });
+      return;
+    }
+
+    const createdAt = new Date().toISOString();
+    const id = `rev-${slugKey}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+    db.prepare(
+      `INSERT INTO product_reviews (
+        id, product_slug, customer_name, city, rating, selected_size, title, comment, photo_url, status, verified, created_at
+      ) VALUES (?, ?, ?, ?, ?, '', '', ?, ?, 'pending', 0, ?)`
+    ).run(id, slugKey, cleanName, cleanCity, rawRating, cleanText, photoCheck.url, createdAt);
+
+    const newRev = formatReviewRow({
+      id,
+      product_slug: slugKey,
+      customer_name: cleanName,
+      city: cleanCity,
+      rating: rawRating,
+      comment: cleanText,
+      photo_url: photoCheck.url,
+      status: 'pending',
+      created_at: createdAt,
+    });
+
     res.status(201).json({
-      review: { ...newRev, verified: true },
-      reviews: rows.map((r) => ({ ...r, verified: Boolean(r.verified) })),
+      persisted: true,
+      review: newRev,
+      message: 'Thank you! Your review has been submitted and will appear once approved.',
     });
   } catch (err: any) {
     res.status(500).json({ error: err.message || 'Failed to save review' });
@@ -2582,6 +2736,86 @@ app.delete('/api/admin/orders/:id', requireAdmin, (req: AuthenticatedRequest, re
     }
   } catch (err: any) {
     res.status(500).json({ error: err.message || 'Server error deleting order' });
+  }
+});
+
+// ============================================================================
+// ADMIN REVIEWS MODERATION
+// ============================================================================
+
+app.get('/api/admin/reviews', requireAdmin, (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const statusFilter = typeof req.query.status === 'string' ? req.query.status.trim().toLowerCase() : 'all';
+    const productFilter = typeof req.query.product === 'string' ? req.query.product.trim().toLowerCase() : '';
+    const search = typeof req.query.search === 'string' ? req.query.search.trim().toLowerCase() : '';
+
+    const rows = db
+      .prepare('SELECT * FROM product_reviews ORDER BY created_at DESC, rowid DESC')
+      .all() as any[];
+    const allReviews = rows.map(formatReviewRow);
+
+    const counts = {
+      all: allReviews.length,
+      pending: allReviews.filter((r) => r.status === 'pending').length,
+      approved: allReviews.filter((r) => r.status === 'approved').length,
+      rejected: allReviews.filter((r) => r.status === 'rejected').length,
+    };
+
+    let filtered = allReviews;
+    if (statusFilter && statusFilter !== 'all') {
+      filtered = filtered.filter((r) => r.status === statusFilter);
+    }
+    if (productFilter && productFilter !== 'all') {
+      filtered = filtered.filter((r) => r.product_slug === productFilter);
+    }
+    if (search) {
+      filtered = filtered.filter(
+        (r) =>
+          r.name.toLowerCase().includes(search) ||
+          r.city.toLowerCase().includes(search) ||
+          r.text.toLowerCase().includes(search) ||
+          r.product_slug.toLowerCase().includes(search)
+      );
+    }
+
+    res.json({ persisted: true, reviews: filtered, counts });
+  } catch (err: any) {
+    res.status(500).json({ error: err.message || 'Failed to load reviews' });
+  }
+});
+
+app.patch('/api/admin/reviews/:id', requireAdmin, (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const reviewId = String(req.params.id || '');
+    const nextStatus = String(req.body?.status || '').trim().toLowerCase();
+    if (!['approved', 'rejected', 'pending'].includes(nextStatus)) {
+      res.status(400).json({ error: 'Status must be one of: approved, rejected, pending.' });
+      return;
+    }
+    const existing = db.prepare('SELECT * FROM product_reviews WHERE id = ?').get(reviewId) as any;
+    if (!existing) {
+      res.status(404).json({ error: 'Review not found.' });
+      return;
+    }
+    db.prepare('UPDATE product_reviews SET status = ? WHERE id = ?').run(nextStatus, reviewId);
+    res.json({ persisted: true, review: formatReviewRow({ ...existing, status: nextStatus }) });
+  } catch (err: any) {
+    res.status(500).json({ error: err.message || 'Failed to update review status' });
+  }
+});
+
+app.delete('/api/admin/reviews/:id', requireAdmin, (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const reviewId = String(req.params.id || '');
+    const existing = db.prepare('SELECT id FROM product_reviews WHERE id = ?').get(reviewId);
+    if (!existing) {
+      res.status(404).json({ error: 'Review not found.' });
+      return;
+    }
+    db.prepare('DELETE FROM product_reviews WHERE id = ?').run(reviewId);
+    res.json({ persisted: true, deleted: true, id: reviewId });
+  } catch (err: any) {
+    res.status(500).json({ error: err.message || 'Failed to delete review' });
   }
 });
 

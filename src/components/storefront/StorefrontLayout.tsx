@@ -49,7 +49,7 @@ const FOOTER_INFO_MODAL_CONTENT: Record<
     points: [
       'All ensembles displayed on Rang e Rosh are authentic 2-piece stitched suits crafted with high-density embroidery and Premium Cambric Fabric.',
       'Orders placed via Cash on Delivery (COD) are confirmed directly via WhatsApp prior to courier dispatch.',
-      'Prices are listed in Pakistani Rupees (PKR) and are inclusive of applicable taxes.',
+      'Prices are listed in Pakistani Rupees (Rs) and are inclusive of applicable taxes.',
     ],
   },
   exchange: {
@@ -67,7 +67,7 @@ const FOOTER_INFO_MODAL_CONTENT: Record<
     points: [
       'Product colors are photographed under studio lighting; slight variations may occur due to screen calibration.',
       'Stock availability is validated in real time. Confirmed orders reserve your ensemble immediately.',
-      'Rang e Rosh reserves the right to cancel unverified orders if customer phone/address details are incomplete.',
+      'Rang e Rosh reserves the right to cancel unconfirmed orders if customer phone/address details are incomplete.',
     ],
   },
   shipping: {
@@ -75,7 +75,7 @@ const FOOTER_INFO_MODAL_CONTENT: Record<
     title: 'Shipping Policy',
     points: [
       'Nationwide delivery across Pakistan within 3–4 working days after WhatsApp order confirmation.',
-      'Standard nationwide shipping is PKR 250, with Complimentary Free Shipping on orders above PKR 10,000.',
+      'Standard nationwide shipping is Rs 250, with Complimentary Free Shipping on orders above Rs 10,000.',
       'Every parcel is packed in sealed protective boutique packaging and shipped via trusted nationwide couriers.',
     ],
   },
@@ -121,7 +121,7 @@ const FOOTER_INFO_MODAL_CONTENT: Record<
     title: 'Scam-Free Shopping Guarantee',
     points: [
       '100% Original Product Photography: Every photo and video on our website is shot from the actual Rang e Rosh garment you will receive.',
-      'Direct WhatsApp Verification: Every order is personally verified with you on WhatsApp before dispatch.',
+      'Direct WhatsApp Confirmation: Every order is personally confirmed with you on WhatsApp before dispatch.',
       '7-Day Return & Refund Protection: Shop with complete peace of mind backed by our 7-day return, refund, and exchange policy.',
     ],
   },

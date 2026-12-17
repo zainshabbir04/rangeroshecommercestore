@@ -4,78 +4,42 @@ import { ShoppingBag, Eye, Check, AlertCircle, Star } from 'lucide-react';
 import { Product } from '../../types';
 import { useCart } from '../../context/CartContext';
 import { useStore } from '../../context/StoreContext';
+import { formatPrice, getProductPricing } from '../../utils/pricing';
 
 interface ProductCardProps {
   product: Product;
   index?: number;
 }
 
-const PRODUCT_DISPLAY_META: Record<
-  string,
-  { fullTitle: string; rating: string; comparePrice: number; savePercent: number }
-> = {
+const PRODUCT_DISPLAY_META: Record<string, { fullTitle: string }> = {
   anna: {
     fullTitle: 'Anna Black 2Pc - Stitched Embroidered Dress',
-    rating: '4.8',
-    comparePrice: 10500,
-    savePercent: 29,
   },
   hazel: {
     fullTitle: 'Hazel Red 2Pc - Stitched Embroidered Dress',
-    rating: '4.7',
-    comparePrice: 10500,
-    savePercent: 29,
   },
   olivia: {
     fullTitle: 'Olivia Green 2Pc - Stitched Embroidered Dress',
-    rating: '4.9',
-    comparePrice: 12500,
-    savePercent: 28,
   },
   orchid: {
     fullTitle: 'Orchid Purple 2Pc - Stitched Embroidered Dress',
-    rating: '4.9',
-    comparePrice: 15990,
-    savePercent: 28,
   },
   sabz: {
     fullTitle: 'Sabz Emerald 2Pc - Stitched Embroidered Dress',
-    rating: '4.8',
-    comparePrice: 11990,
-    savePercent: 30,
   },
   zayna: {
     fullTitle: 'Zayna Mustard 2Pc - Stitched Embroidered Cambric Dress',
-    rating: '4.7',
-    comparePrice: 6990,
-    savePercent: 33,
   },
   arabic: {
     fullTitle: 'Arabic Midnight Navy 2Pc - Stitched Embroidered Dress',
-    rating: '4.9',
-    comparePrice: 5499,
-    savePercent: 36,
   },
   ciel: {
     fullTitle: 'Ciel Midnight Navy 2Pc - Stitched Embroidered Dress',
-    rating: '4.8',
-    comparePrice: 5499,
-    savePercent: 36,
   },
   'green-glaze': {
     fullTitle: 'Green Glaze Olive 2Pc - Stitched Embroidered Dress',
-    rating: '4.9',
-    comparePrice: 5499,
-    savePercent: 36,
   },
 };
-
-function formatRsPrice(amount: number): string {
-  return `Rs.${Number(amount || 0).toLocaleString('en-PK', {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  })}`;
-}
 
 export const ProductCard: React.FC<ProductCardProps> = ({ product, index = 0 }) => {
   const { addToCart } = useCart();
@@ -84,9 +48,6 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, index = 0 }) 
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const isOutOfStock = product.inventory.available_stock <= 0;
-  const isLowStock =
-    product.inventory.available_stock > 0 &&
-    product.inventory.available_stock <= product.inventory.low_stock_threshold;
 
   const meta = PRODUCT_DISPLAY_META[product.slug];
   const isDefaultName =
@@ -95,19 +56,10 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, index = 0 }) 
     meta && isDefaultName
       ? meta.fullTitle
       : `${product.name} ${product.color_name ? product.color_name.split(' ')[0] : ''} 2Pc - Stitched Embroidered Dress`;
-  const ratingValue = meta?.rating || '4.8';
 
-  const compareAtPrice =
-    product.discounted_price !== null &&
-    product.discounted_price > 0 &&
-    product.discounted_price < product.regular_price
-      ? product.regular_price
-      : meta?.comparePrice || Math.round((product.effective_price * 1.3) / 100) * 100;
-
-  const savePercent =
-    compareAtPrice > product.effective_price
-      ? Math.round(((compareAtPrice - product.effective_price) / compareAtPrice) * 100)
-      : meta?.savePercent || 25;
+  const { salePrice, originalPrice, savePercent } = getProductPricing(product);
+  const reviewCount = Number(product.review_count || 0);
+  const averageRating = Number(product.average_rating || 0);
 
   const handleQuickAdd = (e: React.MouseEvent) => {
     e.preventDefault();
@@ -178,19 +130,19 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, index = 0 }) 
 
         {/* Top-Left Animated Save / Stock Badge */}
         <div className="absolute top-2 left-2 sm:top-3 sm:left-3 flex flex-col gap-1 sm:gap-1.5 z-10">
+          {savePercent > 0 && (
+            <span className="save-badge-animated px-2 py-0.5 sm:px-2.5 sm:py-1 text-[8.5px] sm:text-[10px] font-bold tracking-wider uppercase bg-[#C92A2A] text-white rounded-xs w-fit">
+              SAVE {savePercent}%
+            </span>
+          )}
           {isOutOfStock ? (
-            <span className="px-2 py-0.5 sm:px-2.5 sm:py-1 text-[8.5px] sm:text-[10px] font-bold tracking-wider uppercase bg-[#161F33] text-white rounded-xs shadow-sm">
+            <span className="px-2 py-0.5 sm:px-2.5 sm:py-1 text-[8.5px] sm:text-[10px] font-bold tracking-wider uppercase bg-[#161F33] text-white rounded-xs shadow-sm w-fit">
               Sold Out
             </span>
           ) : (
-            <>
-              <span className="save-badge-animated px-2 py-0.5 sm:px-2.5 sm:py-1 text-[8.5px] sm:text-[10px] font-bold tracking-wider uppercase bg-[#C92A2A] text-white rounded-xs">
-                SAVE {savePercent}%
-              </span>
-              <span className="px-1.5 py-0.5 sm:px-2 text-[8px] sm:text-[9px] font-semibold tracking-wider uppercase bg-[#2E6F73]/95 text-white rounded-xs shadow-xs w-fit">
-                In Stock
-              </span>
-            </>
+            <span className="px-1.5 py-0.5 sm:px-2 text-[8px] sm:text-[9px] font-semibold tracking-wider uppercase bg-[#2E6F73]/95 text-white rounded-xs shadow-xs w-fit">
+              In Stock
+            </span>
           )}
         </div>
 
@@ -255,30 +207,40 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, index = 0 }) 
           {displayTitle}
         </Link>
 
-        {/* Price + Strikethrough Compare Price + 5-Star Rating */}
+        {/* Price + Strikethrough Original Price + Real Approved Review Rating */}
         <div className="mt-1.5 sm:mt-2.5 space-y-1">
           <div className="flex items-center justify-center gap-1.5 sm:gap-2 flex-wrap">
             <span className="text-[12.5px] sm:text-[15px] font-semibold text-[#D62828]">
-              {formatRsPrice(product.effective_price)}
+              {formatPrice(salePrice)}
             </span>
-            {compareAtPrice > product.effective_price && (
+            {originalPrice > salePrice && (
               <span className="text-[10.5px] sm:text-[14px] text-[#161F33]/55 line-through">
-                {formatRsPrice(compareAtPrice)}
+                {formatPrice(originalPrice)}
               </span>
             )}
           </div>
 
-          {/* 5 Golden Stars + Rating Number */}
-          <div className="flex items-center justify-center gap-1">
-            <div className="flex items-center gap-0.5 text-[#F59E0B]">
-              {[1, 2, 3, 4, 5].map((star) => (
-                <Star key={star} className="w-3 h-3 sm:w-3.5 sm:h-3.5 fill-[#F59E0B] text-[#F59E0B]" />
-              ))}
+          {/* Only show stars and rating when there is at least 1 approved review */}
+          {reviewCount > 0 && (
+            <div className="flex items-center justify-center gap-1">
+              <div className="flex items-center gap-0.5 text-[#F59E0B]">
+                {[1, 2, 3, 4, 5].map((star) => (
+                  <Star
+                    key={star}
+                    className={`w-3 h-3 sm:w-3.5 sm:h-3.5 ${
+                      star <= Math.round(averageRating)
+                        ? 'fill-[#F59E0B] text-[#F59E0B]'
+                        : 'text-gray-300'
+                    }`}
+                  />
+                ))}
+              </div>
+              <span className="text-[10px] sm:text-xs text-[#161F33]/75 font-medium ml-0.5">
+                {averageRating.toFixed(1)} ({reviewCount}{' '}
+                {reviewCount === 1 ? 'review' : 'reviews'})
+              </span>
             </div>
-            <span className="text-[10px] sm:text-xs text-[#161F33]/65 font-medium ml-0.5">
-              ({ratingValue})
-            </span>
-          </div>
+          )}
         </div>
       </div>
     </div>

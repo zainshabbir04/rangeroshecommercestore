@@ -1097,7 +1097,7 @@ export const AdminProductsPage: React.FC = () => {
 
                 <div>
                   <label className="block font-semibold uppercase tracking-wider text-[#161F33] mb-1">
-                    Regular Price (PKR) *
+                    Regular Price (Rs) *
                   </label>
                   <input
                     type="number"

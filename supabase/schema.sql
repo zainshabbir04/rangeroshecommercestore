@@ -197,12 +197,14 @@ CREATE TABLE IF NOT EXISTS product_reviews (
   id TEXT PRIMARY KEY,
   product_slug TEXT NOT NULL,
   customer_name TEXT NOT NULL,
-  city TEXT NOT NULL DEFAULT 'Pakistan',
+  city TEXT NOT NULL DEFAULT '',
   rating INTEGER NOT NULL DEFAULT 5,
-  selected_size TEXT NOT NULL DEFAULT 'Medium',
+  selected_size TEXT NOT NULL DEFAULT '',
   title TEXT NOT NULL DEFAULT '',
   comment TEXT NOT NULL DEFAULT '',
-  verified INTEGER NOT NULL DEFAULT 1,
+  photo_url TEXT DEFAULT NULL,
+  status TEXT NOT NULL DEFAULT 'pending',
+  verified INTEGER NOT NULL DEFAULT 0,
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 
@@ -217,3 +219,4 @@ CREATE INDEX IF NOT EXISTS idx_orders_customer_id ON orders(customer_id);
 CREATE INDEX IF NOT EXISTS idx_orders_customer_phone ON orders(customer_phone);
 CREATE INDEX IF NOT EXISTS idx_order_items_order_id ON order_items(order_id);
 CREATE INDEX IF NOT EXISTS idx_product_reviews_slug ON product_reviews(product_slug);
+CREATE INDEX IF NOT EXISTS idx_product_reviews_slug_status ON product_reviews(product_slug, status, created_at DESC);
