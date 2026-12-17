@@ -13,6 +13,7 @@ import { CartPage } from './pages/storefront/CartPage';
 import { CheckoutPage } from './pages/storefront/CheckoutPage';
 import { OrderConfirmationPage } from './pages/storefront/OrderConfirmationPage';
 import { NotFoundPage } from './pages/storefront/NotFoundPage';
+import { PolicyPage } from './pages/storefront/PolicyPage';
 
 import { AdminLayout } from './components/admin/AdminLayout';
 import { AdminLoginPage } from './pages/admin/AdminLoginPage';
@@ -62,6 +63,11 @@ const AppRoutes: React.FC = () => {
             path="/order-confirmation/:orderNumber"
             element={<OrderConfirmationPage />}
           />
+          <Route path="/privacy-policy" element={<PolicyPage slug="privacy-policy" />} />
+          <Route path="/terms" element={<PolicyPage slug="terms" />} />
+          <Route path="/exchange-policy" element={<PolicyPage slug="exchange-policy" />} />
+          <Route path="/shipping-policy" element={<PolicyPage slug="shipping-policy" />} />
+          <Route path="/refund-policy" element={<PolicyPage slug="refund-policy" />} />
           <Route path="*" element={<NotFoundPage />} />
         </Route>
       )}

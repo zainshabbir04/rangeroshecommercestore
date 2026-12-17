@@ -14,7 +14,7 @@ import {
   Ruler,
 } from 'lucide-react';
 import { useStore } from '../../context/StoreContext';
-import { CONTACT } from '../../constants/store';
+import { CONTACT, RETURN_POLICY } from '../../constants/store';
 
 export const AboutPage: React.FC = () => {
   const { settings, setIsSizeChartOpen } = useStore();
@@ -28,17 +28,17 @@ export const AboutPage: React.FC = () => {
     { slug: 'sabz', image: '/assets/products/sabz/5.png', alt: 'Sabz Emerald 2-piece suit — front view' },
     { slug: 'zayna', image: '/assets/products/zayna/1.webp', alt: 'Zayna Mustard 2-piece suit — front view' },
     { slug: 'arabic', image: '/assets/products/arabic/1.jpg', alt: 'Arabic Midnight Navy 2-piece suit — front view' },
-    { slug: 'ciel', image: '/assets/products/ciel/1.jpg', alt: 'Ciel Look 1' },
-    { slug: 'green-glaze', image: '/assets/products/green-glaze/1.jpg', alt: 'Green Glaze Look 1' },
-    { slug: 'anna', image: '/assets/products/anna/2.jpg', alt: 'Anna Look 2' },
-    { slug: 'hazel', image: '/assets/products/hazel/2.jpg', alt: 'Hazel Look 2' },
-    { slug: 'olivia', image: '/assets/products/olivia/2.jpg', alt: 'Olivia Look 2' },
-    { slug: 'orchid', image: '/assets/products/orchid/2.webp', alt: 'Orchid Look 2' },
-    { slug: 'sabz', image: '/assets/products/sabz/6.png', alt: 'Sabz Look 2' },
-    { slug: 'zayna', image: '/assets/products/zayna/2.webp', alt: 'Zayna Look 2' },
-    { slug: 'arabic', image: '/assets/products/arabic/2.jpg', alt: 'Arabic Look 2' },
-    { slug: 'ciel', image: '/assets/products/ciel/2.jpg', alt: 'Ciel Look 2' },
-    { slug: 'green-glaze', image: '/assets/products/green-glaze/2.jpg', alt: 'Green Glaze Look 2' },
+    { slug: 'ciel', image: '/assets/products/ciel/1.jpg', alt: 'Ciel Midnight Navy 2-piece suit — front view' },
+    { slug: 'green-glaze', image: '/assets/products/green-glaze/1.jpg', alt: 'Green Glaze Olive 2-piece suit — front view' },
+    { slug: 'anna', image: '/assets/products/anna/2.jpg', alt: 'Anna Black 2-piece suit — embroidery detail view' },
+    { slug: 'hazel', image: '/assets/products/hazel/2.jpg', alt: 'Hazel Red 2-piece suit — embroidery detail view' },
+    { slug: 'olivia', image: '/assets/products/olivia/2.jpg', alt: 'Olivia Green 2-piece suit — embroidery detail view' },
+    { slug: 'orchid', image: '/assets/products/orchid/2.webp', alt: 'Orchid Purple 2-piece suit — embroidery detail view' },
+    { slug: 'sabz', image: '/assets/products/sabz/6.png', alt: 'Sabz Emerald 2-piece suit — embroidery detail view' },
+    { slug: 'zayna', image: '/assets/products/zayna/2.webp', alt: 'Zayna Mustard 2-piece suit — embroidery detail view' },
+    { slug: 'arabic', image: '/assets/products/arabic/2.jpg', alt: 'Arabic Midnight Navy 2-piece suit — embroidery detail view' },
+    { slug: 'ciel', image: '/assets/products/ciel/2.jpg', alt: 'Ciel Midnight Navy 2-piece suit — embroidery detail view' },
+    { slug: 'green-glaze', image: '/assets/products/green-glaze/2.jpg', alt: 'Green Glaze Olive 2-piece suit — embroidery detail view' },
   ];
 
   const loopedImages = [...sliderImages, ...sliderImages];
@@ -202,8 +202,8 @@ export const AboutPage: React.FC = () => {
               delay: '0.7s',
             },
             {
-              title: '7-Day Easy Return',
-              desc: 'Nationwide delivery in 3–4 working days backed by our 7-day return & exchange policy.',
+              title: RETURN_POLICY.shortBadge,
+              desc: `Nationwide delivery in 3–4 working days. ${RETURN_POLICY.summary}`,
               Icon: Truck,
               cardStyle: 'bg-gradient-to-br from-[#681B3C] to-[#8C2D56] text-white border-[#F5B8D1]/55',
               delay: '1.05s',
@@ -388,7 +388,7 @@ export const AboutPage: React.FC = () => {
                     {settings?.contact_email || 'rangerosh.official@gmail.com'}
                   </p>
                   <p className="text-xs text-white/80 mt-1">
-                    Send us your order ID for return, refund, or exchange assistance.
+                    Send us your order ID for size exchange or damaged/defective item support.
                   </p>
                 </div>
               </div>
@@ -410,7 +410,7 @@ export const AboutPage: React.FC = () => {
               <span className="hidden sm:inline text-white/30">•</span>
               <span className="inline-flex items-center gap-1.5">
                 <ShieldCheck className="w-4 h-4 text-[#8CE0E5]" />
-                <span>7 Days Easy Return, Refund & Exchange</span>
+                <span>{RETURN_POLICY.footerBadge}</span>
               </span>
             </div>
 

@@ -22,83 +22,20 @@ import { useCart } from '../../context/CartContext';
 import { CartDrawer } from './CartDrawer';
 import { QuickViewModal } from './QuickViewModal';
 import { SizeChartModal } from './SizeChartModal';
-import { CONTACT, buildStoreWhatsAppUrl } from '../../constants/store';
+import { CONTACT, RETURN_POLICY, POLICY_ROUTES, buildStoreWhatsAppUrl } from '../../constants/store';
 import { useAccessibleDialog } from '../../hooks/useAccessibleDialog';
 
 const ANNOUNCEMENT_SLIDES = [
   '🌸 Welcome to Rang e Rosh — Colours That Reflect Your Elegance',
   '🚚 Nationwide Delivery Across Pakistan | Within 3–4 Working Days',
   '💖 Your Style, Your Elegance, Your Rang e Rosh',
-  '🔄 7 Days Easy Return, Refund & Exchange Policy | Shop with Confidence!',
+  RETURN_POLICY.bannerSlide,
 ];
 
 const FOOTER_INFO_MODAL_CONTENT: Record<
   string,
   { category: string; title: string; points: string[] }
 > = {
-  privacy: {
-    category: 'Company Policies',
-    title: 'Privacy Policy',
-    points: [
-      'Rang e Rosh respects your privacy and protects your personal contact and delivery details (Name, Phone/WhatsApp Number, Email, and Shipping Address).',
-      'Your information is used strictly for processing your 2-piece stitched suit orders, dispatch tracking, and direct WhatsApp order confirmation.',
-      'We never sell, rent, or share customer information with unauthorized third-party marketers.',
-    ],
-  },
-  terms_conditions: {
-    category: 'Company Policies',
-    title: 'Terms & Conditions',
-    points: [
-      'All ensembles displayed on Rang e Rosh are authentic 2-piece stitched suits crafted with high-density embroidery and Premium Cambric Fabric.',
-      'Orders placed via Cash on Delivery (COD) are confirmed directly via WhatsApp prior to courier dispatch.',
-      'Prices are listed in Pakistani Rupees (Rs) and are inclusive of applicable taxes.',
-    ],
-  },
-  exchange: {
-    category: 'Company Policies',
-    title: 'Exchange Policy',
-    points: [
-      'We offer a hassle-free 7-Day Exchange Policy from the date of delivery for size issues or manufacturing defects.',
-      'Items must be unused, unwashed, and in original packaging with tags intact.',
-      `Contact our WhatsApp team (${CONTACT.whatsappDisplay}) with your Order ID to initiate a size or defect exchange.`,
-    ],
-  },
-  terms_service: {
-    category: 'Company Policies',
-    title: 'Terms of Service',
-    points: [
-      'Product colors are photographed under studio lighting; slight variations may occur due to screen calibration.',
-      'Stock availability is validated in real time. Confirmed orders reserve your ensemble immediately.',
-      'Rang e Rosh reserves the right to cancel unconfirmed orders if customer phone/address details are incomplete.',
-    ],
-  },
-  shipping: {
-    category: 'Company Policies',
-    title: 'Shipping Policy',
-    points: [
-      'Nationwide delivery across Pakistan within 3–4 working days after WhatsApp order confirmation.',
-      'Standard nationwide shipping is Rs 250, with Complimentary Free Shipping on orders above Rs 10,000.',
-      'Every parcel is packed in sealed protective boutique packaging and shipped via trusted nationwide couriers.',
-    ],
-  },
-  return_refund: {
-    category: 'Company Policies',
-    title: 'Return & Refund Policy',
-    points: [
-      '7 Days Easy Return, Refund & Exchange Policy — Shop with 100% confidence at Rang e Rosh.',
-      'If you receive a damaged, defective, or incorrect article, we offer a full refund or free replacement.',
-      'Refunds are processed within 3–5 working days via Bank Transfer, JazzCash, or EasyPaisa once the return parcel is received.',
-    ],
-  },
-  about: {
-    category: 'Information',
-    title: 'About Rang e Rosh',
-    points: [
-      'Rang e Rosh — Colours That Reflect Your Elegance — is a Pakistani luxury Pret label specializing in 2-piece ladies stitched suits.',
-      'Our signature collection (ANNA, HAZEL, OLIVIA, ORCHID, SABZ, ZAYNA, ARABIC, CIEL, and GREEN GLAZE) combines heritage floral & antique gold tilla threadwork with modern relaxed silhouettes.',
-      'Every outfit undergoes strict quality inspection for flat-lying necklines, overlocked internal seams, and superior Premium Cambric Fabric drape.',
-    ],
-  },
   order_processing: {
     category: 'Information',
     title: 'Order Processing',
@@ -124,7 +61,7 @@ const FOOTER_INFO_MODAL_CONTENT: Record<
     points: [
       '100% Original Product Photography: Every photo and video on our website is shot from the actual Rang e Rosh garment you will receive.',
       'Direct WhatsApp Confirmation: Every order is personally confirmed with you on WhatsApp before dispatch.',
-      '7-Day Return & Refund Protection: Shop with complete peace of mind backed by our 7-day return, refund, and exchange policy.',
+      `7-Day Exchange & Defect Policy: ${RETURN_POLICY.summary}`,
     ],
   },
 };
@@ -777,7 +714,7 @@ export const StorefrontLayout: React.FC = () => {
               </div>
             </div>
 
-            {/* Col 2 (3 cols): COMPANY POLICIES (Exact Requested List) */}
+            {/* Col 2 (3 cols): COMPANY POLICIES (Dedicated Real Pages) */}
             <div className="lg:col-span-3">
               <h4 className="text-xs font-extrabold tracking-[0.2em] uppercase text-[#F7E3B5] mb-2">
                 COMPANY POLICIES
@@ -785,23 +722,16 @@ export const StorefrontLayout: React.FC = () => {
               <div className="w-10 h-[2px] bg-gradient-to-r from-[#D8B572] to-transparent mb-5" />
 
               <ul className="space-y-3 text-sm text-[#FAF6F0]/85">
-                {[
-                  { label: 'Privacy Policy', key: 'privacy' },
-                  { label: 'Terms & Conditions', key: 'terms_conditions' },
-                  { label: 'Exchange Policy', key: 'exchange' },
-                  { label: 'Terms of Service', key: 'terms_service' },
-                  { label: 'Shipping Policy', key: 'shipping' },
-                  { label: 'Return & Refund Policy', key: 'return_refund' },
-                ].map((item) => (
-                  <li key={item.key}>
-                    <button
-                      type="button"
-                      onClick={() => setActivePolicyKey(item.key)}
-                      className="text-left text-[#FAF6F0]/80 hover:text-[#F7E3B5] hover:translate-x-1 transition-all duration-200 cursor-pointer flex items-center gap-2"
+                {POLICY_ROUTES.map((item) => (
+                  <li key={item.path}>
+                    <Link
+                      to={item.path}
+                      onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
+                      className="text-left text-[#FAF6F0]/80 hover:text-[#F7E3B5] hover:translate-x-1 transition-all duration-200 flex items-center gap-2"
                     >
                       <span className="w-1.5 h-1.5 rounded-full bg-[#D8B572]/70" />
                       <span>{item.label}</span>
-                    </button>
+                    </Link>
                   </li>
                 ))}
               </ul>
@@ -931,7 +861,7 @@ export const StorefrontLayout: React.FC = () => {
             <div className="flex items-center gap-4">
               <div className="flex items-center gap-1.5 text-[#F7E3B5]">
                 <ShieldCheck className="w-4 h-4 text-[#D8B572]" />
-                <span>7 Days Easy Return, Refund & Exchange</span>
+                <span>{RETURN_POLICY.footerBadge}</span>
               </div>
             </div>
           </div>
