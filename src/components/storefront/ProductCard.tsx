@@ -188,9 +188,9 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, index = 0 }) 
           </div>
         )}
 
-        {/* Hover / Mobile Action Overlay (sibling of <Link>, NOT child of <a>) */}
+        {/* Action Bar (always visible across mobile, tablet, and desktop; sibling of <Link>, NOT child of <a>) */}
         {!sizePickerOpen && (
-          <div className="absolute inset-x-0 bottom-0 p-1.5 sm:p-3 bg-gradient-to-t from-[#161F33]/85 via-[#161F33]/35 to-transparent opacity-100 sm:opacity-0 sm:translate-y-2 transition-all duration-300 group-hover:opacity-100 group-hover:translate-y-0 focus-within:opacity-100 focus-within:translate-y-0 flex items-center gap-1.5 sm:gap-2 z-10">
+          <div className="absolute inset-x-0 bottom-0 p-1.5 sm:p-2.5 bg-gradient-to-t from-[#161F33]/85 via-[#161F33]/40 to-transparent opacity-100 transition-all duration-300 flex items-center gap-1.5 sm:gap-2 z-10">
             <button
               type="button"
               onClick={handleOpenSizePicker}
