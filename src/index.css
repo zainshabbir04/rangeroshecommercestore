@@ -304,16 +304,14 @@
 }
 
 .product-card-animated {
-  animation: productCardWave 4.2s ease-in-out infinite;
   transition:
-    transform 0.4s cubic-bezier(0.22, 1, 0.36, 1),
-    box-shadow 0.4s ease,
-    border-color 0.4s ease;
+    transform 0.25s cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 0.25s ease,
+    border-color 0.25s ease;
 }
 
 .product-card-animated:hover {
-  animation-play-state: paused;
-  transform: translateY(-10px) scale(1.015);
+  transform: translateY(-4px);
 }
 
 .save-badge-animated {
@@ -470,11 +468,39 @@ button, a {
 }
 
 @media (max-width: 640px) {
-  .product-card-animated {
-    animation: productCardWave 4.5s ease-in-out infinite;
-  }
   .product-card-animated:hover {
-    transform: translateY(-4px) scale(1.005);
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+
+  .product-card-animated,
+  .product-card-animated:hover,
+  .feature-pill-animated,
+  .feature-icon-animated,
+  .logo-3d-medallion,
+  .logo-3d-ring,
+  .logo-3d-sheen,
+  .save-badge-animated,
+  .collection-title-shimmer,
+  .collection-gold-line,
+  .lookbook-loop-track,
+  .whatsapp-float-animated,
+  .animate-section-float {
+    animation: none !important;
+    transform: none !important;
   }
 }
 

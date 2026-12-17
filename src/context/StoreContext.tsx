@@ -2,7 +2,20 @@ import React, { createContext, useContext, useState, useEffect, useCallback, use
 import { Product, StoreSettings } from '../types';
 import { api } from '../services/api';
 import { resolveMediaUrl } from '../services/mediaStorage';
-import { CONTACT } from '../constants/store';
+import { CONTACT, HOMEPAGE_STORY } from '../constants/store';
+
+interface InitialStoreBootstrap {
+  settings?: StoreSettings | null;
+  products?: Product[];
+  categories?: string[];
+}
+
+function readInitialStoreBootstrap(): InitialStoreBootstrap | null {
+  if (typeof window === 'undefined') return null;
+  const raw = (window as unknown as { __INITIAL_STORE__?: InitialStoreBootstrap }).__INITIAL_STORE__;
+  if (!raw || !Array.isArray(raw.products) || raw.products.length === 0) return null;
+  return raw;
+}
 
 interface StoreContextValue {
   settings: StoreSettings | null;
@@ -35,9 +48,8 @@ const DEFAULT_SETTINGS: StoreSettings = {
   hero_title: 'Artisanal Embroidery & Timeless Stitched Elegance',
   hero_subtitle:
     'Discover our signature 2-piece stitched ensembles, meticulously tailored with intricate threadwork, Premium Cambric Fabric, and effortless modern silhouettes.',
-  promo_banner_title: 'Crafted for Poise & Everyday Luxury',
-  promo_banner_subtitle:
-    'Every Rang e Rosh ensemble features high-density precision tailoring, reinforced embroidery facings, and breathable Premium Cambric Fabric.',
+  promo_banner_title: HOMEPAGE_STORY.title,
+  promo_banner_subtitle: HOMEPAGE_STORY.subtitle,
   instagram_url: 'https://www.instagram.com/rangerosh/',
   youtube_url: 'https://www.youtube.com/@RangeRosh',
   tiktok_url: 'https://www.tiktok.com/@rangerosh',
@@ -63,10 +75,13 @@ const StoreContext = createContext<StoreContextValue>({
 });
 
 export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [settings, setSettings] = useState<StoreSettings | null>(DEFAULT_SETTINGS);
-  const [products, setProducts] = useState<Product[]>([]);
-  const [categories, setCategories] = useState<string[]>([]);
-  const [loading, setLoading] = useState<boolean>(true);
+  const initialBootstrap = readInitialStoreBootstrap();
+  const [settings, setSettings] = useState<StoreSettings | null>(
+    initialBootstrap?.settings ? { ...DEFAULT_SETTINGS, ...initialBootstrap.settings } : DEFAULT_SETTINGS
+  );
+  const [products, setProducts] = useState<Product[]>(initialBootstrap?.products || []);
+  const [categories, setCategories] = useState<string[]>(initialBootstrap?.categories || []);
+  const [loading, setLoading] = useState<boolean>(!initialBootstrap);
   const [error, setError] = useState<string | null>(null);
   const [quickViewProduct, setQuickViewProduct] = useState<Product | null>(null);
   const [isSizeChartOpen, setIsSizeChartOpen] = useState<boolean>(false);

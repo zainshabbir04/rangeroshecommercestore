@@ -3,6 +3,7 @@ import {
   CONTACT,
   RETURN_POLICY,
   STANDARD_FIT,
+  HOMEPAGE_STORY,
   POLICY_ROUTES,
   buildStoreWhatsAppUrl,
   getCanonicalProductName,
@@ -140,7 +141,8 @@ export function renderStorefrontSsrPage(
   pathname: string,
   searchParams: URLSearchParams,
   baseIndexHtml: string,
-  publishedProducts: any[]
+  publishedProducts: any[],
+  storeSettings?: Record<string, any>
 ): SsrPageResult {
   const cleanPath = pathname.replace(/\/+$/, '') || '/';
 
@@ -163,6 +165,10 @@ export function renderStorefrontSsrPage(
       <h1 class="text-4xl font-bold text-[#161F33]">Rang e Rosh — Ladies Stitched Suits</h1>
       <p>Discover our Pret Collection of ${publishedProducts.length} embroidered 2-piece stitched suits crafted in Premium Cambric Fabric with ${escapeHtml(STANDARD_FIT)} tailoring. ${escapeHtml(RETURN_POLICY.summary)}</p>
       <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">${cardsHtml}</div>
+    </section>
+    <section id="brand-story" class="max-w-7xl mx-auto px-4 py-10 space-y-4">
+      <h2 class="text-3xl font-bold text-[#161F33]">${escapeHtml(HOMEPAGE_STORY.title)}</h2>
+      <p>${escapeHtml(HOMEPAGE_STORY.subtitle)}</p>
     </section>`;
   } else if (cleanPath === '/shop') {
     title = 'Ladies Stitched Pret Collection | Rang e Rosh';
@@ -306,15 +312,26 @@ export function renderStorefrontSsrPage(
         `Assalam-o-Alaikum Rang e Rosh! I am interested in ${canonicalName} (${product.sku}), Size: not selected, Price: ${formatRs(pricing.salePrice)}.`
       );
       const primaryAlt = getDescriptiveGalleryAlt(product, 0);
+      const galleryImgsHtml = (
+        Array.isArray(product.images) && product.images.length > 0
+          ? product.images.map((img: any) => (typeof img === 'string' ? img : img?.image_url))
+          : [product.primary_image]
+      )
+        .filter(Boolean)
+        .map(
+          (src: string, idx: number) =>
+            `<img src="${escapeHtml(src)}" alt="${escapeHtml(getDescriptiveGalleryAlt(product, idx))}" loading="${idx === 0 ? 'eager' : 'lazy'}" />`
+        )
+        .join('\n');
 
       mainHtml = `<article class="max-w-7xl mx-auto px-4 py-10 space-y-6">
         <nav aria-label="Breadcrumb"><a href="/">Home</a> / <a href="/shop">Pret Collection</a> / <span>${escapeHtml(canonicalName)}</span></nav>
         <div class="grid grid-cols-1 lg:grid-cols-12 gap-8">
-          <div class="lg:col-span-6">
-            <img src="${escapeHtml(product.primary_image || '')}" alt="${escapeHtml(primaryAlt)}" />
+          <div class="lg:col-span-6 space-y-3">
+            ${galleryImgsHtml || `<img src="${escapeHtml(product.primary_image || '')}" alt="${escapeHtml(primaryAlt)}" />`}
           </div>
           <div class="lg:col-span-6 space-y-4">
-            <h1 class="text-4xl font-bold text-[#161F33]">${escapeHtml(canonicalName)}</h1>
+            <h1 class="text-4xl font-bold text-[#161F33]">${escapeHtml(canonicalName)} — 2-Piece Stitched Suit</h1>
             <p>${escapeHtml(product.color_name || '')} • SKU: ${escapeHtml(product.sku || '')}</p>
             <p><strong>${escapeHtml(formatRs(pricing.salePrice))}</strong> <s>${escapeHtml(formatRs(pricing.originalPrice))}</s> <span>SAVE ${pricing.savePercent}%</span></p>
             <p>Fabric: ${escapeHtml(product.fabric || 'Premium Cambric Fabric')} • Fit: ${escapeHtml(STANDARD_FIT)}</p>
@@ -342,6 +359,21 @@ export function renderStorefrontSsrPage(
     </section>`;
   }
 
+  const categories = Array.from(
+    new Set((publishedProducts || []).map((p) => String(p?.category || '2-Piece Stitched Suit')))
+  );
+  const initialStorePayload = {
+    settings: storeSettings
+      ? {
+          ...storeSettings,
+          promo_banner_title: HOMEPAGE_STORY.title,
+          promo_banner_subtitle: HOMEPAGE_STORY.subtitle,
+        }
+      : null,
+    products: publishedProducts || [],
+    categories,
+  };
+
   const headTags = [
     `<title>${escapeHtml(title)}</title>`,
     `<meta name="description" content="${escapeHtml(description)}" />`,
@@ -357,6 +389,7 @@ export function renderStorefrontSsrPage(
     `<meta name="twitter:title" content="${escapeHtml(title)}" />`,
     `<meta name="twitter:description" content="${escapeHtml(description)}" />`,
     `<meta name="twitter:image" content="${escapeHtml(ogImage)}" />`,
+    `<script id="rer-initial-store">window.__INITIAL_STORE__=${safeJsonLd(initialStorePayload)};</script>`,
     ...(jsonLd
       ? [`<script id="product-json-ld" type="application/ld+json">${safeJsonLd(jsonLd)}</script>`]
       : []),

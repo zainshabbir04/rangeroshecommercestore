@@ -1250,14 +1250,15 @@ export default {
             pathname,
             urlObj.searchParams,
             baseHtml,
-            published
+            published,
+            memoryState.settings
           );
           return new Response(method === 'HEAD' ? null : html, {
             status,
             headers: {
               'Content-Type': 'text/html; charset=utf-8',
               'Cache-Control':
-                status === 404 ? 'no-store' : 'public, max-age=0, must-revalidate',
+                status === 404 ? 'no-store' : 'no-cache, no-store, must-revalidate',
             },
           });
         }

@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import { useStore } from '../../context/StoreContext';
 import { ProductCard } from '../../components/storefront/ProductCard';
+import { HOMEPAGE_STORY } from '../../constants/store';
 
 const HERO_BANNER_SLIDES = [
   {
@@ -405,34 +406,14 @@ export const HomePage: React.FC = () => {
                 </span>
 
                 <h2 className="collection-title-shimmer font-serif-editorial text-3xl sm:text-4xl lg:text-5xl font-bold leading-tight">
-                  {settings?.promo_banner_title &&
-                  settings.promo_banner_title !== 'Crafted for Poise & Everyday Luxury'
-                    ? settings.promo_banner_title
-                    : 'Where Heritage Threadwork Meets Modern Silhouette'}
+                  {HOMEPAGE_STORY.title}
                 </h2>
 
                 <div className="collection-gold-line mx-auto lg:mx-0 rounded-full" />
               </div>
 
               <p className="text-sm sm:text-base text-[#161F33]/85 leading-relaxed">
-                {settings?.promo_banner_subtitle &&
-                !settings.promo_banner_subtitle.startsWith(
-                  'Every Rang e Rosh ensemble features high-density precision tailoring'
-                ) ? (
-                  settings.promo_banner_subtitle
-                ) : (
-                  <>
-                    <strong>Rang e Rosh</strong> is dedicated to the art of the 2-piece ladies
-                    stitched suit. From the emerald tilla work of <em>Sabz Emerald</em>, plum
-                    schiffli cutwork of <em>Orchid Purple</em>, and olive lacework of{' '}
-                    <em>Green Glaze Olive</em>, to the midnight-navy florals of{' '}
-                    <em>Arabic Midnight Navy</em> &amp; <em>Ciel Midnight Navy</em>, vibrant borders
-                    of <em>Zayna Mustard</em>, and timeless contrasts of <em>Anna Black</em>,{' '}
-                    <em>Hazel Red</em>, and <em>Olivia Green</em>—each garment is crafted from{' '}
-                    <strong>Premium Cambric Fabric</strong> with high-density seam construction,
-                    structured necklines, and fluid silhouettes designed for effortless grace.
-                  </>
-                )}
+                {HOMEPAGE_STORY.subtitle}
               </p>
 
               {/* 3 Multi-Color Craftsmanship Cards on the Right Side */}

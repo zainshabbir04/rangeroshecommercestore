@@ -145,10 +145,17 @@ export const ShopPage: React.FC = () => {
             <div className="mb-6 flex flex-wrap items-center justify-between gap-3 px-4 py-3 rounded-xl bg-[#FAF6F0] border border-[#E5D9C5]">
               <div className="flex items-center gap-2 text-sm text-[#161F33]">
                 <Search className="w-4 h-4 text-[#B8862D] shrink-0" />
-                <p className="font-medium">
-                  Results for &ldquo;<strong className="text-[#3A1042]">{searchTerm.trim()}</strong>
-                  &rdquo; ({filteredProducts.length})
-                </p>
+                {loading ? (
+                  <p className="font-medium text-[#161F33]/75">
+                    Searching for &ldquo;<strong className="text-[#3A1042]">{searchTerm.trim()}</strong>
+                    &rdquo;...
+                  </p>
+                ) : (
+                  <p className="font-medium">
+                    Results for &ldquo;<strong className="text-[#3A1042]">{searchTerm.trim()}</strong>
+                    &rdquo; ({filteredProducts.length})
+                  </p>
+                )}
               </div>
               <button
                 type="button"

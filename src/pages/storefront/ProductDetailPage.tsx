@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useParams, Link, useNavigate } from 'react-router-dom';
 import {
   ShoppingBag,
@@ -55,14 +55,21 @@ export const ProductDetailPage: React.FC = () => {
   const { addToCart } = useCart();
   const { settings, setIsSizeChartOpen, products: storeProducts } = useStore();
 
-  const [product, setProduct] = useState<Product | null>(null);
-  const [relatedProducts, setRelatedProducts] = useState<Product[]>([]);
+  const initialMatchedProduct = slug
+    ? storeProducts.find((p) => p.slug.toLowerCase() === slug.toLowerCase()) || null
+    : null;
+  const [product, setProduct] = useState<Product | null>(initialMatchedProduct);
+  const [relatedProducts, setRelatedProducts] = useState<Product[]>(
+    initialMatchedProduct
+      ? storeProducts.filter((p) => p.id !== initialMatchedProduct.id)
+      : []
+  );
   const [reviewSummary, setReviewSummary] = useState<ReviewSummary>({
-    average_rating: 0,
-    review_count: 0,
+    average_rating: Number(initialMatchedProduct?.average_rating || 0),
+    review_count: Number(initialMatchedProduct?.review_count || 0),
     rating_counts: { 5: 0, 4: 0, 3: 0, 2: 0, 1: 0 },
   });
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(!initialMatchedProduct);
   const [error, setError] = useState<string | null>(null);
 
   const [activeMediaIndex, setActiveMediaIndex] = useState(0);
@@ -70,38 +77,62 @@ export const ProductDetailPage: React.FC = () => {
   const [openAccordion, setOpenAccordion] = useState<string>('');
 
   const [selectedSize, setSelectedSize] = useState('');
-  const [selectedColor, setSelectedColor] = useState('');
+  const [selectedColor, setSelectedColor] = useState(
+    initialMatchedProduct?.colors[0] || initialMatchedProduct?.color_name || ''
+  );
   const [quantity, setQuantity] = useState(1);
   const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(
     null
   );
 
+  const storeProductsRef = useRef(storeProducts);
+  storeProductsRef.current = storeProducts;
+
+  // Keep inventory/reviews in sync silently if storeProducts refreshes in background
+  useEffect(() => {
+    if (!slug || storeProducts.length === 0) return;
+    const synced = storeProducts.find((p) => p.slug.toLowerCase() === slug.toLowerCase());
+    if (synced) {
+      setProduct(synced);
+      setRelatedProducts(storeProducts.filter((p) => p.id !== synced.id));
+    }
+  }, [slug, storeProducts]);
+
   useEffect(() => {
     if (!slug) return;
-    setLoading(true);
+    const currentProducts = storeProductsRef.current;
+    const preloaded =
+      currentProducts.find((p) => p.slug.toLowerCase() === slug.toLowerCase()) || null;
+    if (preloaded) {
+      setProduct(preloaded);
+      setRelatedProducts(currentProducts.filter((p) => p.id !== preloaded.id));
+      setLoading(false);
+    } else {
+      setLoading(true);
+    }
     setError(null);
+    setActiveMediaIndex(0);
+    setShowVideo(false);
+    // Never preselect Small — customer must explicitly choose a size
+    setSelectedSize('');
+    setQuantity(1);
+    setFeedback(null);
     window.scrollTo({ top: 0, behavior: 'smooth' });
 
+    let cancelled = false;
     api
       .getProductDetail(slug)
       .then((res) => {
-        const syncedProd =
-          storeProducts.find((p) => p.id === res.product.id || p.slug === res.product.slug) ||
-          res.product;
+        if (cancelled) return;
+        const syncedProd = res.product;
         setProduct(syncedProd);
         setRelatedProducts(res.relatedProducts);
         setReviewSummary({
-          average_rating: Number(res.product.average_rating ?? syncedProd.average_rating ?? 0),
-          review_count: Number(res.product.review_count ?? syncedProd.review_count ?? 0),
+          average_rating: Number(res.product.average_rating ?? 0),
+          review_count: Number(res.product.review_count ?? 0),
           rating_counts: { 5: 0, 4: 0, 3: 0, 2: 0, 1: 0 },
         });
-        setActiveMediaIndex(0);
-        setShowVideo(false);
-        // Never preselect Small — customer must explicitly choose a size
-        setSelectedSize('');
         setSelectedColor(syncedProd.colors[0] || syncedProd.color_name || '');
-        setQuantity(1);
-        setFeedback(null);
         const canonicalTitle = getCanonicalProductName(syncedProd);
         document.title = `${canonicalTitle} | Rang e Rosh`;
 
@@ -146,12 +177,17 @@ export const ProductDetailPage: React.FC = () => {
         );
       })
       .catch((err) => {
+        if (cancelled) return;
         setError(err.message || 'Product not found');
       })
       .finally(() => {
-        setLoading(false);
+        if (!cancelled) setLoading(false);
       });
-  }, [slug, storeProducts, settings?.store_name]);
+
+    return () => {
+      cancelled = true;
+    };
+  }, [slug, settings?.currency]);
 
   if (loading) {
     return (

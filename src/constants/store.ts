@@ -37,6 +37,16 @@ export const RETURN_POLICY = {
 export const STANDARD_FIT = 'Relaxed / Straight Fit';
 
 /**
+ * Single canonical homepage brand-story heading and paragraph rendered identically
+ * in Edge SSR HTML, initial client render, and hydrated client render (no mismatch/swap).
+ */
+export const HOMEPAGE_STORY = {
+  title: 'Where Heritage Threadwork Meets Modern Silhouette',
+  subtitle:
+    'Rang e Rosh is dedicated to the art of the 2-piece ladies stitched suit. From the emerald tilla work of Sabz Emerald, plum schiffli cutwork of Orchid Purple, and olive lacework of Green Glaze Olive, to the midnight-navy florals of Arabic Midnight Navy & Ciel Midnight Navy, vibrant borders of Zayna Mustard, and timeless contrasts of Anna Black, Hazel Red, and Olivia Green—each garment is crafted from Premium Cambric Fabric with high-density seam construction, structured necklines, and fluid silhouettes designed for effortless grace.',
+} as const;
+
+/**
  * Single canonical display name per product slug used everywhere:
  * hero slider, shop grid, filter chips, bag, checkout, product page, WhatsApp messages, About page.
  */

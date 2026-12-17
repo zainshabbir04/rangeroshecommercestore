@@ -84,7 +84,6 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, index = 0 }) 
 
   return (
     <div
-      style={{ animationDelay: `${(index % 6) * 0.35}s` }}
       className="product-card-animated group relative flex flex-col bg-white rounded-xl p-1.5 sm:p-2.5 border border-[#D8B572]/55 shadow-[0_8px_24px_-8px_rgba(58,16,66,0.12)] hover:shadow-[0_20px_42px_-10px_rgba(58,16,66,0.24)] hover:border-[#B8862D] overflow-hidden"
     >
       {/* Top Animated Gold Shimmer Line */}

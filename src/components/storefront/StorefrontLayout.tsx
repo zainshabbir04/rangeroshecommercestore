@@ -71,7 +71,9 @@ export const StorefrontLayout: React.FC = () => {
   const { totalItemsCount, setIsCartOpen } = useCart();
   const navigate = useNavigate();
   const location = useLocation();
-  const hideFloatingWhatsapp = location.pathname.replace(/\/+$/, '') === '/checkout';
+  const normalizedPath = location.pathname.replace(/\/+$/, '') || '/';
+  const hideFloatingWhatsapp = normalizedPath === '/checkout';
+  const isProductPage = normalizedPath.startsWith('/product/');
 
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
@@ -933,7 +935,7 @@ export const StorefrontLayout: React.FC = () => {
         </div>
       )}
 
-      {/* Global Floating WhatsApp Icon Button — Hidden on /checkout and layered strictly below modal overlays */}
+      {/* Global Floating WhatsApp Icon Button — Hidden on /checkout, bottom-left on desktop /product/* (away from right-column XL/Add/Buy buttons), and below modal overlays */}
       {!hideFloatingWhatsapp && (
         <a
           href={buildStoreWhatsAppUrl(
@@ -943,7 +945,11 @@ export const StorefrontLayout: React.FC = () => {
           rel="noopener noreferrer"
           aria-label="Chat with Rang e Rosh on WhatsApp"
           title="Chat on WhatsApp"
-          className="whatsapp-float-animated fixed bottom-4 right-3 sm:bottom-6 sm:right-6 z-30 w-12 h-12 sm:w-14 sm:h-14 flex items-center justify-center hover:scale-110 transition-transform duration-300"
+          className={`whatsapp-float-animated fixed z-30 items-center justify-center hover:scale-110 transition-transform duration-300 ${
+            isProductPage
+              ? 'hidden lg:flex bottom-5 left-5 right-auto w-13 h-13'
+              : 'flex bottom-4 right-3 sm:bottom-6 sm:right-6 w-12 h-12 sm:w-14 sm:h-14'
+          }`}
         >
           <svg
             viewBox="0 0 64 64"
