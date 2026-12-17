@@ -422,6 +422,11 @@ export function syncOriginalAssetsToPublic(rootDir: string): Map<string, { image
         });
 
       imageFiles.forEach((file, idx) => {
+        const webpFileName = `${idx + 1}.webp`;
+        if (fs.existsSync(path.join(destFolder, webpFileName))) {
+          images.push(`/assets/products/${product.slug}/${webpFileName}`);
+          return;
+        }
         const ext = path.extname(file); // e.g. .webp, .jpg, .png
         const cleanFileName = `${idx + 1}${ext}`;
         const srcFile = path.join(srcFolder, file);

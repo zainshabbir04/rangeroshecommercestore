@@ -1,0 +1,8 @@
+/assets/products/*
+  Cache-Control: public, max-age=31536000, immutable
+
+/assets/banners/*
+  Cache-Control: public, max-age=31536000, immutable
+
+/assets/logo/*
+  Cache-Control: public, max-age=31536000, immutable

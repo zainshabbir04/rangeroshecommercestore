@@ -25,7 +25,7 @@ export const AboutPage: React.FC = () => {
     { slug: 'hazel', image: '/assets/products/hazel/1.jpg', alt: 'Hazel Red 2-piece suit — front view' },
     { slug: 'olivia', image: '/assets/products/olivia/1.jpg', alt: 'Olivia Green 2-piece suit — front view' },
     { slug: 'orchid', image: '/assets/products/orchid/1.webp', alt: 'Orchid Purple 2-piece suit — front view' },
-    { slug: 'sabz', image: '/assets/products/sabz/5.png', alt: 'Sabz Emerald 2-piece suit — front view' },
+    { slug: 'sabz', image: '/assets/products/sabz/5.webp', alt: 'Sabz Emerald 2-piece suit — front view' },
     { slug: 'zayna', image: '/assets/products/zayna/1.webp', alt: 'Zayna Mustard 2-piece suit — front view' },
     { slug: 'arabic', image: '/assets/products/arabic/1.jpg', alt: 'Arabic Midnight Navy 2-piece suit — front view' },
     { slug: 'ciel', image: '/assets/products/ciel/1.jpg', alt: 'Ciel Midnight Navy 2-piece suit — front view' },
@@ -34,7 +34,7 @@ export const AboutPage: React.FC = () => {
     { slug: 'hazel', image: '/assets/products/hazel/2.jpg', alt: 'Hazel Red 2-piece suit — embroidery detail view' },
     { slug: 'olivia', image: '/assets/products/olivia/2.jpg', alt: 'Olivia Green 2-piece suit — embroidery detail view' },
     { slug: 'orchid', image: '/assets/products/orchid/2.webp', alt: 'Orchid Purple 2-piece suit — embroidery detail view' },
-    { slug: 'sabz', image: '/assets/products/sabz/6.png', alt: 'Sabz Emerald 2-piece suit — embroidery detail view' },
+    { slug: 'sabz', image: '/assets/products/sabz/6.webp', alt: 'Sabz Emerald 2-piece suit — embroidery detail view' },
     { slug: 'zayna', image: '/assets/products/zayna/2.webp', alt: 'Zayna Mustard 2-piece suit — embroidery detail view' },
     { slug: 'arabic', image: '/assets/products/arabic/2.jpg', alt: 'Arabic Midnight Navy 2-piece suit — embroidery detail view' },
     { slug: 'ciel', image: '/assets/products/ciel/2.jpg', alt: 'Ciel Midnight Navy 2-piece suit — embroidery detail view' },
@@ -149,7 +149,7 @@ export const AboutPage: React.FC = () => {
               className="product-card-animated aspect-[3/4] rounded-2xl overflow-hidden border-2 border-[#D8B572] shadow-lg relative group"
             >
               <img
-                src="/assets/products/sabz/5.png"
+                src="/assets/products/sabz/5.webp"
                 alt="Sabz Emerald 2-piece suit — front view"
                 className="w-full h-full object-cover object-top group-hover:scale-105 transition-transform duration-700"
               />
