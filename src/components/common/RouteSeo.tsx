@@ -114,7 +114,9 @@ export const RouteSeo: React.FC = () => {
         const pricing = getProductPricing(matched);
         const inStock = (matched.inventory?.available_stock ?? 0) > 0;
         const galleryUrls = (
-          matched.gallery_images?.length ? matched.gallery_images : [matched.primary_image]
+          matched.images?.length
+            ? matched.images.map((img) => img.image_url)
+            : [matched.primary_image]
         )
           .filter(Boolean)
           .map(toAbsoluteUrl);
@@ -148,11 +150,13 @@ export const RouteSeo: React.FC = () => {
           },
         };
 
-        if (matched.review_count > 0 && matched.rating > 0) {
+        const reviewCount = Number(matched.review_count || 0);
+        const avgRating = Number(matched.average_rating || 0);
+        if (reviewCount > 0 && avgRating > 0) {
           productLd.aggregateRating = {
             '@type': 'AggregateRating',
-            ratingValue: Number(matched.rating.toFixed(1)),
-            reviewCount: matched.review_count,
+            ratingValue: Number(avgRating.toFixed(1)),
+            reviewCount,
           };
         }
 

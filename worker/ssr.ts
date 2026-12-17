@@ -255,8 +255,8 @@ export function renderStorefrontSsrPage(
       const pricing = getProductPricing(product);
       const inStock = Number(product.inventory?.available_stock ?? 0) > 0;
       const galleryUrls = (
-        Array.isArray(product.gallery_images) && product.gallery_images.length > 0
-          ? product.gallery_images
+        Array.isArray(product.images) && product.images.length > 0
+          ? product.images.map((img: any) => (typeof img === 'string' ? img : img?.image_url))
           : [product.primary_image]
       )
         .filter(Boolean)
@@ -291,11 +291,13 @@ export function renderStorefrontSsrPage(
         },
       };
 
-      if (Number(product.review_count || 0) > 0 && Number(product.rating || 0) > 0) {
+      const reviewCount = Number(product.review_count || 0);
+      const avgRating = Number(product.average_rating || 0);
+      if (reviewCount > 0 && avgRating > 0) {
         productLd.aggregateRating = {
           '@type': 'AggregateRating',
-          ratingValue: Number(Number(product.rating).toFixed(1)),
-          reviewCount: Number(product.review_count),
+          ratingValue: Number(avgRating.toFixed(1)),
+          reviewCount,
         };
       }
       jsonLd = productLd;
