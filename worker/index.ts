@@ -25,8 +25,8 @@ const DEFAULT_SETTINGS = {
   store_tagline: 'Ladies Stitched Suits — Pret Collection',
   logo_url: OFFICIAL_LOGO_URL,
   contact_email: 'rangerosh.official@gmail.com',
-  contact_phone: '03130888048',
-  whatsapp_number: '03130888048',
+  contact_phone: '0313 0888048',
+  whatsapp_number: '0313 0888048',
   whatsapp_clean: '923130888048',
   shipping_charges: 250,
   free_shipping_threshold: 10000,
@@ -1097,7 +1097,7 @@ function buildOrderWhatsAppLinks(orderData: any, items: any[]) {
     ...(orderData.order_notes ? [`• Notes: ${orderData.order_notes}`] : []),
     ``,
     `Thank you for shopping with *${memoryState.settings.store_name}*!`,
-    `📞 Official WhatsApp: 03130888048`,
+    `📞 Official WhatsApp: 0313 0888048`,
   ].join('\n');
 
   let cleanCustomerPhone = String(orderData.customer_phone || '').replace(/\D/g, '');
@@ -1115,7 +1115,7 @@ function buildOrderWhatsAppLinks(orderData: any, items: any[]) {
     customer_whatsapp_url: `https://wa.me/${cleanCustomerPhone}?text=${encodeURIComponent(detailedClientMsg)}`,
     store_whatsapp_message: shortStoreMsg,
     store_whatsapp_url: `https://wa.me/923130888048?text=${encodeURIComponent(shortStoreMsg)}`,
-    store_whatsapp: '03130888048',
+    store_whatsapp: '0313 0888048',
   };
 }
 

@@ -14,20 +14,20 @@ import {
   Ruler,
 } from 'lucide-react';
 import { useStore } from '../../context/StoreContext';
+import { CONTACT } from '../../constants/store';
 
 export const AboutPage: React.FC = () => {
   const { settings, setIsSizeChartOpen } = useStore();
   const logoUrl = settings?.logo_url || '/assets/logo/rang-e-rosh-logo-v2.jpg';
-  const whatsappClean = settings?.whatsapp_clean || '923130888048';
 
   const sliderImages = [
-    { slug: 'anna', image: '/assets/products/anna/1.jpg', alt: 'Anna Look 1' },
-    { slug: 'hazel', image: '/assets/products/hazel/1.jpg', alt: 'Hazel Look 1' },
-    { slug: 'olivia', image: '/assets/products/olivia/1.jpg', alt: 'Olivia Look 1' },
-    { slug: 'orchid', image: '/assets/products/orchid/1.webp', alt: 'Orchid Look 1' },
-    { slug: 'sabz', image: '/assets/products/sabz/5.png', alt: 'Sabz Look 1' },
-    { slug: 'zayna', image: '/assets/products/zayna/1.webp', alt: 'Zayna Look 1' },
-    { slug: 'arabic', image: '/assets/products/arabic/1.jpg', alt: 'Arabic Look 1' },
+    { slug: 'anna', image: '/assets/products/anna/1.jpg', alt: 'Anna Black 2-piece suit — front view' },
+    { slug: 'hazel', image: '/assets/products/hazel/1.jpg', alt: 'Hazel Red 2-piece suit — front view' },
+    { slug: 'olivia', image: '/assets/products/olivia/1.jpg', alt: 'Olivia Green 2-piece suit — front view' },
+    { slug: 'orchid', image: '/assets/products/orchid/1.webp', alt: 'Orchid Purple 2-piece suit — front view' },
+    { slug: 'sabz', image: '/assets/products/sabz/5.png', alt: 'Sabz Emerald 2-piece suit — front view' },
+    { slug: 'zayna', image: '/assets/products/zayna/1.webp', alt: 'Zayna Mustard 2-piece suit — front view' },
+    { slug: 'arabic', image: '/assets/products/arabic/1.jpg', alt: 'Arabic Midnight Navy 2-piece suit — front view' },
     { slug: 'ciel', image: '/assets/products/ciel/1.jpg', alt: 'Ciel Look 1' },
     { slug: 'green-glaze', image: '/assets/products/green-glaze/1.jpg', alt: 'Green Glaze Look 1' },
     { slug: 'anna', image: '/assets/products/anna/2.jpg', alt: 'Anna Look 2' },
@@ -292,7 +292,7 @@ export const AboutPage: React.FC = () => {
           <div className="relative z-10 grid grid-cols-1 md:grid-cols-3 gap-5">
             {/* Card 1: WhatsApp Concierge */}
             <a
-              href={`https://wa.me/${whatsappClean}`}
+              href={CONTACT.whatsappHref}
               target="_blank"
               rel="noopener noreferrer"
               className="product-card-animated group relative rounded-2xl p-6 bg-gradient-to-br from-[#1A4B4E] via-[#2E6F73] to-[#163D40] border-2 border-[#8CE0E5]/60 shadow-xl overflow-hidden flex flex-col justify-between gap-4 hover:scale-[1.02] transition-all"
@@ -313,7 +313,7 @@ export const AboutPage: React.FC = () => {
                     WhatsApp Concierge
                   </p>
                   <p className="font-serif-editorial text-2xl sm:text-3xl font-bold text-white mt-1">
-                    {settings?.whatsapp_number || '03130888048'}
+                    {CONTACT.whatsappDisplay}
                   </p>
                   <p className="text-xs text-white/80 mt-1">
                     Direct order confirmation, live suit videos & quick sizing help.
@@ -329,7 +329,7 @@ export const AboutPage: React.FC = () => {
 
             {/* Card 2: Direct Phone Helpline */}
             <a
-              href={`tel:${(settings?.contact_phone || '03130888048').replace(/\s+/g, '')}`}
+              href={CONTACT.callTelHref}
               style={{ animationDelay: '0.35s' }}
               className="product-card-animated group relative rounded-2xl p-6 bg-gradient-to-br from-[#8B6217] via-[#B8862D] to-[#6E4C10] border-2 border-[#F7E3B5]/70 shadow-xl overflow-hidden flex flex-col justify-between gap-4 hover:scale-[1.02] transition-all"
             >
@@ -349,7 +349,7 @@ export const AboutPage: React.FC = () => {
                     Direct Styling Line
                   </p>
                   <p className="font-serif-editorial text-2xl sm:text-3xl font-bold text-white mt-1">
-                    {settings?.contact_phone || '03130888048'}
+                    {CONTACT.callDisplay}
                   </p>
                   <p className="text-xs text-white/85 mt-1">
                     Speak directly with our customer care team for urgent dispatch queries.

@@ -19,6 +19,7 @@ import { useStore } from '../../context/StoreContext';
 import { api, formatPrice } from '../../services/api';
 import { trackMetaEvent } from '../../lib/trackMetaEvent';
 import { ttqTrack } from '../../lib/tiktokPixel';
+import { CONTACT, buildStoreWhatsAppUrl } from '../../constants/store';
 
 export const CheckoutPage: React.FC = () => {
   const { items, subtotal, shippingCharges, grandTotal, clearCart } = useCart();
@@ -208,8 +209,7 @@ export const CheckoutPage: React.FC = () => {
         ].join('\n');
 
       const storeWhatsappUrl =
-        createdOrder.store_whatsapp_url ||
-        `https://wa.me/923130888048?text=${encodeURIComponent(shortOrderMsg)}`;
+        createdOrder.store_whatsapp_url || buildStoreWhatsAppUrl(shortOrderMsg);
       if (storeWhatsappUrl) {
         window.open(storeWhatsappUrl, '_blank', 'noopener,noreferrer');
       }
@@ -469,7 +469,7 @@ export const CheckoutPage: React.FC = () => {
             </div>
             <p className="text-[#161F33]/80 leading-relaxed">
               Clicking <strong>Place Order</strong> saves your order and opens your WhatsApp with a
-              short order message to our official Rang e Rosh WhatsApp (<strong>03130888048</strong>).
+              short order message to our official Rang e Rosh WhatsApp (<strong>{CONTACT.whatsappDisplay}</strong>).
             </p>
           </div>
 

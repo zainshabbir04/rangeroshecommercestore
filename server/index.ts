@@ -393,13 +393,16 @@ function getStoreSettings() {
 
   const waNum =
     !row?.whatsapp_number || row.whatsapp_number === '+923 200 300 552'
-      ? '03130888048'
+      ? '0313 0888048'
       : row.whatsapp_number;
 
   return {
     ...row,
     logo_url: logoUrl,
-    contact_phone: row?.contact_phone || '03130888048',
+    contact_phone:
+      !row?.contact_phone || row.contact_phone === '+923 200 300 552'
+        ? '0313 0888048'
+        : row.contact_phone,
     whatsapp_number: waNum,
     shipping_charges: Number(row?.shipping_charges ?? 250),
     free_shipping_threshold: Number(row?.free_shipping_threshold ?? 10000),

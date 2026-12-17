@@ -55,7 +55,7 @@ export function formatPKR(amount: number): string {
 export function buildAdminToCustomerWhatsAppMessage(
   order: OrderForWhatsApp,
   storeName = 'Rang e Rosh',
-  storePhone = '03130888048'
+  storePhone = '0313 0888048'
 ): string {
   const itemLines = order.items
     .map((item, idx) => {
@@ -101,7 +101,7 @@ export function buildAdminToCustomerWhatsAppMessage(
     ...(order.order_notes ? [`• Notes: ${order.order_notes}`] : []),
     ``,
     `Thank you for shopping with *${storeName}*!`,
-    `📞 Official WhatsApp: ${storePhone || '03130888048'}`,
+    `📞 Official WhatsApp: ${storePhone || '0313 0888048'}`,
   ];
 
   return lines.join('\n');

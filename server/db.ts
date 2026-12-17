@@ -176,8 +176,8 @@ export function initializeDatabase(): void {
       process.env.STORE_TAGLINE || 'Ladies Stitched Suits — Pret Collection',
       '/assets/logo/rang-e-rosh-logo-v2.jpg',
       process.env.STORE_EMAIL || 'rangerosh.official@gmail.com',
-      process.env.STORE_CONTACT_PHONE || '03130888048',
-      process.env.STORE_SHIPPING_WHATSAPP || '03130888048',
+      process.env.STORE_CONTACT_PHONE || '0313 0888048',
+      process.env.STORE_SHIPPING_WHATSAPP || '0313 0888048',
       Number(process.env.DEFAULT_SHIPPING_CHARGE || 250),
       Number(process.env.FREE_SHIPPING_THRESHOLD || 10000),
       Number(process.env.DEFAULT_LOW_STOCK_THRESHOLD || 5),
@@ -204,8 +204,8 @@ export function initializeDatabase(): void {
     ).run();
     db.prepare(
       `UPDATE store_settings
-       SET whatsapp_number = '03130888048', contact_phone = '03130888048'
-       WHERE whatsapp_number = '+923 200 300 552' OR whatsapp_number = ''`
+       SET whatsapp_number = '0313 0888048', contact_phone = '0313 0888048'
+       WHERE whatsapp_number = '+923 200 300 552' OR contact_phone = '+923 200 300 552' OR whatsapp_number = ''`
     ).run();
   }
 

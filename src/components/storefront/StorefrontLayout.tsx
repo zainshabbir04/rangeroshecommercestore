@@ -22,6 +22,7 @@ import { useCart } from '../../context/CartContext';
 import { CartDrawer } from './CartDrawer';
 import { QuickViewModal } from './QuickViewModal';
 import { SizeChartModal } from './SizeChartModal';
+import { CONTACT, buildStoreWhatsAppUrl } from '../../constants/store';
 
 const ANNOUNCEMENT_SLIDES = [
   '🌸 Welcome to Rang e Rosh — Colours That Reflect Your Elegance',
@@ -58,7 +59,7 @@ const FOOTER_INFO_MODAL_CONTENT: Record<
     points: [
       'We offer a hassle-free 7-Day Exchange Policy from the date of delivery for size issues or manufacturing defects.',
       'Items must be unused, unwashed, and in original packaging with tags intact.',
-      'Contact our WhatsApp team (03130888048) with your Order ID to initiate an instant size or article exchange.',
+      `Contact our WhatsApp team (${CONTACT.whatsappDisplay}) with your Order ID to initiate a size or defect exchange.`,
     ],
   },
   terms_service: {
@@ -176,7 +177,6 @@ export const StorefrontLayout: React.FC = () => {
       ? settings.store_tagline.trim()
       : 'Ladies Stitched Suits';
   const logoUrl = settings?.logo_url || '/assets/logo/rang-e-rosh-logo-v2.jpg';
-  const whatsappClean = settings?.whatsapp_clean || '923130888048';
 
   return (
     <div className="min-h-screen flex flex-col bg-[#FAF6F0] text-[#161F33]">
@@ -593,9 +593,18 @@ export const StorefrontLayout: React.FC = () => {
               <p className="font-semibold text-[#3A1042] uppercase tracking-wider">
                 Customer Concierge
               </p>
-              <p>{settings?.contact_phone || '03130888048'}</p>
-              <p>Orders: {settings?.whatsapp_number || '03130888048'}</p>
-              <p>{settings?.contact_email || 'rangerosh.official@gmail.com'}</p>
+              <p>
+                <a href={CONTACT.callTelHref} className="hover:underline">
+                  {CONTACT.callDisplay}
+                </a>
+              </p>
+              <p>
+                Orders:{' '}
+                <a href={CONTACT.whatsappHref} target="_blank" rel="noopener noreferrer" className="hover:underline">
+                  {CONTACT.whatsappDisplay}
+                </a>
+              </p>
+              <p>{CONTACT.email}</p>
             </div>
           </div>
         </div>
@@ -829,10 +838,10 @@ export const StorefrontLayout: React.FC = () => {
                       General Inquiries
                     </span>
                     <a
-                      href={`tel:${(settings?.contact_phone || '03130888048').replace(/\s+/g, '')}`}
+                      href={CONTACT.callTelHref}
                       className="font-semibold text-white hover:text-[#F7E3B5]"
                     >
-                      {settings?.contact_phone || '03130888048'}
+                      {CONTACT.callDisplay}
                     </a>
                   </div>
                 </li>
@@ -844,12 +853,12 @@ export const StorefrontLayout: React.FC = () => {
                       WhatsApp Orders & Support
                     </span>
                     <a
-                      href={`https://wa.me/${whatsappClean}`}
+                      href={CONTACT.whatsappHref}
                       target="_blank"
                       rel="noopener noreferrer"
                       className="font-semibold text-white hover:text-[#F7E3B5]"
                     >
-                      {settings?.whatsapp_number || '03130888048'}
+                      {CONTACT.whatsappDisplay}
                     </a>
                   </div>
                 </li>
@@ -941,9 +950,9 @@ export const StorefrontLayout: React.FC = () => {
 
       {/* Global Floating WhatsApp Icon Button (Exact Official Speech-Bubble Style Fixed Bottom-Right) */}
       <a
-        href={`https://wa.me/${whatsappClean}?text=${encodeURIComponent(
+        href={buildStoreWhatsAppUrl(
           'Assalam-o-Alaikum Rang e Rosh! I would like to inquire about your 2-Piece Stitched Pret Collection.'
-        )}`}
+        )}
         target="_blank"
         rel="noopener noreferrer"
         aria-label="Chat with Rang e Rosh on WhatsApp"

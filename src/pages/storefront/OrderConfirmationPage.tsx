@@ -13,6 +13,7 @@ import { Order } from '../../types';
 import { api, formatPrice } from '../../services/api';
 import { trackMetaEvent } from '../../lib/trackMetaEvent';
 import { ttqTrack } from '../../lib/tiktokPixel';
+import { CONTACT, buildStoreWhatsAppUrl } from '../../constants/store';
 
 function buildClientWhatsAppUrl(phone: string, message: string): string {
   let digits = String(phone || '').replace(/\D/g, '');
@@ -157,7 +158,7 @@ export const OrderConfirmationPage: React.FC = () => {
     );
   }
 
-  const storeOwnerWhatsappUrl = buildClientWhatsAppUrl('03130888048', editableMessage);
+  const storeOwnerWhatsappUrl = buildStoreWhatsAppUrl(editableMessage);
 
   return (
     <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-10 sm:py-14 space-y-8">
@@ -175,7 +176,7 @@ export const OrderConfirmationPage: React.FC = () => {
         <p className="text-sm text-[#161F33]/80 max-w-2xl mx-auto leading-relaxed">
           Your order <strong>#{order.order_number}</strong> has been received. Click below to send
           your short order message on WhatsApp to our official Rang e Rosh number (
-          <strong className="text-[#3A1042]">03130888048</strong>):
+          <strong className="text-[#3A1042]">{CONTACT.whatsappDisplay}</strong>):
         </p>
 
         <div className="pt-3 flex flex-wrap items-center justify-center gap-3 no-print">
@@ -186,7 +187,7 @@ export const OrderConfirmationPage: React.FC = () => {
             className="px-6 py-4 bg-[#25D366] hover:bg-[#1ebe5d] text-white text-xs font-bold tracking-[0.12em] uppercase rounded-xs shadow-md transition-all flex items-center gap-2.5"
           >
             <MessageCircle className="w-4 h-4" />
-            <span>Send Order on WhatsApp to Rang e Rosh (03130888048)</span>
+            <span>Send Order on WhatsApp to Rang e Rosh ({CONTACT.whatsappDisplay})</span>
           </a>
 
           <button
@@ -309,7 +310,7 @@ export const OrderConfirmationPage: React.FC = () => {
           </div>
 
           <p className="text-[11px] text-[#161F33]/70">
-            To Rang e Rosh Official WhatsApp: <strong className="text-[#3A1042]">03130888048</strong>
+            To Rang e Rosh Official WhatsApp: <strong className="text-[#3A1042]">{CONTACT.whatsappDisplay}</strong>
           </p>
 
           <textarea
@@ -326,7 +327,7 @@ export const OrderConfirmationPage: React.FC = () => {
             className="w-full py-3.5 px-4 bg-[#25D366] hover:bg-[#1ebe5d] text-white text-xs font-bold tracking-[0.12em] uppercase rounded-xs flex items-center justify-center gap-2 shadow-sm"
           >
             <MessageCircle className="w-4 h-4" />
-            <span>Send to Rang e Rosh WhatsApp (03130888048)</span>
+            <span>Send to Rang e Rosh WhatsApp ({CONTACT.whatsappDisplay})</span>
           </a>
 
           <Link

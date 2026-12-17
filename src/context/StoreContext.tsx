@@ -2,6 +2,7 @@ import React, { createContext, useContext, useState, useEffect, useCallback, use
 import { Product, StoreSettings } from '../types';
 import { api } from '../services/api';
 import { resolveMediaUrl } from '../services/mediaStorage';
+import { CONTACT } from '../constants/store';
 
 interface StoreContextValue {
   settings: StoreSettings | null;
@@ -21,10 +22,10 @@ const DEFAULT_SETTINGS: StoreSettings = {
   store_name: 'Rang e Rosh',
   store_tagline: 'Ladies Stitched Suits — Pret Collection',
   logo_url: '/assets/logo/rang-e-rosh-logo-v2.jpg',
-  contact_email: 'rangerosh.official@gmail.com',
-  contact_phone: '03130888048',
-  whatsapp_number: '03130888048',
-  whatsapp_clean: '923130888048',
+  contact_email: CONTACT.email,
+  contact_phone: CONTACT.callDisplay,
+  whatsapp_number: CONTACT.whatsappDisplay,
+  whatsapp_clean: CONTACT.whatsappDigits,
   shipping_charges: 250,
   free_shipping_threshold: 10000,
   low_stock_threshold: 5,
