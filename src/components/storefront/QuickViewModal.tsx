@@ -4,7 +4,15 @@ import { X, ShoppingBag, Check, Plus, Minus, ArrowRight, Star } from 'lucide-rea
 import { useStore } from '../../context/StoreContext';
 import { useCart } from '../../context/CartContext';
 import { formatPrice, getProductPricing } from '../../utils/pricing';
+import { getCanonicalProductName, getDescriptiveGalleryAlt } from '../../constants/store';
 import { STANDARD_SIZES } from '../../types';
+
+const QUICK_SIZE_LABELS: Record<string, string> = {
+  Small: 'Small',
+  Medium: 'Medium',
+  Large: 'Large',
+  'Extra Large': 'XL',
+};
 
 export const QuickViewModal: React.FC = () => {
   const { quickViewProduct, setQuickViewProduct } = useStore();
@@ -22,12 +30,8 @@ export const QuickViewModal: React.FC = () => {
   useEffect(() => {
     if (quickViewProduct) {
       setSelectedImage(quickViewProduct.primary_image);
-      const sizeStockMap = quickViewProduct.inventory.size_stock || {};
-      const firstAvail =
-        STANDARD_SIZES.find((s) => (sizeStockMap[s] ?? 1) > 0) ||
-        quickViewProduct.sizes[0] ||
-        'Small';
-      setSelectedSize(firstAvail);
+      // Do not preselect Small; customer chooses a size
+      setSelectedSize('');
       setSelectedColor(quickViewProduct.colors[0] || quickViewProduct.color_name || '');
       setQuantity(1);
       setFeedback(null);
@@ -45,11 +49,17 @@ export const QuickViewModal: React.FC = () => {
   const selectedSizeStock = selectedSize
     ? getSizeStock(selectedSize)
     : quickViewProduct.inventory.available_stock;
-  const isOutOfStock = quickViewProduct.inventory.available_stock <= 0 || selectedSizeStock <= 0;
+  const isFullySoldOut = quickViewProduct.inventory.available_stock <= 0;
+  const isOutOfStock = isFullySoldOut || (Boolean(selectedSize) && selectedSizeStock <= 0);
   const maxStock = selectedSizeStock;
+  const canonicalName = getCanonicalProductName(quickViewProduct);
   const { salePrice, originalPrice, savePercent } = getProductPricing(quickViewProduct);
 
   const handleAdd = (buyNow = false) => {
+    if (!selectedSize) {
+      setFeedback({ type: 'error', text: 'Please select a size before adding to bag.' });
+      return;
+    }
     const res = addToCart(
       quickViewProduct,
       quantity,
@@ -91,14 +101,14 @@ export const QuickViewModal: React.FC = () => {
           <div className="aspect-[3/4] w-full bg-white rounded-xs overflow-hidden border border-[#E5D9C5]">
             <img
               src={selectedImage || quickViewProduct.primary_image}
-              alt={quickViewProduct.name}
+              alt={getDescriptiveGalleryAlt(quickViewProduct, 0)}
               className="w-full h-full object-cover object-top"
             />
           </div>
 
           {quickViewProduct.images.length > 1 && (
             <div className="flex gap-2 overflow-x-auto pb-1">
-              {quickViewProduct.images.slice(0, 6).map((img) => (
+              {quickViewProduct.images.slice(0, 6).map((img, idx) => (
                 <button
                   key={img.id}
                   type="button"
@@ -111,7 +121,7 @@ export const QuickViewModal: React.FC = () => {
                 >
                   <img
                     src={img.image_url}
-                    alt={img.alt_text}
+                    alt={getDescriptiveGalleryAlt(quickViewProduct, idx)}
                     className="w-full h-full object-cover object-top"
                   />
                 </button>
@@ -127,8 +137,8 @@ export const QuickViewModal: React.FC = () => {
               <p className="text-xs font-semibold tracking-[0.16em] uppercase text-[#8C2D56]">
                 {quickViewProduct.collection_name}
               </p>
-              <h2 className="font-serif-editorial text-3xl font-bold text-[#161F33] mt-1">
-                {quickViewProduct.name}
+              <h2 id="quick-view-title" className="font-serif-editorial text-3xl font-bold text-[#161F33] mt-1">
+                {canonicalName}
               </h2>
               <p className="text-xs text-[#161F33]/60 mt-0.5">SKU: {quickViewProduct.sku}</p>
               {Number(quickViewProduct.review_count || 0) > 0 && (
@@ -218,23 +228,32 @@ export const QuickViewModal: React.FC = () => {
               </div>
 
               <div>
-                <span className="text-xs font-semibold uppercase tracking-wider text-[#161F33]/70">
-                  Select Size:{' '}
-                </span>
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 mt-1.5">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-semibold uppercase tracking-wider text-[#161F33]/70">
+                    {isFullySoldOut ? 'Availability:' : 'Select Size:'}{' '}
+                  </span>
+                  {!isFullySoldOut && !selectedSize && (
+                    <span className="text-[11px] font-semibold text-[#8C2D56]">Select a size</span>
+                  )}
+                </div>
+                <div className="grid grid-cols-4 gap-2 mt-1.5">
                   {STANDARD_SIZES.map((s) => {
                     const st = getSizeStock(s);
-                    const soldOut = st <= 0;
+                    const soldOut = isFullySoldOut || st <= 0;
+                    const displayLabel = QUICK_SIZE_LABELS[s] || s;
                     return (
                       <button
                         key={s}
                         type="button"
                         disabled={soldOut}
+                        aria-label={soldOut ? `${s} (Sold out)` : s}
+                        title={s}
                         onClick={() => {
                           setSelectedSize(s);
                           setQuantity((q) => Math.min(q, Math.max(1, st)));
+                          setFeedback(null);
                         }}
-                        className={`px-2.5 py-2 text-xs font-bold border rounded-lg transition-colors flex flex-col items-center ${
+                        className={`px-1.5 py-2 text-xs font-bold border rounded-lg transition-colors flex flex-col items-center whitespace-nowrap ${
                           soldOut
                             ? 'border-gray-200 bg-gray-100 text-gray-400 cursor-not-allowed line-through'
                             : selectedSize === s
@@ -242,7 +261,7 @@ export const QuickViewModal: React.FC = () => {
                               : 'border-[#E5D9C5] bg-white text-[#161F33] hover:border-[#3A1042] cursor-pointer'
                         }`}
                       >
-                        <span>{s}</span>
+                        <span>{displayLabel}</span>
                         <span
                           className={`text-[10px] font-medium ${
                             soldOut
@@ -300,11 +319,13 @@ export const QuickViewModal: React.FC = () => {
               <button
                 type="button"
                 onClick={() => handleAdd(false)}
-                disabled={isOutOfStock}
-                className="flex-1 py-3 px-4 bg-[#3A1042] text-[#FAF6F0] text-xs font-semibold tracking-[0.14em] uppercase hover:bg-[#8C2D56] disabled:bg-gray-300 transition-colors flex items-center justify-center gap-2 rounded-xs cursor-pointer"
+                disabled={isOutOfStock || !selectedSize}
+                className="flex-1 py-3 px-4 bg-[#3A1042] text-[#FAF6F0] text-xs font-semibold tracking-[0.14em] uppercase hover:bg-[#8C2D56] disabled:bg-gray-300 disabled:cursor-not-allowed transition-colors flex items-center justify-center gap-2 rounded-xs cursor-pointer"
               >
                 <ShoppingBag className="w-4 h-4" />
-                <span>{isOutOfStock ? 'Out of Stock' : 'Add to Bag'}</span>
+                <span>
+                  {isOutOfStock ? 'Out of Stock' : !selectedSize ? 'Select a Size' : 'Add to Bag'}
+                </span>
               </button>
             </div>
 
@@ -312,8 +333,8 @@ export const QuickViewModal: React.FC = () => {
               <button
                 type="button"
                 onClick={() => handleAdd(true)}
-                disabled={isOutOfStock}
-                className="flex-1 py-2.5 px-4 border border-[#B8862D] bg-[#B8862D]/10 text-[#3A1042] text-xs font-semibold tracking-[0.14em] uppercase hover:bg-[#B8862D] hover:text-white disabled:opacity-40 transition-colors rounded-xs cursor-pointer"
+                disabled={isOutOfStock || !selectedSize}
+                className="flex-1 py-2.5 px-4 border border-[#B8862D] bg-[#B8862D]/10 text-[#3A1042] text-xs font-semibold tracking-[0.14em] uppercase hover:bg-[#B8862D] hover:text-white disabled:opacity-40 disabled:cursor-not-allowed transition-colors rounded-xs cursor-pointer"
               >
                 Buy It Now
               </button>

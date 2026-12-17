@@ -1,86 +1,78 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
-import { ShoppingBag, Eye, Check, AlertCircle, Star } from 'lucide-react';
-import { Product } from '../../types';
+import { ShoppingBag, Eye, Check, AlertCircle, Star, X } from 'lucide-react';
+import { Product, STANDARD_SIZES } from '../../types';
 import { useCart } from '../../context/CartContext';
 import { useStore } from '../../context/StoreContext';
 import { formatPrice, getProductPricing } from '../../utils/pricing';
+import {
+  getCanonicalProductName,
+  getDescriptiveGalleryAlt,
+  getProductCardTitle,
+} from '../../constants/store';
 
 interface ProductCardProps {
   product: Product;
   index?: number;
 }
 
-const PRODUCT_DISPLAY_META: Record<string, { fullTitle: string }> = {
-  anna: {
-    fullTitle: 'Anna Black 2Pc - Stitched Embroidered Dress',
-  },
-  hazel: {
-    fullTitle: 'Hazel Red 2Pc - Stitched Embroidered Dress',
-  },
-  olivia: {
-    fullTitle: 'Olivia Green 2Pc - Stitched Embroidered Dress',
-  },
-  orchid: {
-    fullTitle: 'Orchid Purple 2Pc - Stitched Embroidered Dress',
-  },
-  sabz: {
-    fullTitle: 'Sabz Emerald 2Pc - Stitched Embroidered Dress',
-  },
-  zayna: {
-    fullTitle: 'Zayna Mustard 2Pc - Stitched Embroidered Cambric Dress',
-  },
-  arabic: {
-    fullTitle: 'Arabic Midnight Navy 2Pc - Stitched Embroidered Dress',
-  },
-  ciel: {
-    fullTitle: 'Ciel Midnight Navy 2Pc - Stitched Embroidered Dress',
-  },
-  'green-glaze': {
-    fullTitle: 'Green Glaze Olive 2Pc - Stitched Embroidered Dress',
-  },
+const SIZE_SHORT_LABELS: Record<string, string> = {
+  Small: 'S',
+  Medium: 'M',
+  Large: 'L',
+  'Extra Large': 'XL',
 };
 
 export const ProductCard: React.FC<ProductCardProps> = ({ product, index = 0 }) => {
   const { addToCart } = useCart();
   const { setQuickViewProduct } = useStore();
+  const [sizePickerOpen, setSizePickerOpen] = useState(false);
   const [addedFeedback, setAddedFeedback] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
-  const isOutOfStock = product.inventory.available_stock <= 0;
+  useEffect(() => {
+    if (!sizePickerOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setSizePickerOpen(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [sizePickerOpen]);
 
-  const meta = PRODUCT_DISPLAY_META[product.slug];
-  const isDefaultName =
-    product.name.trim().toLowerCase().replace(/\s+/g, '-') === product.slug.trim().toLowerCase();
-  const displayTitle =
-    meta && isDefaultName
-      ? meta.fullTitle
-      : `${product.name} ${product.color_name ? product.color_name.split(' ')[0] : ''} 2Pc - Stitched Embroidered Dress`;
+  const isOutOfStock = product.inventory.available_stock <= 0;
+  const canonicalName = getCanonicalProductName(product);
+  const displayTitle = getProductCardTitle(product);
 
   const { salePrice, originalPrice, savePercent } = getProductPricing(product);
   const reviewCount = Number(product.review_count || 0);
   const averageRating = Number(product.average_rating || 0);
 
-  const handleQuickAdd = (e: React.MouseEvent) => {
+  const sizeStockMap = product.inventory.size_stock || {};
+  const getSizeStock = (sizeName: string): number => {
+    if (sizeName in sizeStockMap) return Number(sizeStockMap[sizeName] ?? 0);
+    return Math.max(0, Math.floor(product.inventory.available_stock / 4));
+  };
+
+  const handleOpenSizePicker = (e: React.MouseEvent) => {
     e.preventDefault();
     e.stopPropagation();
     if (isOutOfStock) return;
+    setErrorMsg(null);
+    setSizePickerOpen((prev) => !prev);
+  };
 
-    const sizeStockMap = product.inventory.size_stock || {};
-    const firstAvailSize =
-      product.sizes.find((s) => Number(sizeStockMap[s] ?? 1) > 0) ||
-      product.sizes[0] ||
-      'Small';
-
+  const handleSelectSizeAndAdd = (e: React.MouseEvent, size: string) => {
+    e.preventDefault();
+    e.stopPropagation();
     const res = addToCart(
       product,
       1,
-      firstAvailSize,
+      size,
       product.colors[0] || product.color_name,
       true
     );
-
     if (res.success) {
+      setSizePickerOpen(false);
       setAddedFeedback(true);
       setErrorMsg(null);
       setTimeout(() => setAddedFeedback(false), 1800);
@@ -98,96 +90,145 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, index = 0 }) 
       {/* Top Animated Gold Shimmer Line */}
       <div className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-[#3A1042] via-[#D8B572] to-[#8C2D56]" />
 
-      {/* Image Container */}
-      <Link
-        to={`/product/${product.slug}`}
-        className="relative aspect-[3/4] w-full overflow-hidden rounded-lg bg-[#F4EDE2] block"
-      >
-        {/* Subtle Light Sweep Shimmer Over Image */}
-        <div className="logo-3d-sheen opacity-20 group-hover:opacity-60" />
+      {/* Media Wrapper — buttons are siblings of <Link>, never nested inside <a> */}
+      <div className="relative aspect-[3/4] w-full overflow-hidden rounded-lg bg-[#F4EDE2]">
+        <Link
+          to={`/product/${product.slug}`}
+          className="relative block h-full w-full"
+          aria-label={displayTitle}
+        >
+          {/* Subtle Light Sweep Shimmer Over Image */}
+          <div className="logo-3d-sheen opacity-20 group-hover:opacity-60" />
 
-        {/* Primary Image */}
-        <img
-          src={product.primary_image}
-          alt={displayTitle}
-          loading="lazy"
-          className={`h-full w-full object-cover object-top transition-all duration-700 ease-out ${
-            product.secondary_image && product.secondary_image !== product.primary_image
-              ? 'group-hover:opacity-0 group-hover:scale-105'
-              : 'group-hover:scale-105'
-          }`}
-        />
-
-        {/* Secondary Image on Hover */}
-        {product.secondary_image && product.secondary_image !== product.primary_image && (
+          {/* Primary Image */}
           <img
-            src={product.secondary_image}
-            alt={`${displayTitle} alternate view`}
+            src={product.primary_image}
+            alt={getDescriptiveGalleryAlt(product, 0)}
             loading="lazy"
-            className="absolute inset-0 h-full w-full object-cover object-top opacity-0 scale-100 transition-all duration-700 ease-out group-hover:opacity-100 group-hover:scale-105"
+            className={`h-full w-full object-cover object-top transition-all duration-700 ease-out ${
+              product.secondary_image && product.secondary_image !== product.primary_image
+                ? 'group-hover:opacity-0 group-hover:scale-105'
+                : 'group-hover:scale-105'
+            }`}
           />
+
+          {/* Secondary Image on Hover */}
+          {product.secondary_image && product.secondary_image !== product.primary_image && (
+            <img
+              src={product.secondary_image}
+              alt={getDescriptiveGalleryAlt(product, 1)}
+              loading="lazy"
+              className="absolute inset-0 h-full w-full object-cover object-top opacity-0 scale-100 transition-all duration-700 ease-out group-hover:opacity-100 group-hover:scale-105"
+            />
+          )}
+
+          {/* Top-Left Animated Save / Stock Badge */}
+          <div className="absolute top-2 left-2 sm:top-3 sm:left-3 flex flex-col gap-1 sm:gap-1.5 z-10 pointer-events-none">
+            {savePercent > 0 && (
+              <span className="save-badge-animated px-2 py-0.5 sm:px-2.5 sm:py-1 text-[8.5px] sm:text-[10px] font-bold tracking-wider uppercase bg-[#C92A2A] text-white rounded-xs w-fit">
+                SAVE {savePercent}%
+              </span>
+            )}
+            {isOutOfStock ? (
+              <span className="px-2 py-0.5 sm:px-2.5 sm:py-1 text-[8.5px] sm:text-[10px] font-bold tracking-wider uppercase bg-[#161F33] text-white rounded-xs shadow-sm w-fit">
+                Sold Out
+              </span>
+            ) : (
+              <span className="px-1.5 py-0.5 sm:px-2 text-[8px] sm:text-[9px] font-semibold tracking-wider uppercase bg-[#2E6F73]/95 text-white rounded-xs shadow-xs w-fit">
+                In Stock
+              </span>
+            )}
+          </div>
+        </Link>
+
+        {/* Inline Size Picker Popover (appears when customer clicks Add to Bag) */}
+        {sizePickerOpen && !isOutOfStock && (
+          <div
+            role="dialog"
+            aria-label={`Select size for ${canonicalName}`}
+            className="absolute inset-x-1.5 bottom-1.5 sm:inset-x-2.5 sm:bottom-2.5 z-20 p-2.5 sm:p-3 rounded-lg bg-white/98 border-2 border-[#D8B572] shadow-xl space-y-2 animate-fadeIn"
+          >
+            <div className="flex items-center justify-between gap-1">
+              <span className="text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-[#3A1042]">
+                Select Size
+              </span>
+              <button
+                type="button"
+                onClick={() => setSizePickerOpen(false)}
+                aria-label="Close size picker"
+                className="p-0.5 rounded-full text-[#161F33]/70 hover:bg-[#FAF6F0] hover:text-[#3A1042] cursor-pointer"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+            <div className="grid grid-cols-4 gap-1.5">
+              {STANDARD_SIZES.map((sz) => {
+                const st = getSizeStock(sz);
+                const soldOut = st <= 0;
+                const shortLabel = SIZE_SHORT_LABELS[sz] || sz;
+                return (
+                  <button
+                    key={sz}
+                    type="button"
+                    disabled={soldOut}
+                    aria-label={soldOut ? `${sz} (Sold out)` : `Add size ${sz} to bag`}
+                    title={soldOut ? `${sz} — Sold Out` : sz}
+                    onClick={(e) => handleSelectSizeAndAdd(e, sz)}
+                    className={`py-1.5 px-1 rounded-md border text-[11px] font-extrabold transition-colors ${
+                      soldOut
+                        ? 'border-gray-200 bg-gray-100 text-gray-400 line-through cursor-not-allowed'
+                        : 'border-[#D8B572] bg-[#FAF6F0] text-[#3A1042] hover:bg-[#3A1042] hover:text-white cursor-pointer'
+                    }`}
+                  >
+                    {shortLabel}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
         )}
 
-        {/* Top-Left Animated Save / Stock Badge */}
-        <div className="absolute top-2 left-2 sm:top-3 sm:left-3 flex flex-col gap-1 sm:gap-1.5 z-10">
-          {savePercent > 0 && (
-            <span className="save-badge-animated px-2 py-0.5 sm:px-2.5 sm:py-1 text-[8.5px] sm:text-[10px] font-bold tracking-wider uppercase bg-[#C92A2A] text-white rounded-xs w-fit">
-              SAVE {savePercent}%
-            </span>
-          )}
-          {isOutOfStock ? (
-            <span className="px-2 py-0.5 sm:px-2.5 sm:py-1 text-[8.5px] sm:text-[10px] font-bold tracking-wider uppercase bg-[#161F33] text-white rounded-xs shadow-sm w-fit">
-              Sold Out
-            </span>
-          ) : (
-            <span className="px-1.5 py-0.5 sm:px-2 text-[8px] sm:text-[9px] font-semibold tracking-wider uppercase bg-[#2E6F73]/95 text-white rounded-xs shadow-xs w-fit">
-              In Stock
-            </span>
-          )}
-        </div>
+        {/* Hover / Mobile Action Overlay (sibling of <Link>, NOT child of <a>) */}
+        {!sizePickerOpen && (
+          <div className="absolute inset-x-0 bottom-0 p-1.5 sm:p-3 bg-gradient-to-t from-[#161F33]/85 via-[#161F33]/35 to-transparent opacity-100 sm:opacity-0 sm:translate-y-2 transition-all duration-300 group-hover:opacity-100 group-hover:translate-y-0 focus-within:opacity-100 focus-within:translate-y-0 flex items-center gap-1.5 sm:gap-2 z-10">
+            <button
+              type="button"
+              onClick={handleOpenSizePicker}
+              disabled={isOutOfStock}
+              className={`btn-royal-shimmer flex-1 py-1.5 sm:py-2.5 px-2 sm:px-3 text-[9.5px] sm:text-[11px] font-bold tracking-[0.06em] sm:tracking-[0.12em] uppercase flex items-center justify-center gap-1 sm:gap-1.5 transition-all rounded-md cursor-pointer shadow-md ${
+                isOutOfStock
+                  ? 'bg-gray-400/80 text-white cursor-not-allowed'
+                  : addedFeedback
+                    ? 'bg-[#2E6F73] text-white'
+                    : 'bg-[#3A1042] text-[#FAF6F0] hover:bg-[#8C2D56] border border-[#D8B572]/50'
+              }`}
+            >
+              {isOutOfStock ? (
+                'Out of Stock'
+              ) : addedFeedback ? (
+                <>
+                  <Check className="w-3 h-3 sm:w-3.5 sm:h-3.5" /> Added
+                </>
+              ) : (
+                <>
+                  <ShoppingBag className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-[#D8B572] shrink-0" />
+                  <span className="truncate">Add to Bag</span>
+                </>
+              )}
+            </button>
 
-        {/* Hover / Mobile Action Overlay */}
-        <div className="absolute inset-x-0 bottom-0 p-1.5 sm:p-3 bg-gradient-to-t from-[#161F33]/85 via-[#161F33]/35 to-transparent opacity-100 sm:opacity-0 sm:translate-y-2 transition-all duration-300 group-hover:opacity-100 group-hover:translate-y-0 flex items-center gap-1.5 sm:gap-2">
-          <button
-            type="button"
-            onClick={handleQuickAdd}
-            disabled={isOutOfStock}
-            className={`btn-royal-shimmer flex-1 py-1.5 sm:py-2.5 px-2 sm:px-3 text-[9.5px] sm:text-[11px] font-bold tracking-[0.06em] sm:tracking-[0.12em] uppercase flex items-center justify-center gap-1 sm:gap-1.5 transition-all rounded-md cursor-pointer shadow-md ${
-              isOutOfStock
-                ? 'bg-gray-400/80 text-white cursor-not-allowed'
-                : addedFeedback
-                  ? 'bg-[#2E6F73] text-white'
-                  : 'bg-[#3A1042] text-[#FAF6F0] hover:bg-[#8C2D56] border border-[#D8B572]/50'
-            }`}
-          >
-            {isOutOfStock ? (
-              'Out of Stock'
-            ) : addedFeedback ? (
-              <>
-                <Check className="w-3 h-3 sm:w-3.5 sm:h-3.5" /> Added
-              </>
-            ) : (
-              <>
-                <ShoppingBag className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-[#D8B572] shrink-0" />
-                <span className="truncate">Add to Bag</span>
-              </>
-            )}
-          </button>
-
-          <button
-            type="button"
-            onClick={(e) => {
-              e.preventDefault();
-              e.stopPropagation();
-              setQuickViewProduct(product);
-            }}
-            title="Quick View"
-            className="p-1.5 sm:p-2.5 bg-[#FAF6F0] text-[#3A1042] hover:bg-[#B8862D] hover:text-white transition-colors rounded-md cursor-pointer shadow-md shrink-0 active:scale-95"
-          >
-            <Eye className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
-          </button>
-        </div>
-      </Link>
+            <button
+              type="button"
+              onClick={() => setQuickViewProduct(product)}
+              title={`Quick View ${canonicalName}`}
+              aria-label={`Quick View ${canonicalName}`}
+              className="p-1.5 sm:p-2.5 bg-[#FAF6F0] text-[#3A1042] hover:bg-[#B8862D] hover:text-white transition-colors rounded-md cursor-pointer shadow-md shrink-0 active:scale-95"
+            >
+              <Eye className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+            </button>
+          </div>
+        )}
+      </div>
 
       {/* Error Toast if Stock Exceeded */}
       {errorMsg && (
@@ -199,7 +240,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, index = 0 }) 
 
       {/* Centered Product Details Container */}
       <div className="pt-2.5 sm:pt-4 pb-1.5 sm:pb-2.5 px-1 sm:px-2 text-center flex flex-col items-center justify-between flex-1">
-        {/* Descriptive 2Pc Stitched Title */}
+        {/* Canonical 2Pc Stitched Title */}
         <Link
           to={`/product/${product.slug}`}
           className="text-[12px] sm:text-[15px] font-medium text-[#161F33] hover:text-[#8C2D56] transition-colors leading-snug line-clamp-2 max-w-[260px]"

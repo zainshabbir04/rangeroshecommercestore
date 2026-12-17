@@ -15,14 +15,6 @@ import { trackMetaEvent } from '../../lib/trackMetaEvent';
 import { ttqTrack } from '../../lib/tiktokPixel';
 import { CONTACT, buildStoreWhatsAppUrl } from '../../constants/store';
 
-function buildClientWhatsAppUrl(phone: string, message: string): string {
-  let digits = String(phone || '').replace(/\D/g, '');
-  if (digits.startsWith('00')) digits = digits.slice(2);
-  else if (digits.startsWith('0') && digits.length === 11) digits = '92' + digits.slice(1);
-  else if (digits.length === 10 && digits.startsWith('3')) digits = '92' + digits;
-  return `https://wa.me/${digits}?text=${encodeURIComponent(message)}`;
-}
-
 function buildShortOrderMessage(ord: Order): string {
   if (ord.store_whatsapp_message) return ord.store_whatsapp_message;
   const shortItems = (ord.items || [])
