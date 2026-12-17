@@ -12,6 +12,7 @@ import { ProductDetailPage } from './pages/storefront/ProductDetailPage';
 import { CartPage } from './pages/storefront/CartPage';
 import { CheckoutPage } from './pages/storefront/CheckoutPage';
 import { OrderConfirmationPage } from './pages/storefront/OrderConfirmationPage';
+import { NotFoundPage } from './pages/storefront/NotFoundPage';
 
 import { AdminLayout } from './components/admin/AdminLayout';
 import { AdminLoginPage } from './pages/admin/AdminLoginPage';
@@ -23,6 +24,7 @@ import { AdminReviewsPage } from './pages/admin/AdminReviewsPage';
 import { AdminSettingsPage } from './pages/admin/AdminSettingsPage';
 import { FacebookPixel } from './components/common/FacebookPixel';
 import { TikTokPixel } from './components/common/TikTokPixel';
+import { RouteSeo } from './components/common/RouteSeo';
 import { ComingSoonBannerOnly } from './components/storefront/ComingSoonBannerOnly';
 
 const AppRoutes: React.FC = () => {
@@ -60,7 +62,7 @@ const AppRoutes: React.FC = () => {
             path="/order-confirmation/:orderNumber"
             element={<OrderConfirmationPage />}
           />
-          <Route path="*" element={<HomePage />} />
+          <Route path="*" element={<NotFoundPage />} />
         </Route>
       )}
     </Routes>
@@ -73,6 +75,7 @@ export const App: React.FC = () => {
       <StoreProvider>
         <CartProvider>
           <BrowserRouter>
+            <RouteSeo />
             <FacebookPixel />
             <TikTokPixel />
             <AppRoutes />

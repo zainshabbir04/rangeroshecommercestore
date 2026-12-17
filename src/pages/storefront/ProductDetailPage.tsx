@@ -38,6 +38,7 @@ import { useStore } from '../../context/StoreContext';
 import { ProductCard } from '../../components/storefront/ProductCard';
 import { UniversalVideoPlayer } from '../../components/common/UniversalVideoPlayer';
 import { ProductReviewsSection } from '../../components/storefront/ProductReviewsSection';
+import { NotFoundPage } from './NotFoundPage';
 import { trackMetaEvent } from '../../lib/trackMetaEvent';
 import { ttqTrack } from '../../lib/tiktokPixel';
 
@@ -170,20 +171,13 @@ export const ProductDetailPage: React.FC = () => {
 
   if (error || !product) {
     return (
-      <div className="max-w-4xl mx-auto px-4 py-20 text-center space-y-4">
-        <h1 className="font-serif-editorial text-4xl font-bold text-[#161F33]">
-          Ensemble Not Found
-        </h1>
-        <p className="text-sm text-[#161F33]/70">
-          {error || 'The requested product could not be found.'}
-        </p>
-        <Link
-          to="/shop"
-          className="inline-block px-6 py-3 bg-[#3A1042] text-white text-xs font-semibold uppercase tracking-wider rounded-full"
-        >
-          Return to Pret Collection
-        </Link>
-      </div>
+      <NotFoundPage
+        title="Ensemble Not Found"
+        message={
+          error ||
+          'The requested stitched suit could not be found in our Pret Collection.'
+        }
+      />
     );
   }
 

@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import { buildSitemapXml, renderStorefrontSsrPage } from './ssr';
 
 export interface Env {
   DB?: any; // Optional Cloudflare D1Database binding (`[[d1_databases]] binding = "DB"`)
@@ -1154,19 +1155,113 @@ function jsonResponse(data: any, status = 200): Response {
   });
 }
 
+async function fetchBaseIndexHtml(env: Env, requestUrl: string): Promise<string | null> {
+  if (!env.ASSETS) return null;
+  const rootUrl = new URL('/', requestUrl);
+  let res = await env.ASSETS.fetch(new Request(rootUrl.toString(), { method: 'GET' }));
+  if (res.status >= 300 && res.status < 400 && res.headers.get('location')) {
+    const redirected = new URL(res.headers.get('location')!, rootUrl);
+    res = await env.ASSETS.fetch(new Request(redirected.toString(), { method: 'GET' }));
+  }
+  if (!res.ok) {
+    res = await env.ASSETS.fetch(
+      new Request(new URL('/index.html', requestUrl).toString(), { method: 'GET' })
+    );
+  }
+  if (!res.ok) return null;
+  return await res.text();
+}
+
+const STATIC_ASSET_REGEX =
+  /\.(?:js|css|mjs|map|png|jpe?g|webp|gif|svg|ico|woff2?|ttf|eot|mp4|webm|json|txt|webmanifest)$/i;
+
 export default {
   async fetch(request: Request, env: Env, ctx: any): Promise<Response> {
     const urlObj = new URL(request.url);
     const pathname = urlObj.pathname.replace(/\/+$/, '') || '/';
     const method = request.method.toUpperCase();
 
+    // 301 permanent redirect from www.rangerosh.com to apex https://rangerosh.com
+    if (urlObj.hostname.toLowerCase() === 'www.rangerosh.com') {
+      const targetUrl = `https://rangerosh.com${urlObj.pathname}${urlObj.search}`;
+      return Response.redirect(targetUrl, 301);
+    }
+
     // Handle CORS preflight immediately
     if (method === 'OPTIONS' && pathname.startsWith('/api/')) {
       return new Response(null, { status: 200, headers: CORS_HEADERS });
     }
 
-    // Serve static SPA assets for non-API routes
+    // Non-API routes: dynamic sitemap, static assets, admin SPA pass-through, and Edge SSR / HTTP 404
     if (!pathname.startsWith('/api/')) {
+      if (pathname === '/sitemap.xml' && (method === 'GET' || method === 'HEAD')) {
+        await hydrateAppStateFromD1(env.DB);
+        const published = memoryState.products.filter((p) => p.is_published);
+        const xml = buildSitemapXml(published);
+        return new Response(method === 'HEAD' ? null : xml, {
+          status: 200,
+          headers: {
+            'Content-Type': 'application/xml; charset=utf-8',
+            'Cache-Control': 'public, max-age=300',
+          },
+        });
+      }
+
+      if (
+        pathname === '/robots.txt' ||
+        pathname.startsWith('/assets/') ||
+        pathname.startsWith('/uploads/') ||
+        STATIC_ASSET_REGEX.test(pathname)
+      ) {
+        if (env.ASSETS) {
+          return env.ASSETS.fetch(request);
+        }
+        return new Response('Not Found', { status: 404 });
+      }
+
+      if (pathname === '/admin' || pathname.startsWith('/admin/')) {
+        const adminHtml = await fetchBaseIndexHtml(env, request.url);
+        if (adminHtml) {
+          return new Response(method === 'HEAD' ? null : adminHtml, {
+            status: 200,
+            headers: {
+              'Content-Type': 'text/html; charset=utf-8',
+              'Cache-Control': 'no-store',
+            },
+          });
+        }
+        if (env.ASSETS) {
+          return env.ASSETS.fetch(request);
+        }
+        return new Response('Not Found', { status: 404 });
+      }
+
+      if (method === 'GET' || method === 'HEAD') {
+        await hydrateAppStateFromD1(env.DB);
+        const reviewStats = await getApprovedReviewStatsMap(env.DB);
+        const published = attachReviewStats(
+          memoryState.products.filter((p) => p.is_published),
+          reviewStats
+        );
+        const baseHtml = await fetchBaseIndexHtml(env, request.url);
+        if (baseHtml) {
+          const { status, html } = renderStorefrontSsrPage(
+            pathname,
+            urlObj.searchParams,
+            baseHtml,
+            published
+          );
+          return new Response(method === 'HEAD' ? null : html, {
+            status,
+            headers: {
+              'Content-Type': 'text/html; charset=utf-8',
+              'Cache-Control':
+                status === 404 ? 'no-store' : 'public, max-age=0, must-revalidate',
+            },
+          });
+        }
+      }
+
       if (env.ASSETS) {
         return env.ASSETS.fetch(request);
       }
