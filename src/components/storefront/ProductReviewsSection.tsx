@@ -13,9 +13,64 @@ import {
 } from 'lucide-react';
 import { Product, ProductReview, ReviewSummary } from '../../types';
 import { api } from '../../services/api';
-import { compressImageToDataUrl } from '../../services/mediaStorage';
 
 const REVIEWS_PER_PAGE = 5;
+
+async function compressReviewPhotoToJpeg(file: File): Promise<string> {
+  return new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const rawDataUrl = String(reader.result || '');
+      if (!rawDataUrl) {
+        reject(new Error('Could not read the selected photo.'));
+        return;
+      }
+      const img = new Image();
+      img.onload = () => {
+        try {
+          const maxDim = 800;
+          let { width, height } = img;
+          if (width > maxDim || height > maxDim) {
+            if (width >= height) {
+              height = Math.round((height * maxDim) / width);
+              width = maxDim;
+            } else {
+              width = Math.round((width * maxDim) / height);
+              height = maxDim;
+            }
+          }
+          const canvas = document.createElement('canvas');
+          canvas.width = Math.max(1, width);
+          canvas.height = Math.max(1, height);
+          const ctx = canvas.getContext('2d');
+          if (!ctx) {
+            reject(new Error('Unable to process photo in this browser.'));
+            return;
+          }
+          ctx.fillStyle = '#FFFFFF';
+          ctx.fillRect(0, 0, canvas.width, canvas.height);
+          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+
+          let out = canvas.toDataURL('image/jpeg', 0.78);
+          if (out.length > 450_000) {
+            out = canvas.toDataURL('image/jpeg', 0.58);
+          }
+          if (out.length > 600_000) {
+            out = canvas.toDataURL('image/jpeg', 0.42);
+          }
+          resolve(out);
+        } catch (err) {
+          reject(err);
+        }
+      };
+      img.onerror = () =>
+        reject(new Error('Unsupported image format. Please choose a JPG, PNG, or WebP photo.'));
+      img.src = rawDataUrl;
+    };
+    reader.onerror = () => reject(new Error('Failed to read the selected photo.'));
+    reader.readAsDataURL(file);
+  });
+}
 
 function formatReviewDate(isoOrRaw: string): string {
   if (!isoOrRaw) return '';
@@ -126,10 +181,16 @@ export const ProductReviewsSection: React.FC<ProductReviewsSectionProps> = ({
 
     setUploadingPhoto(true);
     try {
-      const compressed = await compressImageToDataUrl(file);
-      setPhotoUrl(compressed);
-    } catch {
-      setFormError('Unable to process the selected photo. Please try a different image.');
+      const compressed = await compressReviewPhotoToJpeg(file);
+      if (compressed.length > 650_000) {
+        setFormError('This photo is still too large after compression. Please pick a smaller photo.');
+      } else {
+        setPhotoUrl(compressed);
+      }
+    } catch (err: any) {
+      setFormError(
+        err?.message || 'Unable to process the selected photo. Please try a JPG or PNG image.'
+      );
     } finally {
       setUploadingPhoto(false);
       e.target.value = '';
@@ -244,6 +305,7 @@ export const ProductReviewsSection: React.FC<ProductReviewsSectionProps> = ({
         {/* Expandable Write a Review Form */}
         {showForm && (
           <form
+            noValidate
             onSubmit={handleSubmitReview}
             className="p-5 sm:p-7 rounded-2xl bg-gradient-to-br from-[#FAF6F0] via-white to-[#F9F3FB] border-2 border-[#D8B572] shadow-lg space-y-5 animate-fadeIn"
           >
@@ -350,8 +412,6 @@ export const ProductReviewsSection: React.FC<ProductReviewsSectionProps> = ({
               </div>
               <textarea
                 rows={4}
-                required
-                minLength={10}
                 maxLength={1000}
                 value={text}
                 onChange={(e) => setText(e.target.value)}

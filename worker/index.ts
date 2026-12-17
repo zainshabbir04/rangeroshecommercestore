@@ -707,7 +707,7 @@ function validateReviewPhotoUrl(
     return { ok: true, url: null };
   }
   const str = String(value).trim();
-  if (str.length > 1_500_000) {
+  if (str.length > 750_000) {
     return { ok: false, error: 'Review photo is too large. Please upload a smaller image.' };
   }
   if (
