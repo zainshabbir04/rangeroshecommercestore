@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom';
+import { Link, NavLink, Outlet, useNavigate, useLocation } from 'react-router-dom';
 import {
   ShoppingBag,
   Search,
@@ -132,6 +132,8 @@ export const StorefrontLayout: React.FC = () => {
   const { settings, setIsSizeChartOpen } = useStore();
   const { totalItemsCount, setIsCartOpen } = useCart();
   const navigate = useNavigate();
+  const location = useLocation();
+  const hideFloatingWhatsapp = location.pathname.replace(/\/+$/, '') === '/checkout';
 
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
@@ -229,10 +231,10 @@ export const StorefrontLayout: React.FC = () => {
         {/* Top Filigree Gold Shimmer Line */}
         <div className="h-[2px] w-full bg-gradient-to-r from-transparent via-[#B8862D] to-transparent opacity-75" />
 
-        <div className="max-w-7xl mx-auto px-2 sm:px-6 lg:px-8">
-          <div className="flex items-center justify-between h-20 sm:h-26 lg:h-28 gap-1.5 sm:gap-4">
+        <div className="max-w-7xl mx-auto px-2.5 sm:px-4 lg:px-5 xl:px-8">
+          <div className="flex items-center justify-between h-20 sm:h-24 xl:h-28 gap-1.5 sm:gap-2.5 lg:gap-2 xl:gap-4 min-w-0">
             {/* Left: Mobile Menu Trigger + Unique 3-Button Couture Pill Dock (Desktop) */}
-            <div className="flex items-center gap-1.5 sm:gap-3 shrink-0">
+            <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
               <button
                 type="button"
                 onClick={() => setMobileMenuOpen(true)}
@@ -245,43 +247,43 @@ export const StorefrontLayout: React.FC = () => {
               {/* Desktop 3-Button Luxury Navigation Dock: "Home", "Pret Collection", "Size Chart" */}
               <nav
                 aria-label="Primary Navigation"
-                className="hidden lg:flex items-center gap-1.5 p-1.5 rounded-full bg-white/90 border border-[#B8862D]/50 shadow-[0_6px_20px_rgba(58,16,66,0.08)]"
+                className="hidden lg:flex items-center gap-1 xl:gap-1.5 p-1 xl:p-1.5 rounded-full bg-white/90 border border-[#B8862D]/50 shadow-[0_6px_20px_rgba(58,16,66,0.08)]"
               >
                 <NavLink
                   to="/"
                   end
                   className={({ isActive }) =>
-                    `px-4 py-2 rounded-full text-[11px] font-bold tracking-[0.15em] uppercase transition-all duration-300 flex items-center gap-1.5 ${
+                    `px-2.5 xl:px-4 py-1.5 xl:py-2 rounded-full text-[10px] xl:text-[11px] font-bold tracking-[0.08em] xl:tracking-[0.15em] uppercase whitespace-nowrap transition-all duration-300 flex items-center gap-1 xl:gap-1.5 ${
                       isActive
                         ? 'bg-gradient-to-r from-[#3A1042] to-[#561961] text-[#FAF6F0] shadow-[0_4px_12px_rgba(58,16,66,0.3)] border border-[#D8B572]/50'
                         : 'text-[#161F33] hover:text-[#3A1042] hover:bg-[#FAF6F0]'
                     }`
                   }
                 >
-                  <Home className="w-3.5 h-3.5 text-[#D8B572]" />
+                  <Home className="w-3.5 h-3.5 text-[#D8B572] shrink-0" />
                   <span>Home</span>
                 </NavLink>
 
                 <NavLink
                   to="/shop"
                   className={({ isActive }) =>
-                    `px-4 py-2 rounded-full text-[11px] font-bold tracking-[0.15em] uppercase transition-all duration-300 flex items-center gap-1.5 ${
+                    `px-2.5 xl:px-4 py-1.5 xl:py-2 rounded-full text-[10px] xl:text-[11px] font-bold tracking-[0.08em] xl:tracking-[0.15em] uppercase whitespace-nowrap transition-all duration-300 flex items-center gap-1 xl:gap-1.5 ${
                       isActive
                         ? 'bg-gradient-to-r from-[#3A1042] to-[#561961] text-[#FAF6F0] shadow-[0_4px_12px_rgba(58,16,66,0.3)] border border-[#D8B572]/50'
                         : 'text-[#161F33] hover:text-[#3A1042] hover:bg-[#FAF6F0]'
                     }`
                   }
                 >
-                  <Gem className="w-3.5 h-3.5 text-[#B8862D]" />
+                  <Gem className="w-3.5 h-3.5 text-[#B8862D] shrink-0" />
                   <span>Pret Collection</span>
                 </NavLink>
 
                 <button
                   type="button"
                   onClick={() => setIsSizeChartOpen(true)}
-                  className="px-4 py-2 rounded-full text-[11px] font-bold tracking-[0.15em] uppercase transition-all duration-300 flex items-center gap-1.5 text-[#3A1042] bg-[#FAF6F0] hover:bg-gradient-to-r hover:from-[#B8862D] hover:to-[#9E6F1E] hover:text-white border border-[#B8862D]/40 cursor-pointer"
+                  className="px-2.5 xl:px-4 py-1.5 xl:py-2 rounded-full text-[10px] xl:text-[11px] font-bold tracking-[0.08em] xl:tracking-[0.15em] uppercase whitespace-nowrap transition-all duration-300 flex items-center gap-1 xl:gap-1.5 text-[#3A1042] bg-[#FAF6F0] hover:bg-gradient-to-r hover:from-[#B8862D] hover:to-[#9E6F1E] hover:text-white border border-[#B8862D]/40 cursor-pointer"
                 >
-                  <Ruler className="w-3.5 h-3.5 text-[#B8862D] group-hover:text-white" />
+                  <Ruler className="w-3.5 h-3.5 text-[#B8862D] group-hover:text-white shrink-0" />
                   <span>Size Chart</span>
                 </button>
               </nav>
@@ -290,10 +292,10 @@ export const StorefrontLayout: React.FC = () => {
             {/* Center: Complete 3D Royal Medallion Logo & Complete Brand Name (Mobile & Desktop) */}
             <Link
               to="/"
-              className="group flex items-center justify-center gap-2 sm:gap-4 logo-3d-stage py-1 focus:outline-none shrink-0"
+              className="group flex items-center justify-center gap-1.5 sm:gap-3 lg:gap-2.5 xl:gap-4 logo-3d-stage py-1 focus:outline-none min-w-0 shrink"
             >
               {/* 3D Animated Circular Emblem — object-contain shows 100% complete logo without cropping */}
-              <div className="relative w-11 h-11 sm:w-18 sm:h-18 lg:w-20 lg:h-20 rounded-full logo-3d-medallion flex items-center justify-center shrink-0">
+              <div className="relative w-10 h-10 sm:w-14 sm:h-14 xl:w-20 xl:h-20 rounded-full logo-3d-medallion flex items-center justify-center shrink-0">
                 {/* Spinning Conic Gold Halo Ring */}
                 <div className="logo-3d-ring" />
 
@@ -310,10 +312,10 @@ export const StorefrontLayout: React.FC = () => {
               </div>
 
               {/* Complete 3D Embossed Wordmark (Exact RANG e ROSH Style from Image) */}
-              <div className="flex flex-col text-left">
+              <div className="flex flex-col text-left min-w-0">
                 <div
                   style={{ fontFamily: "'Cormorant Garamond', 'Times New Roman', Georgia, serif" }}
-                  className="flex items-baseline text-[19px] sm:text-[32px] lg:text-[40px] font-bold tracking-[0.04em] text-[#0E1A38] leading-none whitespace-nowrap select-none"
+                  className="flex items-baseline text-[17px] sm:text-[28px] lg:text-[28px] xl:text-[40px] font-bold tracking-[0.03em] xl:tracking-[0.04em] text-[#0E1A38] leading-none whitespace-nowrap select-none"
                 >
                   {isDefaultStoreName ? (
                     <>
@@ -321,7 +323,7 @@ export const StorefrontLayout: React.FC = () => {
                       {/* Exact Calligraphic Connected 'e' Glyph Matching Uploaded Reference Image */}
                       <svg
                         viewBox="0 0 92 100"
-                        className="w-[21px] h-[22px] sm:w-[35px] sm:h-[36px] lg:w-[43px] lg:h-[44px] -ml-[2px] mr-[3px] sm:-ml-[3px] sm:mr-[5px] self-center translate-y-[1px] sm:translate-y-[2px] shrink-0 overflow-visible"
+                        className="w-[19px] h-[20px] sm:w-[30px] sm:h-[31px] xl:w-[43px] xl:h-[44px] -ml-[2px] mr-[2px] sm:-ml-[3px] sm:mr-[4px] xl:mr-[5px] self-center translate-y-[1px] sm:translate-y-[2px] shrink-0 overflow-visible"
                         aria-label="e"
                       >
                         {/* Left connecting wave from 'G' crossbar into the loop of 'e' */}
@@ -345,26 +347,26 @@ export const StorefrontLayout: React.FC = () => {
                     storeName.toUpperCase()
                   )}
                 </div>
-                <div className="flex items-center gap-1 sm:gap-2 mt-1">
-                  <span className="h-[1px] w-2 sm:w-6 bg-[#B8862D] shrink-0" />
-                  <span className="text-[7.5px] sm:text-[10px] tracking-[0.11em] sm:tracking-[0.28em] uppercase text-[#B8862D] font-bold whitespace-nowrap">
+                <div className="flex items-center gap-1 sm:gap-1.5 xl:gap-2 mt-1">
+                  <span className="h-[1px] w-2 sm:w-4 xl:w-6 bg-[#B8862D] shrink-0" />
+                  <span className="text-[7px] sm:text-[9px] xl:text-[10px] tracking-[0.1em] sm:tracking-[0.2em] xl:tracking-[0.28em] uppercase text-[#B8862D] font-bold whitespace-nowrap">
                     {storeTagline}
                   </span>
-                  <span className="h-[1px] w-2 sm:w-6 bg-[#B8862D] shrink-0" />
+                  <span className="h-[1px] w-2 sm:w-4 xl:w-6 bg-[#B8862D] shrink-0" />
                 </div>
               </div>
             </Link>
 
             {/* Right: Luxury Search Trigger & Sculpted Shopping Bag Button */}
-            <div className="flex items-center gap-1 sm:gap-3.5 shrink-0">
+            <div className="flex items-center gap-1.5 sm:gap-2.5 xl:gap-3.5 shrink-0">
               <button
                 type="button"
                 onClick={() => setSearchOpen((prev) => !prev)}
-                className="flex items-center gap-2 p-1.5 sm:px-3.5 sm:py-2.5 rounded-full bg-white border border-[#B8862D]/50 text-[#161F33] hover:border-[#3A1042] hover:text-[#3A1042] shadow-2xs transition-all cursor-pointer"
+                className="flex items-center gap-1.5 xl:gap-2 p-2 sm:px-3 xl:px-3.5 sm:py-2 xl:py-2.5 rounded-full bg-white border border-[#B8862D]/50 text-[#161F33] hover:border-[#3A1042] hover:text-[#3A1042] shadow-2xs transition-all cursor-pointer shrink-0"
                 aria-label="Search products"
               >
-                <Search className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-[#B8862D]" />
-                <span className="hidden xl:inline text-[11px] font-semibold tracking-[0.14em] uppercase text-[#161F33]/75">
+                <Search className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-[#B8862D] shrink-0" />
+                <span className="hidden xl:inline text-[11px] font-semibold tracking-[0.14em] uppercase text-[#161F33]/75 whitespace-nowrap">
                   Search Suits
                 </span>
               </button>
@@ -372,14 +374,14 @@ export const StorefrontLayout: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setIsCartOpen(true)}
-                className="relative px-2.5 sm:px-5 py-1.5 sm:py-2.5 rounded-full bg-gradient-to-r from-[#3A1042] via-[#4D1657] to-[#280A2E] text-[#FAF6F0] hover:from-[#8C2D56] hover:to-[#3A1042] border border-[#D8B572]/60 shadow-[0_6px_18px_rgba(58,16,66,0.28)] transition-all flex items-center gap-1 sm:gap-2.5 cursor-pointer group"
-                aria-label="Shopping Bag"
+                className="relative px-2.5 sm:px-3.5 xl:px-5 py-1.5 sm:py-2 xl:py-2.5 rounded-full bg-gradient-to-r from-[#3A1042] via-[#4D1657] to-[#280A2E] text-[#FAF6F0] hover:from-[#8C2D56] hover:to-[#3A1042] border border-[#D8B572]/60 shadow-[0_6px_18px_rgba(58,16,66,0.28)] transition-all flex items-center gap-1 sm:gap-2 xl:gap-2.5 cursor-pointer group shrink-0 whitespace-nowrap"
+                aria-label={`Shopping Bag (${totalItemsCount} items)`}
               >
-                <ShoppingBag className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-[#D8B572] transition-transform group-hover:scale-110" />
-                <span className="hidden sm:inline text-[11px] font-bold tracking-[0.15em] uppercase">
+                <ShoppingBag className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-[#D8B572] transition-transform group-hover:scale-110 shrink-0" />
+                <span className="hidden sm:inline text-[10px] xl:text-[11px] font-bold tracking-[0.12em] xl:tracking-[0.15em] uppercase">
                   Bag
                 </span>
-                <span className="px-1.5 sm:px-2 py-0.5 text-[9px] sm:text-[11px] font-bold rounded-full bg-[#B8862D] text-white shadow-xs">
+                <span className="px-1.5 sm:px-2 py-0.5 text-[9px] sm:text-[11px] font-bold rounded-full bg-[#B8862D] text-white shadow-xs shrink-0">
                   {totalItemsCount}
                 </span>
               </button>
@@ -621,7 +623,11 @@ export const StorefrontLayout: React.FC = () => {
       )}
 
       {/* Main Content */}
-      <main className="flex-1 animate-page-enter overflow-x-hidden">
+      <main
+        className={`flex-1 animate-page-enter overflow-x-hidden ${
+          hideFloatingWhatsapp ? '' : 'pb-20 sm:pb-16'
+        }`}
+      >
         <Outlet />
       </main>
 
@@ -958,39 +964,41 @@ export const StorefrontLayout: React.FC = () => {
         </div>
       )}
 
-      {/* Global Floating WhatsApp Icon Button (Exact Official Speech-Bubble Style Fixed Bottom-Right) */}
-      <a
-        href={buildStoreWhatsAppUrl(
-          'Assalam-o-Alaikum Rang e Rosh! I would like to inquire about your 2-Piece Stitched Pret Collection.'
-        )}
-        target="_blank"
-        rel="noopener noreferrer"
-        aria-label="Chat with Rang e Rosh on WhatsApp"
-        title="Chat on WhatsApp"
-        className="whatsapp-float-animated fixed bottom-4 right-4 sm:bottom-6 sm:right-6 z-50 w-14 h-14 sm:w-16 sm:h-16 flex items-center justify-center hover:scale-110 transition-transform duration-300"
-      >
-        <svg
-          viewBox="0 0 64 64"
-          className="w-full h-full"
-          aria-hidden="true"
+      {/* Global Floating WhatsApp Icon Button — Hidden on /checkout and layered strictly below modal overlays */}
+      {!hideFloatingWhatsapp && (
+        <a
+          href={buildStoreWhatsAppUrl(
+            'Assalam-o-Alaikum Rang e Rosh! I would like to inquire about your 2-Piece Stitched Pret Collection.'
+          )}
+          target="_blank"
+          rel="noopener noreferrer"
+          aria-label="Chat with Rang e Rosh on WhatsApp"
+          title="Chat on WhatsApp"
+          className="whatsapp-float-animated fixed bottom-4 right-3 sm:bottom-6 sm:right-6 z-30 w-12 h-12 sm:w-14 sm:h-14 flex items-center justify-center hover:scale-110 transition-transform duration-300"
         >
-          {/* Outer White Speech Bubble with Bottom-Left Tail */}
-          <path
-            fill="#FFFFFF"
-            d="M32.04 4C16.58 4 4.02 16.47 4.02 31.83c0 5.34 1.52 10.52 4.39 14.99L4 60l13.62-4.29a28.09 28.09 0 0 0 14.42 3.94h.01c15.45 0 27.95-12.47 27.95-27.83C60 16.47 47.5 4 32.04 4Z"
-          />
-          {/* Inner Official WhatsApp Green (#25D366) Speech Bubble */}
-          <path
-            fill="#25D366"
-            d="M32.04 8.6c-12.9 0-23.38 10.41-23.38 23.23 0 4.86 1.51 9.54 4.35 13.46l.68.94-2.75 8.66 8.95-2.82.91.54a23.38 23.38 0 0 0 11.24 2.84h.01c12.89 0 23.37-10.42 23.37-23.23 0-12.82-10.48-23.22-23.38-23.22Z"
-          />
-          {/* White Phone Handset Inside */}
-          <path
-            fill="#FFFFFF"
-            d="M44.6 38.45c-.68-.34-4.05-1.99-4.68-2.21-.63-.23-1.08-.34-1.54.34-.45.68-1.76 2.21-2.16 2.66-.4.45-.8.51-1.48.17-.68-.34-2.89-1.06-5.5-3.37-2.03-1.8-3.4-4.03-3.8-4.71-.4-.68-.04-1.05.3-1.39.31-.3.68-.79 1.03-1.19.34-.4.45-.68.68-1.13.23-.45.11-.85-.06-1.19-.17-.34-1.54-3.68-2.11-5.04-.55-1.32-1.12-1.14-1.54-1.16-.4-.02-.85-.02-1.31-.02s-1.2.17-1.82.85c-.63.68-2.4 2.32-2.4 5.66s2.45 6.57 2.8 7.02c.34.45 4.82 7.33 11.68 10.27 1.63.7 2.9 1.12 3.89 1.43 1.64.52 3.13.45 4.31.27 1.32-.2 4.05-1.64 4.62-3.23.57-1.58.57-2.94.4-3.23-.17-.28-.63-.45-1.31-.79Z"
-          />
-        </svg>
-      </a>
+          <svg
+            viewBox="0 0 64 64"
+            className="w-full h-full"
+            aria-hidden="true"
+          >
+            {/* Outer White Speech Bubble with Bottom-Left Tail */}
+            <path
+              fill="#FFFFFF"
+              d="M32.04 4C16.58 4 4.02 16.47 4.02 31.83c0 5.34 1.52 10.52 4.39 14.99L4 60l13.62-4.29a28.09 28.09 0 0 0 14.42 3.94h.01c15.45 0 27.95-12.47 27.95-27.83C60 16.47 47.5 4 32.04 4Z"
+            />
+            {/* Inner Official WhatsApp Green (#25D366) Speech Bubble */}
+            <path
+              fill="#25D366"
+              d="M32.04 8.6c-12.9 0-23.38 10.41-23.38 23.23 0 4.86 1.51 9.54 4.35 13.46l.68.94-2.75 8.66 8.95-2.82.91.54a23.38 23.38 0 0 0 11.24 2.84h.01c12.89 0 23.37-10.42 23.37-23.23 0-12.82-10.48-23.22-23.38-23.22Z"
+            />
+            {/* White Phone Handset Inside */}
+            <path
+              fill="#FFFFFF"
+              d="M44.6 38.45c-.68-.34-4.05-1.99-4.68-2.21-.63-.23-1.08-.34-1.54.34-.45.68-1.76 2.21-2.16 2.66-.4.45-.8.51-1.48.17-.68-.34-2.89-1.06-5.5-3.37-2.03-1.8-3.4-4.03-3.8-4.71-.4-.68-.04-1.05.3-1.39.31-.3.68-.79 1.03-1.19.34-.4.45-.68.68-1.13.23-.45.11-.85-.06-1.19-.17-.34-1.54-3.68-2.11-5.04-.55-1.32-1.12-1.14-1.54-1.16-.4-.02-.85-.02-1.31-.02s-1.2.17-1.82.85c-.63.68-2.4 2.32-2.4 5.66s2.45 6.57 2.8 7.02c.34.45 4.82 7.33 11.68 10.27 1.63.7 2.9 1.12 3.89 1.43 1.64.52 3.13.45 4.31.27 1.32-.2 4.05-1.64 4.62-3.23.57-1.58.57-2.94.4-3.23-.17-.28-.63-.45-1.31-.79Z"
+            />
+          </svg>
+        </a>
+      )}
 
       {/* Global Overlays */}
       <CartDrawer />

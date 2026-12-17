@@ -142,7 +142,7 @@ export const SizeChartModal: React.FC = () => {
                 </span>
               </div>
 
-              <div className="grid grid-cols-4 gap-2">
+              <div className="grid grid-cols-4 gap-1.5 sm:gap-2">
                 {sizeData.map((s) => {
                   const isActive = s.code === activeSizeCode;
                   return (
@@ -150,14 +150,17 @@ export const SizeChartModal: React.FC = () => {
                       key={s.code}
                       type="button"
                       onClick={() => setActiveSizeCode(s.code)}
-                      className={`px-3.5 py-2 rounded-xl text-xs font-bold uppercase tracking-wider border transition-all cursor-pointer flex flex-col items-center ${
+                      aria-label={s.label}
+                      className={`px-1.5 sm:px-3.5 py-2 rounded-xl text-xs font-bold uppercase tracking-wider border transition-all cursor-pointer flex flex-col items-center ${
                         isActive
                           ? `${s.badgeClass} scale-105 shadow-md ring-2 ring-[#D8B572]`
                           : 'bg-[#FAF6F0] text-[#161F33] border-[#E5D9C5] hover:border-[#B8862D]'
                       }`}
                     >
                       <span className="font-couture-unique text-sm leading-none">{s.code}</span>
-                      <span className="text-[9px] opacity-85 mt-0.5">{s.label}</span>
+                      <span className="text-[9px] opacity-85 mt-0.5 whitespace-nowrap">
+                        {s.code === 'XL' ? 'X-Large' : s.label}
+                      </span>
                     </button>
                   );
                 })}
@@ -201,8 +204,12 @@ export const SizeChartModal: React.FC = () => {
               </span>
             </div>
 
+            <p className="sm:hidden text-[11px] font-semibold text-[#8C2D56] bg-[#FAF6F0] border border-[#D8B572]/40 rounded-lg px-3 py-1.5 text-center">
+              ← Swipe table horizontally to see Shirt Length &amp; Sleeve →
+            </p>
+
             <div className="overflow-x-auto bg-white border border-[#D8B572]/55 rounded-2xl shadow-xs">
-              <table className="w-full text-center border-collapse text-xs sm:text-sm">
+              <table className="w-full min-w-[600px] whitespace-nowrap text-center border-collapse text-xs sm:text-sm">
                 <thead>
                   <tr className="bg-gradient-to-r from-[#240829] via-[#3A1042] to-[#240829] text-[#F7E3B5] uppercase text-[10px] sm:text-[11px] tracking-[0.12em]">
                     <th className="py-3 px-4 text-left">Size</th>
@@ -275,8 +282,12 @@ export const SizeChartModal: React.FC = () => {
               <span>2. Stitched Trouser — Elasticated Waistband</span>
             </div>
 
+            <p className="sm:hidden text-[11px] font-semibold text-[#1A4B4E] bg-[#F0F9F9] border border-[#2E6F73]/30 rounded-lg px-3 py-1.5 text-center">
+              ← Swipe table horizontally to see all trouser measurements →
+            </p>
+
             <div className="overflow-x-auto bg-white border border-[#D8B572]/55 rounded-2xl shadow-xs">
-              <table className="w-full text-center border-collapse text-xs sm:text-sm">
+              <table className="w-full min-w-[560px] whitespace-nowrap text-center border-collapse text-xs sm:text-sm">
                 <thead>
                   <tr className="bg-gradient-to-r from-[#161F33] via-[#1A4B4E] to-[#161F33] text-[#FAF6F0] uppercase text-[10px] sm:text-[11px] tracking-[0.12em]">
                     <th className="py-3 px-4 text-left">Size</th>

@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import {
   ArrowRight,
@@ -57,28 +57,50 @@ const HERO_BANNER_SLIDES = [
   },
 ];
 
-const LOOPED_BANNER_SLIDES = [...HERO_BANNER_SLIDES, HERO_BANNER_SLIDES[0]];
-
 export const HomePage: React.FC = () => {
   const { settings, products, loading } = useStore();
   const [slideIndex, setSlideIndex] = useState(0);
   const [enableTransition, setEnableTransition] = useState(true);
   const [touchStartX, setTouchStartX] = useState<number | null>(null);
 
-  const totalSlides = HERO_BANNER_SLIDES.length;
+  // Drive hero slider dynamically from stock so sold-out suits (e.g. Olivia, Zayna) are skipped automatically
+  const activeBannerSlides = useMemo(() => {
+    if (products.length > 0) {
+      const inStockSlides = HERO_BANNER_SLIDES.filter((slide) => {
+        const matched = products.find((p) => p.slug.toLowerCase() === slide.slug);
+        return matched ? (matched.inventory?.available_stock ?? 0) > 0 : false;
+      });
+      if (inStockSlides.length > 0) return inStockSlides;
+    }
+    return HERO_BANNER_SLIDES.filter(
+      (slide) => slide.slug !== 'olivia' && slide.slug !== 'zayna'
+    );
+  }, [products]);
+
+  const totalSlides = activeBannerSlides.length;
+  const loopedBannerSlides = useMemo(
+    () => (totalSlides > 1 ? [...activeBannerSlides, activeBannerSlides[0]] : activeBannerSlides),
+    [activeBannerSlides, totalSlides]
+  );
+
+  useEffect(() => {
+    setEnableTransition(false);
+    setSlideIndex(0);
+  }, [totalSlides]);
 
   // Advance every 3 seconds in a continuous forward loop
   useEffect(() => {
+    if (totalSlides <= 1) return;
     const timer = window.setInterval(() => {
       setEnableTransition(true);
       setSlideIndex((prev) => prev + 1);
     }, 3000);
     return () => window.clearInterval(timer);
-  }, []);
+  }, [totalSlides]);
 
   // Seamless infinite loop reset when reaching the cloned first slide at the end
   useEffect(() => {
-    if (slideIndex >= totalSlides) {
+    if (totalSlides > 1 && slideIndex >= totalSlides) {
       const resetTimer = window.setTimeout(() => {
         setEnableTransition(false);
         setSlideIndex(0);
@@ -92,7 +114,7 @@ export const HomePage: React.FC = () => {
   };
 
   const handleTouchEnd = (e: React.TouchEvent) => {
-    if (touchStartX === null) return;
+    if (touchStartX === null || totalSlides <= 1) return;
     const endX = e.changedTouches[0]?.clientX ?? touchStartX;
     const diff = touchStartX - endX;
     if (Math.abs(diff) > 40) {
@@ -106,7 +128,7 @@ export const HomePage: React.FC = () => {
     setTouchStartX(null);
   };
 
-  const activeDotIndex = slideIndex % totalSlides;
+  const activeDotIndex = totalSlides > 0 ? slideIndex % totalSlides : 0;
 
   const featuredFiltered = products.filter((p) => p.is_featured);
   const featuredProducts = featuredFiltered.length > 0 ? featuredFiltered : products;
@@ -128,7 +150,7 @@ export const HomePage: React.FC = () => {
             }`}
             style={{ transform: `translateX(-${slideIndex * 100}%)` }}
           >
-            {LOOPED_BANNER_SLIDES.map((slide, idx) => (
+            {loopedBannerSlides.map((slide, idx) => (
               <Link
                 key={`${slide.id}-${idx}`}
                 to={`/product/${slide.slug}`}
@@ -147,7 +169,7 @@ export const HomePage: React.FC = () => {
           {/* Bottom Loop Indicator Dots */}
           <div className="absolute bottom-2.5 sm:bottom-4 inset-x-0 z-20 flex items-center justify-center gap-1.5 sm:gap-2.5">
             <div className="px-3 py-1.5 rounded-full bg-[#16041A]/70 backdrop-blur-xs border border-[#D8B572]/50 flex items-center gap-1.5 sm:gap-2">
-              {HERO_BANNER_SLIDES.map((slide, idx) => {
+              {activeBannerSlides.map((slide, idx) => {
                 const isActive = idx === activeDotIndex;
                 return (
                   <button
