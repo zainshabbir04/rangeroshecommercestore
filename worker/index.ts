@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
 import { buildSitemapXml, renderStorefrontSsrPage } from './ssr';
+import { matchesWholeWordProductSearch } from '../src/constants/store';
 
 export interface Env {
   DB?: any; // Optional Cloudflare D1Database binding (`[[d1_databases]] binding = "DB"`)
@@ -1489,14 +1490,7 @@ export default {
           list = list.filter((p) => p.inventory.available_stock <= 0);
         }
         if (search && search.trim()) {
-          const q = search.trim().toLowerCase();
-          list = list.filter(
-            (p) =>
-              p.name.toLowerCase().includes(q) ||
-              p.sku.toLowerCase().includes(q) ||
-              p.color_name.toLowerCase().includes(q) ||
-              p.overview.toLowerCase().includes(q)
-          );
+          list = list.filter((p) => matchesWholeWordProductSearch(p, search));
         }
         if (sort === 'price_asc') {
           list.sort((a, b) => a.effective_price - b.effective_price);

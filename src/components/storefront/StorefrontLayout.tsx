@@ -391,12 +391,16 @@ export const StorefrontLayout: React.FC = () => {
             <div className="py-3.5 border-t border-[#E5D9C5] animate-fadeIn">
               <form onSubmit={handleSearchSubmit} className="relative max-w-2xl mx-auto flex gap-2">
                 <div className="relative flex-1">
-                  <Search className="w-4 h-4 text-[#B8862D] absolute left-4 top-1/2 -translate-y-1/2" />
+                  <label htmlFor="store-search-input" className="sr-only">
+                    Search suits by name, colour, or fabric
+                  </label>
+                  <Search className="w-4 h-4 text-[#B8862D] absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none" />
                   <input
-                    type="text"
+                    id="store-search-input"
+                    type="search"
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
-                    placeholder="Search suits by name (ANNA, HAZEL, OLIVIA, ORCHID, SABZ, ZAYNA, ARABIC, CIEL, GREEN GLAZE), color, or fabric..."
+                    placeholder="Search suits by name (Anna Black, Hazel Red, Sabz Emerald...), colour, or fabric..."
                     className="w-full pl-11 pr-4 py-2.5 bg-white border border-[#B8862D]/50 rounded-full text-sm focus:outline-none focus:border-[#3A1042]"
                     autoFocus
                   />
@@ -410,6 +414,7 @@ export const StorefrontLayout: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => setSearchOpen(false)}
+                  aria-label="Close search"
                   className="p-2.5 text-gray-500 hover:text-[#161F33] cursor-pointer"
                 >
                   <X className="w-4 h-4" />
@@ -530,8 +535,12 @@ export const StorefrontLayout: React.FC = () => {
 
               <form onSubmit={handleSearchSubmit} className="mt-4">
                 <div className="relative">
+                  <label htmlFor="mobile-store-search-input" className="sr-only">
+                    Search collection by name, colour, or fabric
+                  </label>
                   <input
-                    type="text"
+                    id="mobile-store-search-input"
+                    type="search"
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
                     placeholder="Search collection..."
@@ -539,6 +548,7 @@ export const StorefrontLayout: React.FC = () => {
                   />
                   <button
                     type="submit"
+                    aria-label="Submit search"
                     className="absolute right-3 top-1/2 -translate-y-1/2 text-[#3A1042]"
                   >
                     <Search className="w-4 h-4" />

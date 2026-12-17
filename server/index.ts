@@ -577,16 +577,18 @@ app.get('/api/products', (req: Request, res: Response) => {
     }
 
     if (search && typeof search === 'string' && search.trim()) {
-      const q = search.trim().toLowerCase();
-      products = products.filter(
-        (p) =>
-          p.name.toLowerCase().includes(q) ||
-          p.color_name.toLowerCase().includes(q) ||
-          p.overview.toLowerCase().includes(q) ||
-          p.sku.toLowerCase().includes(q) ||
-          p.fabric.toLowerCase().includes(q) ||
-          p.category.toLowerCase().includes(q)
-      );
+      const tokens = search
+        .trim()
+        .toLowerCase()
+        .split(/\s+/)
+        .filter(Boolean);
+      products = products.filter((p) => {
+        const searchable = `${p.name || ''} ${p.color_name || ''} ${p.fabric || ''}`.toLowerCase();
+        return tokens.every((token) => {
+          const escaped = token.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+          return new RegExp(`(?:^|[^a-z0-9])${escaped}`, 'i').test(searchable);
+        });
+      });
     }
 
     if (sort && typeof sort === 'string') {

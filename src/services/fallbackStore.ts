@@ -7,6 +7,7 @@ import {
   STANDARD_SIZES,
   StockStatus,
 } from '../types';
+import { matchesWholeWordProductSearch } from '../constants/store';
 
 const STORAGE_KEYS = {
   PRODUCTS: 'rer_fallback_products_v6',
@@ -685,14 +686,7 @@ export const fallbackStore = {
       list = list.filter((p) => p.inventory.available_stock <= 0);
     }
     if (params?.search?.trim()) {
-      const q = params.search.trim().toLowerCase();
-      list = list.filter(
-        (p) =>
-          p.name.toLowerCase().includes(q) ||
-          p.sku.toLowerCase().includes(q) ||
-          p.color_name.toLowerCase().includes(q) ||
-          p.overview.toLowerCase().includes(q)
-      );
+      list = list.filter((p) => matchesWholeWordProductSearch(p, params.search!));
     }
     if (params?.sort === 'price_asc') {
       list.sort((a, b) => a.effective_price - b.effective_price);

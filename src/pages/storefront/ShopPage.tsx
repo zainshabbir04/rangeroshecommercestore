@@ -1,8 +1,9 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { Sparkles } from 'lucide-react';
+import { Sparkles, X, Search } from 'lucide-react';
 import { useStore } from '../../context/StoreContext';
 import { ProductCard } from '../../components/storefront/ProductCard';
+import { matchesWholeWordProductSearch } from '../../constants/store';
 
 const SUIT_COLOR_CHIPS = [
   { label: 'All Suits', isAll: true, query: '', dot: 'bg-gradient-to-r from-[#3A1042] via-[#B8862D] to-[#2E6F73]' },
@@ -34,7 +35,7 @@ export const ShopPage: React.FC = () => {
 
   useEffect(() => {
     const q = searchParams.get('search');
-    if (q !== null) setSearchTerm(q);
+    setSearchTerm(q || '');
     const s = searchParams.get('sort');
     if (s !== null) setSortBy(s);
   }, [searchParams]);
@@ -53,16 +54,7 @@ export const ShopPage: React.FC = () => {
     }
 
     if (searchTerm.trim()) {
-      const q = searchTerm.trim().toLowerCase();
-      list = list.filter(
-        (p) =>
-          p.name.toLowerCase().includes(q) ||
-          p.slug.toLowerCase().includes(q) ||
-          p.color_name.toLowerCase().includes(q) ||
-          p.overview.toLowerCase().includes(q) ||
-          p.fabric.toLowerCase().includes(q) ||
-          p.sku.toLowerCase().includes(q)
-      );
+      list = list.filter((p) => matchesWholeWordProductSearch(p, searchTerm));
     }
 
     if (sortBy === 'price_asc') {
@@ -115,13 +107,20 @@ export const ShopPage: React.FC = () => {
           {/* Interactive Suit Color / Name Quick Filter Chips */}
           <div className="pt-2 flex flex-wrap items-center justify-center gap-2">
             {SUIT_COLOR_CHIPS.map((chip) => {
-              const isSelected = searchTerm.toLowerCase() === chip.query;
+              const isSelected = searchTerm.trim().toLowerCase() === chip.query.toLowerCase();
               const chipLabel = chip.isAll ? `All ${products.length || 9} Suits` : chip.label;
               return (
                 <button
                   key={chip.label}
                   type="button"
-                  onClick={() => setSearchTerm(chip.query)}
+                  onClick={() => {
+                    setSearchTerm(chip.query);
+                    if (chip.query) {
+                      setSearchParams({ search: chip.query });
+                    } else {
+                      setSearchParams({});
+                    }
+                  }}
                   className={`px-3 sm:px-3.5 py-1.5 rounded-full text-[10px] sm:text-[11px] font-bold tracking-wider uppercase flex items-center gap-2 transition-all duration-300 cursor-pointer border ${
                     isSelected
                       ? 'bg-gradient-to-r from-[#B8862D] to-[#9E6F1E] text-white border-[#F7E3B5] shadow-[0_6px_18px_rgba(184,134,45,0.45)] scale-105'
@@ -142,6 +141,26 @@ export const ShopPage: React.FC = () => {
         <div className="relative bg-gradient-to-b from-white via-[#FAF6F0]/90 to-white border border-[#D8B572]/60 rounded-2xl p-3 sm:p-8 shadow-[0_14px_40px_-14px_rgba(58,16,66,0.14)] overflow-hidden">
           <div className="absolute top-0 left-0 right-0 h-1.5 bg-gradient-to-r from-[#3A1042] via-[#B8862D] to-[#8C2D56]" />
 
+          {searchTerm.trim() && (
+            <div className="mb-6 flex flex-wrap items-center justify-between gap-3 px-4 py-3 rounded-xl bg-[#FAF6F0] border border-[#E5D9C5]">
+              <div className="flex items-center gap-2 text-sm text-[#161F33]">
+                <Search className="w-4 h-4 text-[#B8862D] shrink-0" />
+                <p className="font-medium">
+                  Results for &ldquo;<strong className="text-[#3A1042]">{searchTerm.trim()}</strong>
+                  &rdquo; ({filteredProducts.length})
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={clearFilters}
+                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-white border border-[#3A1042]/25 text-[#3A1042] hover:bg-[#3A1042] hover:text-white text-xs font-bold uppercase tracking-wider transition-colors cursor-pointer"
+              >
+                <X className="w-3.5 h-3.5" />
+                <span>Clear search</span>
+              </button>
+            </div>
+          )}
+
           {loading ? (
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6 sm:gap-7">
               {[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => (
@@ -153,19 +172,20 @@ export const ShopPage: React.FC = () => {
             </div>
           ) : filteredProducts.length === 0 ? (
             <div className="py-14 text-center space-y-4">
-              <h3 className="font-serif-editorial text-3xl font-bold text-[#161F33]">
-                No Stitched Suits Match Your Filter
-              </h3>
+              <h2 className="font-serif-editorial text-3xl font-bold text-[#161F33]">
+                No suits found
+              </h2>
               <p className="text-sm text-[#161F33]/70 max-w-md mx-auto">
-                Reset your search or color filter to view all {products.length || 9} signature
-                ensembles in the Rang e Rosh Pret Collection.
+                {searchTerm.trim()
+                  ? `No suits matched "${searchTerm.trim()}". Clear your search to explore all ${products.length || 9} stitched ensembles.`
+                  : `Reset your filter to view all ${products.length || 9} signature ensembles in the Rang e Rosh Pret Collection.`}
               </p>
               <button
                 type="button"
                 onClick={clearFilters}
                 className="px-6 py-2.5 bg-gradient-to-r from-[#3A1042] to-[#561961] text-white text-xs font-bold uppercase tracking-wider rounded-full hover:from-[#8C2D56] hover:to-[#681B3C] cursor-pointer shadow-md"
               >
-                Show All {products.length || 9} Suits
+                Clear search
               </button>
             </div>
           ) : (

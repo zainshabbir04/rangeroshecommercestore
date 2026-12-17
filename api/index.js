@@ -634,14 +634,18 @@ export default function handler(req, res) {
         list = list.filter((p) => p.inventory.available_stock <= 0);
       }
       if (search && search.trim()) {
-        const q = search.trim().toLowerCase();
-        list = list.filter(
-          (p) =>
-            p.name.toLowerCase().includes(q) ||
-            p.sku.toLowerCase().includes(q) ||
-            p.color_name.toLowerCase().includes(q) ||
-            p.overview.toLowerCase().includes(q)
-        );
+        const tokens = search
+          .trim()
+          .toLowerCase()
+          .split(/\s+/)
+          .filter(Boolean);
+        list = list.filter((p) => {
+          const searchable = `${p.name || ''} ${p.color_name || ''} ${p.fabric || ''}`.toLowerCase();
+          return tokens.every((token) => {
+            const escaped = token.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+            return new RegExp(`(?:^|[^a-z0-9])${escaped}`, 'i').test(searchable);
+          });
+        });
       }
       if (sort === 'price_asc') {
         list.sort((a, b) => a.effective_price - b.effective_price);
