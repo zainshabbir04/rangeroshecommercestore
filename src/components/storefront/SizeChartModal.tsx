@@ -182,10 +182,9 @@ export const SizeChartModal: React.FC = () => {
             </div>
 
             {/* Instant Selected Size Measurement Summary Strip */}
-            <div className="grid grid-cols-2 sm:grid-cols-6 gap-2.5 pt-3 border-t border-[#E5D9C5]/80">
+            <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5 pt-3 border-t border-[#E5D9C5]/80">
               {[
                 { label: 'Chest (1/2)', val: convert(selectedSizeObj.shirt.chest), color: 'bg-[#F9F3FB] text-[#3A1042] border-[#3A1042]/20' },
-                { label: 'Shirt Length', val: convert(selectedSizeObj.shirt.length), color: 'bg-[#FDF9F0] text-[#785312] border-[#B8862D]/30' },
                 { label: 'Shoulder', val: convert(selectedSizeObj.shirt.shoulder), color: 'bg-[#F0F9F9] text-[#1D4E52] border-[#2E6F73]/25' },
                 { label: 'Hips / Daman', val: convert(selectedSizeObj.shirt.hip), color: 'bg-[#FCF2F6] text-[#6E1E40] border-[#8C2D56]/25' },
                 { label: 'Trouser Length', val: convert(selectedSizeObj.trouser.length), color: 'bg-[#F9F3FB] text-[#3A1042] border-[#3A1042]/20' },
@@ -219,11 +218,11 @@ export const SizeChartModal: React.FC = () => {
             </div>
 
             <p className="sm:hidden text-[11px] font-semibold text-[#8C2D56] bg-[#FAF6F0] border border-[#D8B572]/40 rounded-lg px-3 py-1.5 text-center">
-              ← Swipe table horizontally to see Shirt Length &amp; Sleeve →
+              ← Swipe table horizontally to see Hips &amp; Sleeve →
             </p>
 
             <div className="overflow-x-auto bg-white border border-[#D8B572]/55 rounded-2xl shadow-xs">
-              <table className="w-full min-w-[600px] whitespace-nowrap text-center border-collapse text-xs sm:text-sm">
+              <table className="w-full min-w-[540px] whitespace-nowrap text-center border-collapse text-xs sm:text-sm">
                 <thead>
                   <tr className="bg-gradient-to-r from-[#240829] via-[#3A1042] to-[#240829] text-[#F7E3B5] uppercase text-[10px] sm:text-[11px] tracking-[0.12em]">
                     <th className="py-3 px-4 text-left">Size</th>
@@ -231,7 +230,6 @@ export const SizeChartModal: React.FC = () => {
                     <th className="py-3 px-3">Chest (1/2)</th>
                     <th className="py-3 px-3">Waist (1/2)</th>
                     <th className="py-3 px-3">Hips / Daman</th>
-                    <th className="py-3 px-3">Shirt Length</th>
                     <th className="py-3 px-3">Sleeve</th>
                   </tr>
                 </thead>
@@ -274,9 +272,6 @@ export const SizeChartModal: React.FC = () => {
                         </td>
                         <td className="py-3 px-3 font-medium text-[#161F33]">
                           {convert(row.shirt.hip)}
-                        </td>
-                        <td className="py-3 px-3 font-bold text-[#8C2D56]">
-                          {convert(row.shirt.length)}
                         </td>
                         <td className="py-3 px-3 font-medium text-[#161F33]">
                           {convert(row.shirt.sleeve)}
