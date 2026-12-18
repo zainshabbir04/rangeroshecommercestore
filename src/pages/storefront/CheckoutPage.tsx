@@ -41,8 +41,117 @@ export const CheckoutPage: React.FC = () => {
 
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [phoneError, setPhoneError] = useState<string | null>(null);
+  const [fieldErrors, setFieldErrors] = useState<{
+    name?: string;
+    phone?: string;
+    city?: string;
+    address?: string;
+  }>({});
+  const [highlightedField, setHighlightedField] = useState<
+    'name' | 'phone' | 'city' | 'address' | null
+  >(null);
+
   const initiatedRef = useRef(false);
+  const initialFocusDoneRef = useRef(false);
+  const formCardRef = useRef<HTMLDivElement | null>(null);
+  const errorAlertRef = useRef<HTMLDivElement | null>(null);
+  const nameInputRef = useRef<HTMLInputElement | null>(null);
+  const phoneInputRef = useRef<HTMLInputElement | null>(null);
+  const cityInputRef = useRef<HTMLInputElement | null>(null);
+  const addressInputRef = useRef<HTMLTextAreaElement | null>(null);
+  const highlightTimerRef = useRef<number | null>(null);
+
+  const requiredCompletion = {
+    name: Boolean(customerName.trim()),
+    phone: isValidPakistaniMobile(customerPhone),
+    city: Boolean(city.trim()),
+    address: Boolean(shippingAddress.trim()),
+  };
+  const completedRequiredCount = Object.values(requiredCompletion).filter(Boolean).length;
+  const remainingRequiredCount = 4 - completedRequiredCount;
+
+  const focusAndScrollToField = (
+    field: 'name' | 'phone' | 'city' | 'address',
+    scrollBlock: ScrollLogicalPosition = 'center'
+  ) => {
+    const refMap = {
+      name: nameInputRef,
+      phone: phoneInputRef,
+      city: cityInputRef,
+      address: addressInputRef,
+    };
+    const el = refMap[field].current;
+    if (!el) return;
+
+    setHighlightedField(field);
+    if (highlightTimerRef.current) window.clearTimeout(highlightTimerRef.current);
+    highlightTimerRef.current = window.setTimeout(() => setHighlightedField(null), 1800);
+
+    try {
+      el.scrollIntoView({ behavior: 'smooth', block: scrollBlock });
+    } catch {
+      el.scrollIntoView();
+    }
+    try {
+      el.focus({ preventScroll: true });
+    } catch {
+      el.focus();
+    }
+    // Re-apply focus after smooth scroll settles (helps mobile browsers keep cursor active)
+    window.setTimeout(() => {
+      try {
+        el.focus({ preventScroll: true });
+      } catch {
+        el.focus();
+      }
+    }, 280);
+  };
+
+  useEffect(() => {
+    return () => {
+      if (highlightTimerRef.current) window.clearTimeout(highlightTimerRef.current);
+    };
+  }, []);
+
+  // Automatically bring the detail form into view and focus the first empty required field on checkout entry (all screen sizes)
+  useEffect(() => {
+    if (items.length === 0 || initialFocusDoneRef.current) return;
+    initialFocusDoneRef.current = true;
+
+    const timer = window.setTimeout(() => {
+      const formEl = formCardRef.current;
+      if (formEl) {
+        try {
+          formEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        } catch {
+          formEl.scrollIntoView();
+        }
+      }
+      const firstIncomplete: 'name' | 'phone' | 'city' | 'address' = !customerName.trim()
+        ? 'name'
+        : !isValidPakistaniMobile(customerPhone)
+          ? 'phone'
+          : !city.trim()
+            ? 'city'
+            : 'address';
+      const refMap = {
+        name: nameInputRef,
+        phone: phoneInputRef,
+        city: cityInputRef,
+        address: addressInputRef,
+      };
+      const target = refMap[firstIncomplete].current;
+      if (target) {
+        try {
+          target.focus({ preventScroll: true });
+        } catch {
+          target.focus();
+        }
+      }
+    }, 140);
+
+    return () => window.clearTimeout(timer);
+  }, [items.length]);
 
   useEffect(() => {
     if (items.length > 0 && !initiatedRef.current) {
@@ -98,27 +207,46 @@ export const CheckoutPage: React.FC = () => {
     e.preventDefault();
     if (submitting) return;
     setError(null);
-    setPhoneError(null);
+
+    const nextFieldErrors: {
+      name?: string;
+      phone?: string;
+      city?: string;
+      address?: string;
+    } = {};
 
     if (!customerName.trim()) {
-      setError('Please enter your full name.');
-      return;
+      nextFieldErrors.name = 'Please enter your full name.';
     }
     if (!isValidPakistaniMobile(customerPhone)) {
-      const msg =
+      nextFieldErrors.phone =
         'Please enter a valid Pakistani mobile number (03XXXXXXXXX or +923XXXXXXXXX).';
-      setPhoneError(msg);
-      setError(msg);
-      return;
     }
     if (!city.trim()) {
-      setError('Please enter your city.');
-      return;
+      nextFieldErrors.city = 'Please enter your delivery city.';
     }
     if (!shippingAddress.trim()) {
-      setError('Please enter your complete delivery address.');
+      nextFieldErrors.address = 'Please enter your complete delivery address.';
+    }
+
+    const firstInvalidField: 'name' | 'phone' | 'city' | 'address' | null = nextFieldErrors.name
+      ? 'name'
+      : nextFieldErrors.phone
+        ? 'phone'
+        : nextFieldErrors.city
+          ? 'city'
+          : nextFieldErrors.address
+            ? 'address'
+            : null;
+
+    if (firstInvalidField) {
+      setFieldErrors(nextFieldErrors);
+      setError(nextFieldErrors[firstInvalidField] || 'Please complete all required delivery details.');
+      focusAndScrollToField(firstInvalidField, 'center');
       return;
     }
+
+    setFieldErrors({});
 
     setSubmitting(true);
     try {
@@ -225,6 +353,13 @@ export const CheckoutPage: React.FC = () => {
       });
     } catch (err: any) {
       setError(err.message || 'Unable to place order. Please verify stock availability.');
+      window.setTimeout(() => {
+        try {
+          errorAlertRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        } catch {
+          // ignore
+        }
+      }, 60);
     } finally {
       setSubmitting(false);
     }
@@ -251,8 +386,9 @@ export const CheckoutPage: React.FC = () => {
 
       {error && (
         <div
+          ref={errorAlertRef}
           role="alert"
-          className="mb-6 p-4 bg-red-50 border border-red-200 text-red-700 text-xs sm:text-sm font-medium rounded-2xl flex items-center gap-2.5"
+          className="mb-6 p-4 bg-red-50 border border-red-200 text-red-700 text-xs sm:text-sm font-medium rounded-2xl flex items-center gap-2.5 scroll-mt-28"
         >
           <AlertCircle className="w-5 h-5 shrink-0" />
           <span>{error}</span>
@@ -265,13 +401,29 @@ export const CheckoutPage: React.FC = () => {
         className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start"
       >
         {/* Left: Customer & Delivery Form (7 cols) */}
-        <div className="lg:col-span-7 bg-white border-2 border-[#D8B572]/60 rounded-3xl p-5 sm:p-8 space-y-6 shadow-md">
-          <div className="border-b border-[#E5D9C5] pb-3 flex items-center justify-between">
+        <div
+          ref={formCardRef}
+          className="lg:col-span-7 bg-white border-2 border-[#D8B572]/60 rounded-3xl p-5 sm:p-8 space-y-6 shadow-md scroll-mt-24 sm:scroll-mt-28"
+        >
+          <div className="border-b border-[#E5D9C5] pb-3 flex flex-wrap items-center justify-between gap-2">
             <h2 className="font-serif-editorial text-2xl font-bold text-[#161F33]">
               1. Customer & Delivery Details
             </h2>
-            <span className="text-[11px] text-[#8C2D56] font-semibold uppercase tracking-wider">
-              * Required Fields
+            <span
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold uppercase tracking-wider ${
+                remainingRequiredCount === 0
+                  ? 'bg-[#2E6F73]/15 text-[#2E6F73]'
+                  : 'bg-[#8C2D56]/10 text-[#8C2D56]'
+              }`}
+            >
+              {remainingRequiredCount === 0 ? (
+                <>
+                  <CheckCircle2 className="w-3.5 h-3.5" />
+                  <span>4/4 Details Complete</span>
+                </>
+              ) : (
+                <span>{completedRequiredCount}/4 Required Filled</span>
+              )}
             </span>
           </div>
 
@@ -287,17 +439,41 @@ export const CheckoutPage: React.FC = () => {
               <div className="relative">
                 <User className="w-4 h-4 text-gray-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                 <input
+                  ref={nameInputRef}
                   id="checkout-name"
                   name="name"
                   type="text"
                   autoComplete="name"
+                  enterKeyHint="next"
                   required
+                  aria-invalid={Boolean(fieldErrors.name)}
+                  aria-describedby={fieldErrors.name ? 'checkout-name-error' : undefined}
                   value={customerName}
-                  onChange={(e) => setCustomerName(e.target.value)}
+                  onChange={(e) => {
+                    setCustomerName(e.target.value);
+                    if (fieldErrors.name) setFieldErrors((prev) => ({ ...prev, name: undefined }));
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' && customerName.trim()) {
+                      e.preventDefault();
+                      focusAndScrollToField('phone', 'center');
+                    }
+                  }}
                   placeholder="e.g., Ayesha Khan"
-                  className="w-full pl-10 pr-4 py-3 bg-[#FAF6F0] border border-[#E5D9C5] rounded-xs text-sm focus:outline-none focus:border-[#3A1042]"
+                  className={`w-full pl-10 pr-4 py-3 bg-[#FAF6F0] border rounded-xs text-sm focus:outline-none transition-shadow scroll-mt-28 ${
+                    fieldErrors.name
+                      ? 'border-red-500 focus:border-red-600 ring-2 ring-red-200'
+                      : highlightedField === 'name'
+                        ? 'border-[#3A1042] ring-2 ring-[#D8B572]/60'
+                        : 'border-[#E5D9C5] focus:border-[#3A1042]'
+                  }`}
                 />
               </div>
+              {fieldErrors.name && (
+                <p id="checkout-name-error" className="text-xs text-red-600 font-medium mt-1">
+                  {fieldErrors.name}
+                </p>
+              )}
             </div>
 
             {/* WhatsApp / Mobile Number */}
@@ -311,30 +487,40 @@ export const CheckoutPage: React.FC = () => {
               <div className="relative">
                 <Phone className="w-4 h-4 text-gray-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                 <input
+                  ref={phoneInputRef}
                   id="checkout-phone"
                   name="tel"
                   type="tel"
                   inputMode="tel"
                   autoComplete="tel"
+                  enterKeyHint="next"
                   required
-                  aria-invalid={Boolean(phoneError)}
-                  aria-describedby={phoneError ? 'checkout-phone-error' : 'checkout-phone-hint'}
+                  aria-invalid={Boolean(fieldErrors.phone)}
+                  aria-describedby={fieldErrors.phone ? 'checkout-phone-error' : 'checkout-phone-hint'}
                   value={customerPhone}
                   onChange={(e) => {
                     setCustomerPhone(e.target.value);
-                    if (phoneError) setPhoneError(null);
+                    if (fieldErrors.phone) setFieldErrors((prev) => ({ ...prev, phone: undefined }));
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' && isValidPakistaniMobile(customerPhone)) {
+                      e.preventDefault();
+                      focusAndScrollToField('city', 'center');
+                    }
                   }}
                   placeholder="e.g., 03001234567 or +923001234567"
-                  className={`w-full pl-10 pr-4 py-3 bg-[#FAF6F0] border rounded-xs text-sm focus:outline-none ${
-                    phoneError
-                      ? 'border-red-500 focus:border-red-600'
-                      : 'border-[#E5D9C5] focus:border-[#3A1042]'
+                  className={`w-full pl-10 pr-4 py-3 bg-[#FAF6F0] border rounded-xs text-sm focus:outline-none transition-shadow scroll-mt-28 ${
+                    fieldErrors.phone
+                      ? 'border-red-500 focus:border-red-600 ring-2 ring-red-200'
+                      : highlightedField === 'phone'
+                        ? 'border-[#3A1042] ring-2 ring-[#D8B572]/60'
+                        : 'border-[#E5D9C5] focus:border-[#3A1042]'
                   }`}
                 />
               </div>
-              {phoneError ? (
+              {fieldErrors.phone ? (
                 <p id="checkout-phone-error" className="text-xs text-red-600 font-medium mt-1">
-                  {phoneError}
+                  {fieldErrors.phone}
                 </p>
               ) : (
                 <p id="checkout-phone-hint" className="text-[11px] text-[#161F33]/60 mt-1">
@@ -358,8 +544,15 @@ export const CheckoutPage: React.FC = () => {
                   name="email"
                   type="email"
                   autoComplete="email"
+                  enterKeyHint="next"
                   value={customerEmail}
                   onChange={(e) => setCustomerEmail(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      focusAndScrollToField('city', 'center');
+                    }
+                  }}
                   placeholder="ayesha@example.com"
                   className="w-full pl-10 pr-4 py-3 bg-[#FAF6F0] border border-[#E5D9C5] rounded-xs text-sm focus:outline-none focus:border-[#3A1042]"
                 />
@@ -377,17 +570,41 @@ export const CheckoutPage: React.FC = () => {
               <div className="relative">
                 <MapPin className="w-4 h-4 text-gray-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                 <input
+                  ref={cityInputRef}
                   id="checkout-city"
                   name="city"
                   type="text"
                   autoComplete="address-level2"
+                  enterKeyHint="next"
                   required
+                  aria-invalid={Boolean(fieldErrors.city)}
+                  aria-describedby={fieldErrors.city ? 'checkout-city-error' : undefined}
                   value={city}
-                  onChange={(e) => setCity(e.target.value)}
+                  onChange={(e) => {
+                    setCity(e.target.value);
+                    if (fieldErrors.city) setFieldErrors((prev) => ({ ...prev, city: undefined }));
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' && city.trim()) {
+                      e.preventDefault();
+                      focusAndScrollToField('address', 'center');
+                    }
+                  }}
                   placeholder="e.g., Lahore, Karachi, Islamabad"
-                  className="w-full pl-10 pr-4 py-3 bg-[#FAF6F0] border border-[#E5D9C5] rounded-xs text-sm focus:outline-none focus:border-[#3A1042]"
+                  className={`w-full pl-10 pr-4 py-3 bg-[#FAF6F0] border rounded-xs text-sm focus:outline-none transition-shadow scroll-mt-28 ${
+                    fieldErrors.city
+                      ? 'border-red-500 focus:border-red-600 ring-2 ring-red-200'
+                      : highlightedField === 'city'
+                        ? 'border-[#3A1042] ring-2 ring-[#D8B572]/60'
+                        : 'border-[#E5D9C5] focus:border-[#3A1042]'
+                  }`}
                 />
               </div>
+              {fieldErrors.city && (
+                <p id="checkout-city-error" className="text-xs text-red-600 font-medium mt-1">
+                  {fieldErrors.city}
+                </p>
+              )}
             </div>
 
             {/* Complete Shipping Address */}
@@ -399,16 +616,35 @@ export const CheckoutPage: React.FC = () => {
                 Complete Shipping Address *
               </label>
               <textarea
+                ref={addressInputRef}
                 id="checkout-address"
                 name="street-address"
                 autoComplete="street-address"
                 rows={3}
                 required
+                aria-invalid={Boolean(fieldErrors.address)}
+                aria-describedby={fieldErrors.address ? 'checkout-address-error' : undefined}
                 value={shippingAddress}
-                onChange={(e) => setShippingAddress(e.target.value)}
+                onChange={(e) => {
+                  setShippingAddress(e.target.value);
+                  if (fieldErrors.address) {
+                    setFieldErrors((prev) => ({ ...prev, address: undefined }));
+                  }
+                }}
                 placeholder="House / Apartment No., Street, Sector / Phase, Nearest Landmark..."
-                className="w-full p-3.5 bg-[#FAF6F0] border border-[#E5D9C5] rounded-xs text-sm focus:outline-none focus:border-[#3A1042]"
+                className={`w-full p-3.5 bg-[#FAF6F0] border rounded-xs text-sm focus:outline-none transition-shadow scroll-mt-28 ${
+                  fieldErrors.address
+                    ? 'border-red-500 focus:border-red-600 ring-2 ring-red-200'
+                    : highlightedField === 'address'
+                      ? 'border-[#3A1042] ring-2 ring-[#D8B572]/60'
+                      : 'border-[#E5D9C5] focus:border-[#3A1042]'
+                }`}
               />
+              {fieldErrors.address && (
+                <p id="checkout-address-error" className="text-xs text-red-600 font-medium mt-1">
+                  {fieldErrors.address}
+                </p>
+              )}
             </div>
 
             {/* Additional Order Notes */}
@@ -538,16 +774,23 @@ export const CheckoutPage: React.FC = () => {
           </div>
 
           {/* Place Order Button */}
-          <button
-            type="submit"
-            disabled={submitting}
-            className="w-full py-4 px-5 bg-gradient-to-r from-[#3A1042] via-[#541860] to-[#3A1042] hover:from-[#8C2D56] hover:to-[#681B3C] disabled:bg-gray-400 text-[#FAF6F0] text-xs font-extrabold tracking-[0.14em] uppercase rounded-full border border-[#D8B572]/60 transition-all flex items-center justify-center gap-2.5 cursor-pointer shadow-lg"
-          >
-            <MessageCircle className="w-4 h-4 text-[#D8B572] shrink-0" />
-            <span>
-              {submitting ? 'Placing Order...' : 'Place Order & Send WhatsApp'}
-            </span>
-          </button>
+          <div className="space-y-2">
+            {remainingRequiredCount > 0 && (
+              <p className="text-[11px] text-center text-[#8C2D56] font-medium">
+                {remainingRequiredCount} required delivery detail{remainingRequiredCount > 1 ? 's' : ''} remaining — tapping below jumps directly to the next field.
+              </p>
+            )}
+            <button
+              type="submit"
+              disabled={submitting}
+              className="w-full py-4 px-5 bg-gradient-to-r from-[#3A1042] via-[#541860] to-[#3A1042] hover:from-[#8C2D56] hover:to-[#681B3C] disabled:bg-gray-400 text-[#FAF6F0] text-xs font-extrabold tracking-[0.14em] uppercase rounded-full border border-[#D8B572]/60 transition-all flex items-center justify-center gap-2.5 cursor-pointer shadow-lg"
+            >
+              <MessageCircle className="w-4 h-4 text-[#D8B572] shrink-0" />
+              <span>
+                {submitting ? 'Placing Order...' : 'Place Order & Send WhatsApp'}
+              </span>
+            </button>
+          </div>
 
           <div className="flex items-center justify-center gap-4 text-[11px] text-[#161F33]/60 pt-1">
             <span className="flex items-center gap-1">
