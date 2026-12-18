@@ -14,6 +14,7 @@ import {
 import { useCart } from '../../context/CartContext';
 import { useStore } from '../../context/StoreContext';
 import { formatPrice } from '../../services/api';
+import { getSizeShirtLength } from '../../constants/store';
 
 export const CartPage: React.FC = () => {
   const {
@@ -138,7 +139,10 @@ export const CartPage: React.FC = () => {
                 </p>
                 {item.selected_size && (
                   <p className="text-xs text-[#8C2D56] font-medium">
-                    <strong>Size / Fit:</strong> {item.selected_size}
+                    <strong>Size:</strong> {item.selected_size}
+                    {getSizeShirtLength(item.selected_size)
+                      ? ` • Shirt Length: ${getSizeShirtLength(item.selected_size)}`
+                      : ''}
                   </p>
                 )}
 

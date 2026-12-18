@@ -4,6 +4,7 @@ import { X, ShoppingBag, Plus, Minus, Trash2, ArrowRight, ShieldCheck, Truck } f
 import { useCart } from '../../context/CartContext';
 import { useStore } from '../../context/StoreContext';
 import { formatPrice } from '../../services/api';
+import { getSizeShirtLength } from '../../constants/store';
 import { useAccessibleDialog } from '../../hooks/useAccessibleDialog';
 
 export const CartDrawer: React.FC = () => {
@@ -180,7 +181,10 @@ export const CartDrawer: React.FC = () => {
                       </p>
                       {item.selected_size && (
                         <p className="text-[11px] text-[#8C2D56] font-medium mt-0.5">
-                          Fit / Size: {item.selected_size}
+                          Size: {item.selected_size}
+                          {getSizeShirtLength(item.selected_size)
+                            ? ` • Shirt Length: ${getSizeShirtLength(item.selected_size)}`
+                            : ''}
                         </p>
                       )}
                     </div>

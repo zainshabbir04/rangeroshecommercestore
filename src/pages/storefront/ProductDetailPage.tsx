@@ -30,6 +30,7 @@ import {
   getCanonicalProductName,
   getDescriptiveGalleryAlt,
   getProductCardTitle,
+  getSizeShirtLength,
   RETURN_POLICY,
   STANDARD_FIT,
 } from '../../constants/store';
@@ -602,6 +603,9 @@ export const ProductDetailPage: React.FC = () => {
                   ) : selectedSize ? (
                     <span className="px-2.5 py-0.5 rounded-full bg-[#3A1042] text-[#F7E3B5] text-[11px] font-bold">
                       {selectedSize}
+                      {getSizeShirtLength(selectedSize)
+                        ? ` • Shirt Length ${getSizeShirtLength(selectedSize)}`
+                        : ''}
                     </span>
                   ) : (
                     <span className="px-2.5 py-0.5 rounded-full bg-[#B8862D]/15 text-[#785312] text-[11px] font-bold">
@@ -625,19 +629,24 @@ export const ProductDetailPage: React.FC = () => {
                   const maxForThisSize = getClientMaxOrderQty(product, size);
                   const isSelected = !isProductFullySoldOut && selectedSize === size;
                   const displayLabel = SIZE_BUTTON_LABELS[size] || size;
+                  const shirtLen = getSizeShirtLength(size);
                   return (
                     <button
                       key={size}
                       type="button"
                       disabled={isSizeSoldOut}
-                      aria-label={isSizeSoldOut ? `${size} (Sold out)` : size}
-                      title={size}
+                      aria-label={
+                        isSizeSoldOut
+                          ? `${size} — Shirt Length ${shirtLen} (Sold out)`
+                          : `${size} — Shirt Length ${shirtLen}`
+                      }
+                      title={`${size} — Shirt Length ${shirtLen}`}
                       onClick={() => {
                         setSelectedSize(size);
                         setQuantity((q) => Math.min(q, Math.max(1, maxForThisSize)));
                         setFeedback(null);
                       }}
-                      className={`py-2.5 px-1.5 rounded-xl border-2 transition-all flex flex-col items-center justify-center gap-0.5 whitespace-nowrap ${
+                      className={`py-2.5 px-1 sm:px-1.5 rounded-xl border-2 transition-all flex flex-col items-center justify-center gap-0.5 whitespace-nowrap ${
                         isSizeSoldOut
                           ? 'border-gray-200 bg-gray-100 text-gray-400 cursor-not-allowed opacity-60 line-through'
                           : isSelected
@@ -648,6 +657,19 @@ export const ProductDetailPage: React.FC = () => {
                       <span className="text-xs font-extrabold tracking-wide whitespace-nowrap">
                         {displayLabel}
                       </span>
+                      {shirtLen && (
+                        <span
+                          className={`text-[10px] font-semibold whitespace-nowrap ${
+                            isSizeSoldOut
+                              ? 'text-gray-400'
+                              : isSelected
+                                ? 'text-white/90'
+                                : 'text-[#161F33]/75'
+                          }`}
+                        >
+                          Len: {shirtLen}
+                        </span>
+                      )}
                       <span
                         className={`text-[10px] font-semibold whitespace-nowrap ${
                           isSizeSoldOut

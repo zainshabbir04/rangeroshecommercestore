@@ -46,6 +46,22 @@ export const RETURN_POLICY = {
 export const STANDARD_FIT = 'Relaxed / Straight Fit';
 
 /**
+ * Official Shirt Lengths (in inches) matching SizeChartModal.tsx.
+ * Shown directly on Small, Medium, Large, and XL size buttons and order summaries.
+ */
+export const SIZE_SHIRT_LENGTHS: Record<string, string> = {
+  Small: '40"',
+  Medium: '41"',
+  Large: '42"',
+  'Extra Large': '42.5"',
+};
+
+export function getSizeShirtLength(size?: string): string {
+  if (!size) return '';
+  return SIZE_SHIRT_LENGTHS[size] || '';
+}
+
+/**
  * Single canonical homepage brand-story heading and paragraph rendered identically
  * in Edge SSR HTML, initial client render, and hydrated client render (no mismatch/swap).
  */

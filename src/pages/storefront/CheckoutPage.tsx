@@ -19,7 +19,12 @@ import { useStore } from '../../context/StoreContext';
 import { api, formatPrice } from '../../services/api';
 import { trackMetaEvent } from '../../lib/trackMetaEvent';
 import { ttqTrack } from '../../lib/tiktokPixel';
-import { CONTACT, buildStoreWhatsAppUrl, isValidPakistaniMobile } from '../../constants/store';
+import {
+  CONTACT,
+  buildStoreWhatsAppUrl,
+  getSizeShirtLength,
+  isValidPakistaniMobile,
+} from '../../constants/store';
 
 export const CheckoutPage: React.FC = () => {
   const { items, subtotal, shippingCharges, grandTotal, clearCart } = useCart();
@@ -722,7 +727,11 @@ export const CheckoutPage: React.FC = () => {
                     {item.name}
                   </h3>
                   <p className="text-[11px] text-[#161F33]/70 truncate">
-                    {item.selected_size} • {item.selected_color}
+                    {item.selected_size}
+                    {getSizeShirtLength(item.selected_size)
+                      ? ` (Shirt Len: ${getSizeShirtLength(item.selected_size)})`
+                      : ''}{' '}
+                    • {item.selected_color}
                   </p>
                   <p className="text-xs text-[#8C2D56] font-medium mt-0.5">
                     Qty: {item.quantity} × {formatPrice(item.unit_price)}
