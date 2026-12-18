@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { Check, Upload, Save, AlertCircle, KeyRound, Lock, Globe, Truck, RefreshCw } from 'lucide-react';
-import { StoreSettings, PostExConfig, PostExOrderType, PostExPickupAddress } from '../../types';
+import { Check, Upload, Save, AlertCircle, KeyRound, Lock, Globe, Truck, RefreshCw, ShieldCheck, LogOut } from 'lucide-react';
+import { StoreSettings, PostExConfig, PostExOrderType, PostExPickupAddress, SafeAdminUser } from '../../types';
 import { api } from '../../services/api';
 import { useStore } from '../../context/StoreContext';
 import { useAuth } from '../../context/AuthContext';
@@ -49,6 +49,27 @@ export const AdminSettingsPage: React.FC = () => {
     type: 'success' | 'error';
     text: string;
   } | null>(null);
+
+  // Authorized Admin Accounts State
+  const [adminUsers, setAdminUsers] = useState<SafeAdminUser[]>([]);
+  const [revokingUserId, setRevokingUserId] = useState<number | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    api
+      .getAdminUsers()
+      .then((res) => {
+        if (active && Array.isArray(res?.users)) {
+          setAdminUsers(res.users);
+        }
+      })
+      .catch(() => {
+        // non-blocking
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -865,11 +886,83 @@ export const AdminSettingsPage: React.FC = () => {
       </div>
 
       {/* 6. Admin Security & Change Password Section */}
-      <div className="bg-white border border-[#E5D9C5] rounded-xs p-6 space-y-4 text-xs">
-        <h3 className="font-serif-editorial text-2xl font-bold text-[#161F33] border-b border-[#E5D9C5] pb-2 flex items-center gap-2">
-          <KeyRound className="w-5 h-5 text-[#B8862D]" />
-          <span>6. Admin Password &amp; Security</span>
-        </h3>
+      <div className="bg-white border border-[#E5D9C5] rounded-xs p-6 space-y-5 text-xs">
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 border-b border-[#E5D9C5] pb-2">
+          <h3 className="font-serif-editorial text-2xl font-bold text-[#161F33] flex items-center gap-2">
+            <ShieldCheck className="w-5 h-5 text-[#B8862D]" />
+            <span>6. Admin Accounts &amp; Security</span>
+          </h3>
+          {admin && (
+            <span className="text-[11px] text-[#161F33]/70">
+              Signed in as <strong className="text-[#3A1042]">{admin.email}</strong>
+            </span>
+          )}
+        </div>
+
+        {adminUsers.length > 0 && (
+          <div className="p-4 bg-[#FAF6F0] border border-[#E5D9C5] rounded-xs space-y-2.5">
+            <p className="font-bold uppercase tracking-wider text-[10px] text-[#3A1042]">
+              Authorized Admin Accounts ({adminUsers.length}) — Salted PBKDF2-SHA256 Protected
+            </p>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              {adminUsers.map((u) => (
+                <div
+                  key={u.id}
+                  className="p-3 bg-white border border-[#E5D9C5] rounded-xs flex items-center justify-between gap-3"
+                >
+                  <div className="min-w-0">
+                    <div className="font-bold text-[#161F33] flex items-center gap-1.5 flex-wrap">
+                      <span>{u.name}</span>
+                      <span className="px-1.5 py-0.5 rounded-xs bg-[#3A1042]/10 text-[#3A1042] text-[10px] uppercase font-bold">
+                        {u.role.replace('_', ' ')}
+                      </span>
+                      {admin?.id === u.id && (
+                        <span className="px-1.5 py-0.5 rounded-xs bg-[#2E6F73]/15 text-[#2E6F73] text-[10px] uppercase font-bold">
+                          You
+                        </span>
+                      )}
+                    </div>
+                    <div className="text-[11px] text-[#161F33]/75 break-all mt-0.5">{u.email}</div>
+                    <div className="text-[10px] text-[#161F33]/55 mt-0.5">
+                      Last login:{' '}
+                      {u.last_login_at ? u.last_login_at.replace('T', ' ').slice(0, 19) + ' UTC' : 'Never'}
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={revokingUserId === u.id}
+                    onClick={async () => {
+                      setPasswordFeedback(null);
+                      setRevokingUserId(u.id);
+                      try {
+                        const res = await api.revokeAdminSessions(u.id);
+                        setPasswordFeedback({
+                          type: 'success',
+                          text: res.message,
+                        });
+                        if (res.revoked_self) {
+                          window.location.href = '/admin/login';
+                        }
+                      } catch (err: any) {
+                        setPasswordFeedback({
+                          type: 'error',
+                          text: err?.message || 'Failed to revoke sessions.',
+                        });
+                      } finally {
+                        setRevokingUserId(null);
+                      }
+                    }}
+                    className="px-2.5 py-1.5 bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 rounded-xs text-[10px] font-bold uppercase tracking-wider inline-flex items-center gap-1 shrink-0 cursor-pointer disabled:opacity-50"
+                    title="Immediately revoke all active login sessions for this admin"
+                  >
+                    <LogOut className="w-3 h-3" />
+                    <span>{revokingUserId === u.id ? 'Revoking...' : 'Revoke Sessions'}</span>
+                  </button>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
 
         {passwordFeedback && (
           <div

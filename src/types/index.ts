@@ -308,3 +308,15 @@ export interface PostExTrackingResult {
   transactionNotes?: string;
   transactionStatusHistory: PostExTrackingHistoryItem[];
 }
+
+export interface SafeAdminUser {
+  id: number;
+  email: string;
+  name: string;
+  role: string;
+  is_active: boolean;
+  token_version: number;
+  last_login_at: string | null;
+  created_at: string;
+  updated_at: string;
+}

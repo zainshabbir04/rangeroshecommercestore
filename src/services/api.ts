@@ -13,6 +13,7 @@ import {
   PostExPickupAddress,
   PostExOperationalCity,
   PostExTrackingResult,
+  SafeAdminUser,
 } from '../types';
 import { fallbackStore } from './fallbackStore';
 import { compressImageToDataUrl, saveFileToMediaStore } from './mediaStorage';
@@ -420,56 +421,43 @@ export const api = {
       () => ({ message: 'Subscribed successfully! Welcome to Rang e Rosh.' })
     ),
 
-  // Admin Auth
+  // Admin Auth (strictly server-verified — zero client-side fallback or localStorage password storage)
   adminLogin: (email: string, password: string) =>
     request<{
-      token: string;
+      token?: string;
       admin: { id: number; email: string; name: string; role: string };
-    }>(
-      '/api/admin/login',
-      {
-        method: 'POST',
-        body: JSON.stringify({ email, password }),
-      },
-      () => fallbackStore.adminLogin(email, password)
-    ),
+    }>('/api/admin/login', {
+      method: 'POST',
+      body: JSON.stringify({ email, password }),
+    }),
 
   adminLogout: () =>
     request<{ ok: boolean }>('/api/admin/logout', { method: 'POST' }, () => ({ ok: true })),
 
+  adminLogoutAll: () =>
+    request<{ ok: boolean; message: string }>('/api/admin/logout-all', { method: 'POST' }),
+
   adminMe: () =>
-    request<{ admin: { id: number; email: string; name: string; role: string } }>(
-      '/api/admin/me',
-      {},
-      () => fallbackStore.adminMe()
+    request<{ admin: { id: number; email: string; name: string; role: string } }>('/api/admin/me'),
+
+  getAdminUsers: () =>
+    request<{ users: SafeAdminUser[] }>('/api/admin/users'),
+
+  revokeAdminSessions: (userId: number) =>
+    request<{ ok: boolean; revoked_self?: boolean; message: string }>(
+      `/api/admin/users/${userId}/revoke-sessions`,
+      { method: 'POST', body: JSON.stringify({}) }
     ),
 
   changeAdminPassword: async (payload: {
     email?: string;
     current_password: string;
     new_password: string;
-  }) => {
-    let usedFallback = false;
-    const res = await request<{ message: string }>(
-      '/api/admin/change-password',
-      {
-        method: 'POST',
-        body: JSON.stringify(payload),
-      },
-      () => {
-        usedFallback = true;
-        return fallbackStore.changeAdminPassword(payload);
-      }
-    );
-    if (!usedFallback) {
-      try {
-        fallbackStore.syncAdminPassword(payload.new_password, payload.email);
-      } catch {
-        // keep local storage in sync
-      }
-    }
-    return res;
-  },
+  }) =>
+    request<{ message: string }>('/api/admin/change-password', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
 
   // Admin Dashboard
   getDashboard: async (range = 'all') => {

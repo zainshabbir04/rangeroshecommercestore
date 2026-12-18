@@ -23,6 +23,14 @@ import {
   buildAdminSessionCookie,
   clearAdminSessionCookie,
   extractAdminSessionCookie,
+  hashAdminPassword,
+  verifyAdminPassword,
+  findAdminUserByEmail,
+  findAdminUserById,
+  listAdminUsers,
+  recordAdminLoginSuccess,
+  updateAdminPasswordInD1,
+  revokeAdminSessionsInD1,
 } from './db';
 import {
   PostExApiError,
@@ -563,7 +571,6 @@ const memoryState: {
   orders: any[];
   transactions: any[];
   reviews: Record<string, any[]>;
-  admin_auth: { email: string; password: string };
   postex_config: {
     api_token: string;
     pickup_address_code: string;
@@ -581,10 +588,6 @@ const memoryState: {
   orders: [],
   transactions: [],
   reviews: {},
-  admin_auth: {
-    email: 'rangerosh.official@gmail.com',
-    password: 'RangeRosh@Admin2026',
-  },
   postex_config: {
     api_token: '',
     pickup_address_code: '',
@@ -959,7 +962,7 @@ async function hydrateAppStateFromD1(db: any): Promise<void> {
   try {
     const [rowsRes, normalizedProducts, normalizedTransactions] = await Promise.all([
       db
-        .prepare("SELECT key, value FROM app_state WHERE key IN ('settings', 'admin_auth', 'postex_config')")
+        .prepare("SELECT key, value FROM app_state WHERE key IN ('settings', 'postex_config')")
         .all(),
       loadAllProductsFromD1(db),
       loadInventoryTransactionsFromD1(db, 200),
@@ -970,8 +973,6 @@ async function hydrateAppStateFromD1(db: any): Promise<void> {
         const parsed = JSON.parse(row.value);
         if (row.key === 'settings' && parsed && typeof parsed === 'object') {
           memoryState.settings = { ...DEFAULT_SETTINGS, ...parsed };
-        } else if (row.key === 'admin_auth' && parsed && typeof parsed === 'object') {
-          memoryState.admin_auth = parsed;
         } else if (row.key === 'postex_config' && parsed && typeof parsed === 'object') {
           memoryState.postex_config = {
             ...memoryState.postex_config,
@@ -1011,33 +1012,61 @@ async function saveAppStateToD1(db: any, key: string, value: any): Promise<void>
   }
 }
 
-function getWorkerJwtSecret(env: Env): string {
-  return (
-    env.JWT_SECRET ||
-    'rang-e-rosh-super-secret-jwt-key-change-in-production-2026'
-  );
+const EPHEMERAL_DEV_JWT_SECRET = crypto.randomBytes(32).toString('hex');
+
+function isLocalDevHost(request?: Request): boolean {
+  if (!request) return false;
+  try {
+    const host = new URL(request.url).hostname.toLowerCase();
+    return host === 'localhost' || host === '127.0.0.1';
+  } catch {
+    return false;
+  }
+}
+
+function getWorkerJwtSecret(env: Env, request?: Request): string | null {
+  const secret = String(env.JWT_SECRET || '').trim();
+  if (secret.length >= 32) {
+    return secret;
+  }
+  if (isLocalDevHost(request)) {
+    return EPHEMERAL_DEV_JWT_SECRET;
+  }
+  return null;
 }
 
 function signAdminToken(
-  payload: { id: number; email: string; name: string; role: string },
-  env: Env
-): string {
+  payload: { id: number; email: string; name: string; role: string; tv: number },
+  env: Env,
+  request?: Request
+): string | null {
+  const secret = getWorkerJwtSecret(env, request);
+  if (!secret) return null;
+  const now = Date.now();
   const tokenBody = {
-    ...payload,
-    exp: Date.now() + 7 * 24 * 60 * 60 * 1000,
+    id: payload.id,
+    email: payload.email,
+    name: payload.name,
+    role: payload.role,
+    tv: payload.tv,
+    iat: now,
+    exp: now + 24 * 60 * 60 * 1000, // 24-hour session window
   };
   const encoded = Buffer.from(JSON.stringify(tokenBody), 'utf8').toString('base64url');
   const sig = crypto
-    .createHmac('sha256', getWorkerJwtSecret(env))
+    .createHmac('sha256', secret)
     .update(encoded)
     .digest('base64url');
   return `${encoded}.${sig}`;
 }
 
-function verifyAdminToken(
+async function verifyAdminSession(
   request: Request,
   env: Env
-): { id: number; email: string; name: string; role: string } | null {
+): Promise<{ id: number; email: string; name: string; role: string; tv: number } | null> {
+  const secret = getWorkerJwtSecret(env, request);
+  if (!secret || !env.DB) return null;
+
   const cookieToken = extractAdminSessionCookie(request.headers.get('cookie'));
   const authHeader = request.headers.get('authorization') || '';
   const bearerToken = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
@@ -1048,7 +1077,7 @@ function verifyAdminToken(
   if (parts.length !== 2) return null;
   const [encoded, sig] = parts;
   const expectedSig = crypto
-    .createHmac('sha256', getWorkerJwtSecret(env))
+    .createHmac('sha256', secret)
     .update(encoded)
     .digest('base64url');
 
@@ -1060,11 +1089,24 @@ function verifyAdminToken(
     if (!parsed || typeof parsed.exp !== 'number' || parsed.exp < Date.now()) {
       return null;
     }
+    const adminId = Number(parsed.id);
+    const tokenVersion = Number(parsed.tv);
+    if (!Number.isInteger(adminId) || adminId <= 0 || !Number.isInteger(tokenVersion)) {
+      return null;
+    }
+
+    // Verify account still exists, is active, and token_version matches D1 (instant revocation!)
+    const dbAdmin = await findAdminUserById(env.DB, adminId);
+    if (!dbAdmin || !dbAdmin.is_active) return null;
+    if (dbAdmin.email.toLowerCase() !== String(parsed.email || '').toLowerCase()) return null;
+    if (Number(dbAdmin.token_version) !== tokenVersion) return null;
+
     return {
-      id: Number(parsed.id || 1),
-      email: String(parsed.email || memoryState.admin_auth.email),
-      name: String(parsed.name || 'Rang e Rosh Admin'),
-      role: String(parsed.role || 'super_admin'),
+      id: dbAdmin.id,
+      email: dbAdmin.email,
+      name: dbAdmin.name,
+      role: dbAdmin.role,
+      tv: Number(dbAdmin.token_version),
     };
   } catch {
     return null;
@@ -1244,10 +1286,60 @@ function isSecureRequest(urlObj: URL, request: Request): boolean {
   return urlObj.protocol === 'https:' || cfProto === 'https' || host.endsWith('rangerosh.com');
 }
 
+const ALLOWED_ADMIN_ORIGINS = new Set([
+  'https://rangerosh.com',
+  'https://www.rangerosh.com',
+  'http://localhost:5173',
+  'http://127.0.0.1:5173',
+  'http://localhost:3001',
+  'http://127.0.0.1:3001',
+]);
+
 function buildCorsHeaders(request?: Request): Record<string, string> {
-  const origin = request?.headers.get('origin');
-  if (origin) {
+  const origin = request?.headers.get('origin') || '';
+  let isAdminRoute = false;
+  try {
+    if (request) {
+      isAdminRoute = new URL(request.url).pathname.startsWith('/api/admin/');
+    }
+  } catch {
+    isAdminRoute = false;
+  }
+
+  const securityHeaders: Record<string, string> = isAdminRoute
+    ? {
+        'X-Frame-Options': 'DENY',
+        'X-Content-Type-Options': 'nosniff',
+        'Referrer-Policy': 'no-referrer',
+        Pragma: 'no-cache',
+      }
+    : {
+        'X-Content-Type-Options': 'nosniff',
+      };
+
+  if (isAdminRoute) {
+    // Strictly allowlist credentialed origins for /api/admin/* (blocks cross-origin CSRF/exfiltration)
+    if (origin && ALLOWED_ADMIN_ORIGINS.has(origin)) {
+      return {
+        ...securityHeaders,
+        'Access-Control-Allow-Origin': origin,
+        'Access-Control-Allow-Credentials': 'true',
+        Vary: 'Origin',
+        'Access-Control-Allow-Methods': 'GET,POST,PUT,PATCH,DELETE,OPTIONS',
+        'Access-Control-Allow-Headers': 'Content-Type, Authorization',
+        'Cache-Control': 'no-store, no-cache, must-revalidate, proxy-revalidate',
+      };
+    }
     return {
+      ...securityHeaders,
+      Vary: 'Origin',
+      'Cache-Control': 'no-store, no-cache, must-revalidate, proxy-revalidate',
+    };
+  }
+
+  if (origin && ALLOWED_ADMIN_ORIGINS.has(origin)) {
+    return {
+      ...securityHeaders,
       'Access-Control-Allow-Origin': origin,
       'Access-Control-Allow-Credentials': 'true',
       Vary: 'Origin',
@@ -1257,6 +1349,7 @@ function buildCorsHeaders(request?: Request): Record<string, string> {
     };
   }
   return {
+    ...securityHeaders,
     'Access-Control-Allow-Origin': '*',
     'Access-Control-Allow-Methods': 'GET,POST,PUT,PATCH,DELETE,OPTIONS',
     'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-Webhook-Signature',
@@ -2058,172 +2151,101 @@ export default {
       }
 
       if (pathname === '/api/admin/login' && method === 'POST') {
+        if (!env.DB || !getWorkerJwtSecret(env, request)) {
+          return jsonResponse(
+            { error: 'Admin authentication is not properly configured on the server.' },
+            503
+          );
+        }
+
         const clientIp = getClientIp(request);
-        const rateCheck = await checkAdminRateLimit(env.DB, clientIp, 'login');
-        if (!rateCheck.allowed) {
-          const mins = Math.max(1, Math.ceil(rateCheck.retryAfterSeconds / 60));
+        const email = String(body.email || '').trim().toLowerCase();
+        const password = String(body.password || '');
+        const emailRateKey = email ? `email:${email}` : '';
+
+        const [ipRateCheck, emailRateCheck] = await Promise.all([
+          checkAdminRateLimit(env.DB, clientIp, 'login'),
+          emailRateKey
+            ? checkAdminRateLimit(env.DB, emailRateKey, 'login')
+            : Promise.resolve({ allowed: true, retryAfterSeconds: 0 }),
+        ]);
+
+        if (!ipRateCheck.allowed || !emailRateCheck.allowed) {
+          const retryAfter = Math.max(
+            ipRateCheck.retryAfterSeconds,
+            emailRateCheck.retryAfterSeconds
+          );
+          const mins = Math.max(1, Math.ceil(retryAfter / 60));
           return jsonResponse(
             {
               error: `Too many failed login attempts. Please try again in ${mins} minute(s).`,
             },
             429,
-            { 'Retry-After': String(rateCheck.retryAfterSeconds) }
+            { 'Retry-After': String(retryAfter) }
           );
         }
 
-        const email = String(body.email || '').trim().toLowerCase();
-        const password = String(body.password || '');
-        const savedEmail = String(
-          memoryState.admin_auth?.email ||
-            env.ADMIN_DEFAULT_EMAIL ||
-            'rangerosh.official@gmail.com'
-        )
-          .trim()
-          .toLowerCase();
-        const savedPassword = String(
-          memoryState.admin_auth?.password ||
-            env.ADMIN_DEFAULT_PASSWORD ||
-            'RangeRosh@Admin2026'
-        );
-        const isCustom =
-          savedPassword &&
-          savedPassword !== 'RangeRosh@Admin2026' &&
-          savedPassword !== 'RangERosh@2026';
+        const dbAdmin = email ? await findAdminUserByEmail(env.DB, email) : null;
+        // Always execute PBKDF2 verification (constant-time even when email does not exist)
+        const passwordValid = await verifyAdminPassword(password, dbAdmin?.password_hash);
 
-        const validPassword = isCustom
-          ? password === savedPassword
-          : password === savedPassword ||
-            password === 'RangERosh@2026' ||
-            password === 'RangeRosh@Admin2026';
+        if (dbAdmin && Boolean(dbAdmin.is_active) && passwordValid) {
+          await Promise.all([
+            clearAdminRateLimit(env.DB, clientIp, 'login'),
+            emailRateKey ? clearAdminRateLimit(env.DB, emailRateKey, 'login') : Promise.resolve(),
+            recordAdminLoginSuccess(env.DB, dbAdmin.id),
+          ]);
 
-        if (email === savedEmail && validPassword) {
-          await clearAdminRateLimit(env.DB, clientIp, 'login');
           const adminUser = {
-            id: 1,
-            email: savedEmail,
-            name: 'Rang e Rosh Admin',
-            role: 'super_admin',
+            id: dbAdmin.id,
+            email: dbAdmin.email,
+            name: dbAdmin.name,
+            role: dbAdmin.role,
           };
-          const token = signAdminToken(adminUser, env);
+          const token = signAdminToken(
+            { ...adminUser, tv: Number(dbAdmin.token_version || 1) },
+            env,
+            request
+          );
+          if (!token) {
+            return jsonResponse({ error: 'Unable to issue session token.' }, 503);
+          }
           const secure = isSecureRequest(urlObj, request);
+          // Session delivered strictly via HttpOnly cookie — never expose raw token in JSON
           return jsonResponse(
             {
-              token,
               admin: adminUser,
-              persisted: Boolean(env.DB),
+              persisted: true,
             },
             200,
             { 'Set-Cookie': buildAdminSessionCookie(token, secure) }
           );
         }
 
-        const failState = await recordAdminAuthFailure(env.DB, clientIp, 'login');
-        if (failState.locked) {
-          const mins = Math.max(1, Math.ceil(failState.retryAfterSeconds / 60));
+        const [ipFail, emailFail] = await Promise.all([
+          recordAdminAuthFailure(env.DB, clientIp, 'login'),
+          emailRateKey
+            ? recordAdminAuthFailure(env.DB, emailRateKey, 'login')
+            : Promise.resolve({ locked: false, attempts: 0, retryAfterSeconds: 0 }),
+        ]);
+
+        if (ipFail.locked || emailFail.locked) {
+          const retryAfter = Math.max(ipFail.retryAfterSeconds, emailFail.retryAfterSeconds);
+          const mins = Math.max(1, Math.ceil(retryAfter / 60));
           return jsonResponse(
             {
               error: `Too many failed login attempts. Account login is locked for ${mins} minute(s).`,
             },
             429,
-            { 'Retry-After': String(failState.retryAfterSeconds) }
+            { 'Retry-After': String(retryAfter) }
           );
         }
         return jsonResponse({ error: 'Invalid admin email or password.' }, 401);
       }
 
-      if (pathname === '/api/admin/change-password' && method === 'POST') {
-        const clientIp = getClientIp(request);
-        const rateCheck = await checkAdminRateLimit(env.DB, clientIp, 'change_password');
-        if (!rateCheck.allowed) {
-          const mins = Math.max(1, Math.ceil(rateCheck.retryAfterSeconds / 60));
-          return jsonResponse(
-            {
-              error: `Too many failed password change attempts. Please try again in ${mins} minute(s).`,
-            },
-            429,
-            { 'Retry-After': String(rateCheck.retryAfterSeconds) }
-          );
-        }
-
-        const authedAdmin = verifyAdminToken(request, env);
-        const currentPassword = String(body.current_password || '');
-        const newPassword = String(body.new_password || '').trim();
-        const savedEmail = String(
-          memoryState.admin_auth?.email ||
-            env.ADMIN_DEFAULT_EMAIL ||
-            'rangerosh.official@gmail.com'
-        )
-          .trim()
-          .toLowerCase();
-        const reqEmail = String(body.email || authedAdmin?.email || '')
-          .trim()
-          .toLowerCase();
-
-        if (reqEmail && reqEmail !== savedEmail) {
-          const failState = await recordAdminAuthFailure(env.DB, clientIp, 'change_password');
-          if (failState.locked) {
-            return jsonResponse(
-              { error: 'Too many failed attempts. Please try again in 15 minutes.' },
-              429,
-              { 'Retry-After': String(failState.retryAfterSeconds) }
-            );
-          }
-          return jsonResponse(
-            { error: 'Admin account not found for that email address.' },
-            404
-          );
-        }
-
-        const savedPassword = String(
-          memoryState.admin_auth?.password ||
-            env.ADMIN_DEFAULT_PASSWORD ||
-            'RangeRosh@Admin2026'
-        );
-        const isCustom =
-          savedPassword &&
-          savedPassword !== 'RangeRosh@Admin2026' &&
-          savedPassword !== 'RangERosh@2026';
-
-        const validCurrent = isCustom
-          ? currentPassword === savedPassword
-          : currentPassword === savedPassword ||
-            currentPassword === 'RangERosh@2026' ||
-            currentPassword === 'RangeRosh@Admin2026';
-
-        if (!validCurrent) {
-          const failState = await recordAdminAuthFailure(env.DB, clientIp, 'change_password');
-          if (failState.locked) {
-            return jsonResponse(
-              { error: 'Too many failed attempts. Please try again in 15 minutes.' },
-              429,
-              { 'Retry-After': String(failState.retryAfterSeconds) }
-            );
-          }
-          return jsonResponse({ error: 'Current password is incorrect.' }, 401);
-        }
-        if (newPassword.length < MIN_ADMIN_PASSWORD_LENGTH) {
-          return jsonResponse(
-            {
-              error: `New password must be at least ${MIN_ADMIN_PASSWORD_LENGTH} characters long.`,
-            },
-            400
-          );
-        }
-        await clearAdminRateLimit(env.DB, clientIp, 'change_password');
-        memoryState.admin_auth = {
-          email: savedEmail,
-          password: newPassword,
-        };
-        await saveAppStateToD1(env.DB, 'admin_auth', memoryState.admin_auth);
-        return jsonResponse({
-          message: 'Admin password updated successfully!',
-          persisted: Boolean(env.DB),
-        });
-      }
-
-      // Enforce authentication & admin role for all protected /api/admin/* endpoints
+      // Enforce D1-verified authentication & admin role for ALL protected /api/admin/* endpoints
       if (pathname.startsWith('/api/admin/')) {
-        const authedAdmin = verifyAdminToken(request, env);
+        const authedAdmin = await verifyAdminSession(request, env);
         if (!authedAdmin) {
           return jsonResponse(
             { error: 'Authentication required. Please log in as Administrator.' },
@@ -2238,9 +2260,130 @@ export default {
           );
         }
 
+        if (pathname === '/api/admin/change-password' && method === 'POST') {
+          const clientIp = getClientIp(request);
+          const rateCheck = await checkAdminRateLimit(env.DB, clientIp, 'change_password');
+          if (!rateCheck.allowed) {
+            const mins = Math.max(1, Math.ceil(rateCheck.retryAfterSeconds / 60));
+            return jsonResponse(
+              {
+                error: `Too many failed password change attempts. Please try again in ${mins} minute(s).`,
+              },
+              429,
+              { 'Retry-After': String(rateCheck.retryAfterSeconds) }
+            );
+          }
+
+          const currentPassword = String(body.current_password || '');
+          const newPassword = String(body.new_password || '').trim();
+          const dbAdmin = await findAdminUserById(env.DB, authedAdmin.id);
+          if (!dbAdmin || !dbAdmin.is_active) {
+            return jsonResponse({ error: 'Administrator account unavailable.' }, 403);
+          }
+
+          const validCurrent = await verifyAdminPassword(currentPassword, dbAdmin.password_hash);
+          if (!validCurrent) {
+            const failState = await recordAdminAuthFailure(env.DB, clientIp, 'change_password');
+            if (failState.locked) {
+              return jsonResponse(
+                { error: 'Too many failed attempts. Please try again in 15 minutes.' },
+                429,
+                { 'Retry-After': String(failState.retryAfterSeconds) }
+              );
+            }
+            return jsonResponse({ error: 'Current password is incorrect.' }, 401);
+          }
+
+          if (newPassword.length < MIN_ADMIN_PASSWORD_LENGTH) {
+            return jsonResponse(
+              {
+                error: `New password must be at least ${MIN_ADMIN_PASSWORD_LENGTH} characters long.`,
+              },
+              400
+            );
+          }
+          if (newPassword === currentPassword) {
+            return jsonResponse(
+              { error: 'New password must be different from your current password.' },
+              400
+            );
+          }
+
+          await clearAdminRateLimit(env.DB, clientIp, 'change_password');
+          const newHash = await hashAdminPassword(newPassword);
+          const nextTokenVersion = await updateAdminPasswordInD1(env.DB, dbAdmin.id, newHash);
+          const freshToken = signAdminToken(
+            {
+              id: dbAdmin.id,
+              email: dbAdmin.email,
+              name: dbAdmin.name,
+              role: dbAdmin.role,
+              tv: nextTokenVersion,
+            },
+            env,
+            request
+          );
+          const secure = isSecureRequest(urlObj, request);
+          return jsonResponse(
+            {
+              message:
+                'Password updated successfully! All other active sessions for this account have been signed out.',
+              persisted: true,
+            },
+            200,
+            freshToken ? { 'Set-Cookie': buildAdminSessionCookie(freshToken, secure) } : undefined
+          );
+        }
+
+        if (pathname === '/api/admin/logout-all' && method === 'POST') {
+          await revokeAdminSessionsInD1(env.DB, authedAdmin.id);
+          const secure = isSecureRequest(urlObj, request);
+          return jsonResponse(
+            { ok: true, message: 'Signed out of all devices.' },
+            200,
+            { 'Set-Cookie': clearAdminSessionCookie(secure) }
+          );
+        }
+
+        if (pathname === '/api/admin/users' && method === 'GET') {
+          const users = await listAdminUsers(env.DB);
+          return jsonResponse({ users });
+        }
+
+        const revokeMatch = pathname.match(/^\/api\/admin\/users\/(\d+)\/revoke-sessions$/);
+        if (revokeMatch && method === 'POST') {
+          if (adminRole !== 'super_admin' && Number(revokeMatch[1]) !== authedAdmin.id) {
+            return jsonResponse({ error: 'Forbidden: Super Admin permission required.' }, 403);
+          }
+          const targetId = Number(revokeMatch[1]);
+          const target = await findAdminUserById(env.DB, targetId);
+          if (!target) {
+            return jsonResponse({ error: 'Admin account not found.' }, 404);
+          }
+          await revokeAdminSessionsInD1(env.DB, targetId);
+          const secure = isSecureRequest(urlObj, request);
+          const isSelf = targetId === authedAdmin.id;
+          return jsonResponse(
+            {
+              ok: true,
+              revoked_self: isSelf,
+              message: isSelf
+                ? 'All your sessions have been revoked. Please sign in again.'
+                : `All active sessions for ${target.email} have been revoked.`,
+            },
+            200,
+            isSelf ? { 'Set-Cookie': clearAdminSessionCookie(secure) } : undefined
+          );
+        }
+
         if (pathname === '/api/admin/me' && method === 'GET') {
           return jsonResponse({
-            admin: authedAdmin,
+            admin: {
+              id: authedAdmin.id,
+              email: authedAdmin.email,
+              name: authedAdmin.name,
+              role: authedAdmin.role,
+            },
             persisted: Boolean(env.DB),
           });
         }

@@ -253,6 +253,18 @@ export async function ensureNormalizedD1Schema(db: D1DatabaseLike): Promise<void
       locked_until INTEGER NOT NULL DEFAULT 0,
       PRIMARY KEY (ip, action)
     )`,
+    `CREATE TABLE IF NOT EXISTS admin_users (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      email TEXT NOT NULL UNIQUE,
+      name TEXT NOT NULL,
+      role TEXT NOT NULL DEFAULT 'super_admin',
+      password_hash TEXT NOT NULL,
+      is_active INTEGER NOT NULL DEFAULT 1,
+      token_version INTEGER NOT NULL DEFAULT 1,
+      last_login_at TEXT DEFAULT NULL,
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+    )`,
   ];
 
   for (const sql of statements) {
@@ -1226,7 +1238,7 @@ export function buildAdminSessionCookie(token: string, isSecure: boolean): strin
     ...(isSecure ? ['Secure'] : []),
     'SameSite=Lax',
     'Path=/',
-    'Max-Age=604800',
+    'Max-Age=86400',
   ];
   return parts.join('; ');
 }
@@ -1256,6 +1268,248 @@ export function extractAdminSessionCookie(cookieHeader: string | null | undefine
     }
   }
   return null;
+}
+
+// ============================================================================
+// PBKDF2-SHA256 PASSWORD HASHING & MULTI-ADMIN D1 STORE
+// ============================================================================
+
+export const PBKDF2_ITERATIONS = 100_000;
+const DUMMY_PBKDF2_HASH =
+  'pbkdf2$100000$00112233445566778899aabbccddeeff$00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff';
+
+function bytesToHex(bytes: Uint8Array): string {
+  return Array.from(bytes)
+    .map((b) => b.toString(16).padStart(2, '0'))
+    .join('');
+}
+
+function hexToBytes(hex: string): Uint8Array | null {
+  if (!hex || hex.length % 2 !== 0 || !/^[0-9a-f]+$/i.test(hex)) return null;
+  const out = new Uint8Array(hex.length / 2);
+  for (let i = 0; i < out.length; i++) {
+    out[i] = parseInt(hex.slice(i * 2, i * 2 + 2), 16);
+  }
+  return out;
+}
+
+function timingSafeEqualBytes(a: Uint8Array, b: Uint8Array): boolean {
+  if (a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) {
+    diff |= a[i] ^ b[i];
+  }
+  return diff === 0;
+}
+
+async function derivePbkdf2Sha256(
+  password: string,
+  salt: Uint8Array,
+  iterations: number
+): Promise<Uint8Array> {
+  const enc = new TextEncoder();
+  const keyMaterial = await crypto.subtle.importKey(
+    'raw',
+    enc.encode(password),
+    { name: 'PBKDF2' },
+    false,
+    ['deriveBits']
+  );
+  const derivedBits = await crypto.subtle.deriveBits(
+    {
+      name: 'PBKDF2',
+      salt: salt as unknown as BufferSource,
+      iterations,
+      hash: 'SHA-256',
+    },
+    keyMaterial,
+    256
+  );
+  return new Uint8Array(derivedBits);
+}
+
+export async function hashAdminPassword(password: string): Promise<string> {
+  const salt = new Uint8Array(16);
+  crypto.getRandomValues(salt);
+  const derived = await derivePbkdf2Sha256(password, salt, PBKDF2_ITERATIONS);
+  return `pbkdf2$${PBKDF2_ITERATIONS}$${bytesToHex(salt)}$${bytesToHex(derived)}`;
+}
+
+export async function verifyAdminPassword(
+  password: string,
+  storedHash: string | null | undefined
+): Promise<boolean> {
+  const raw = String(storedHash || '');
+  const parts = raw.split('$');
+  if (parts.length !== 4 || parts[0] !== 'pbkdf2') {
+    // Perform dummy derivation to keep timing uniform
+    const dummyParts = DUMMY_PBKDF2_HASH.split('$');
+    await derivePbkdf2Sha256(password, hexToBytes(dummyParts[2])!, PBKDF2_ITERATIONS);
+    return false;
+  }
+  const iterations = Number(parts[1]);
+  const salt = hexToBytes(parts[2]);
+  const expected = hexToBytes(parts[3]);
+  if (!Number.isFinite(iterations) || iterations < 10_000 || iterations > 500_000 || !salt || !expected) {
+    return false;
+  }
+  const actual = await derivePbkdf2Sha256(password, salt, iterations);
+  return timingSafeEqualBytes(actual, expected);
+}
+
+export interface AdminUserRecord {
+  id: number;
+  email: string;
+  name: string;
+  role: string;
+  password_hash: string;
+  is_active: number;
+  token_version: number;
+  last_login_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface SafeAdminUser {
+  id: number;
+  email: string;
+  name: string;
+  role: string;
+  is_active: boolean;
+  token_version: number;
+  last_login_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export function toSafeAdminUser(row: AdminUserRecord): SafeAdminUser {
+  return {
+    id: Number(row.id),
+    email: String(row.email),
+    name: String(row.name),
+    role: String(row.role),
+    is_active: Boolean(row.is_active),
+    token_version: Number(row.token_version || 1),
+    last_login_at: row.last_login_at || null,
+    created_at: String(row.created_at || ''),
+    updated_at: String(row.updated_at || ''),
+  };
+}
+
+export async function findAdminUserByEmail(
+  db: D1DatabaseLike,
+  email: string
+): Promise<AdminUserRecord | null> {
+  await ensureNormalizedD1Schema(db);
+  const cleanEmail = String(email || '').trim().toLowerCase();
+  if (!cleanEmail) return null;
+  return await db
+    .prepare('SELECT * FROM admin_users WHERE lower(email) = ? LIMIT 1')
+    .bind(cleanEmail)
+    .first<AdminUserRecord>();
+}
+
+export async function findAdminUserById(
+  db: D1DatabaseLike,
+  id: number
+): Promise<AdminUserRecord | null> {
+  await ensureNormalizedD1Schema(db);
+  if (!Number.isInteger(id) || id <= 0) return null;
+  return await db
+    .prepare('SELECT * FROM admin_users WHERE id = ? LIMIT 1')
+    .bind(id)
+    .first<AdminUserRecord>();
+}
+
+export async function listAdminUsers(db: D1DatabaseLike): Promise<SafeAdminUser[]> {
+  await ensureNormalizedD1Schema(db);
+  const res = await db
+    .prepare(
+      'SELECT id, email, name, role, is_active, token_version, last_login_at, created_at, updated_at FROM admin_users ORDER BY id ASC'
+    )
+    .all<AdminUserRecord>();
+  return (res?.results || []).map(toSafeAdminUser);
+}
+
+export async function upsertAdminUserInD1(
+  db: D1DatabaseLike,
+  input: {
+    email: string;
+    name: string;
+    role: string;
+    passwordHash: string;
+    isActive?: boolean;
+  }
+): Promise<SafeAdminUser> {
+  await ensureNormalizedD1Schema(db);
+  const cleanEmail = String(input.email || '').trim().toLowerCase();
+  const cleanName = String(input.name || '').trim() || cleanEmail;
+  const cleanRole = input.role === 'admin' ? 'admin' : 'super_admin';
+  const activeInt = input.isActive === false ? 0 : 1;
+
+  const existing = await findAdminUserByEmail(db, cleanEmail);
+  if (existing) {
+    await db
+      .prepare(
+        `UPDATE admin_users
+         SET name = ?, role = ?, password_hash = ?, is_active = ?, token_version = token_version + 1, updated_at = datetime('now')
+         WHERE id = ?`
+      )
+      .bind(cleanName, cleanRole, input.passwordHash, activeInt, existing.id)
+      .run();
+    const updated = (await findAdminUserById(db, existing.id))!;
+    return toSafeAdminUser(updated);
+  }
+
+  await db
+    .prepare(
+      `INSERT INTO admin_users (email, name, role, password_hash, is_active, token_version, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, 1, datetime('now'), datetime('now'))`
+    )
+    .bind(cleanEmail, cleanName, cleanRole, input.passwordHash, activeInt)
+    .run();
+  const inserted = (await findAdminUserByEmail(db, cleanEmail))!;
+  return toSafeAdminUser(inserted);
+}
+
+export async function recordAdminLoginSuccess(db: D1DatabaseLike, id: number): Promise<void> {
+  await ensureNormalizedD1Schema(db);
+  await db
+    .prepare("UPDATE admin_users SET last_login_at = datetime('now') WHERE id = ?")
+    .bind(id)
+    .run();
+}
+
+export async function updateAdminPasswordInD1(
+  db: D1DatabaseLike,
+  id: number,
+  newPasswordHash: string
+): Promise<number> {
+  await ensureNormalizedD1Schema(db);
+  await db
+    .prepare(
+      `UPDATE admin_users
+       SET password_hash = ?, token_version = token_version + 1, updated_at = datetime('now')
+       WHERE id = ?`
+    )
+    .bind(newPasswordHash, id)
+    .run();
+  const row = await findAdminUserById(db, id);
+  return Number(row?.token_version || 1);
+}
+
+export async function revokeAdminSessionsInD1(db: D1DatabaseLike, id: number): Promise<number> {
+  await ensureNormalizedD1Schema(db);
+  await db
+    .prepare(
+      `UPDATE admin_users
+       SET token_version = token_version + 1, updated_at = datetime('now')
+       WHERE id = ?`
+    )
+    .bind(id)
+    .run();
+  const row = await findAdminUserById(db, id);
+  return Number(row?.token_version || 1);
 }
 
 export async function loadInventoryTransactionsFromD1(

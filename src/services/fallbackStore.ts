@@ -889,93 +889,34 @@ export const fallbackStore = {
     return { order };
   },
 
-  adminLogin(email: string, password: string) {
-    const savedAuth = loadFromStorage<{ email: string; password: string }>(STORAGE_KEYS.ADMIN_AUTH, {
-      email: 'rangerosh.official@gmail.com',
-      password: 'RangeRosh@Admin2026',
-    });
-    const cleanEmail = email.trim().toLowerCase();
-    const expectedEmail = (savedAuth.email || 'rangerosh.official@gmail.com').trim().toLowerCase();
-    const isCustomPasswordSet =
-      savedAuth.password &&
-      savedAuth.password !== 'RangeRosh@Admin2026' &&
-      savedAuth.password !== 'RangERosh@2026';
-
-    const validPassword = isCustomPasswordSet
-      ? password === savedAuth.password
-      : password === savedAuth.password ||
-        password === 'RangeRosh@Admin2026' ||
-        password === 'RangERosh@2026';
-
-    if (cleanEmail === expectedEmail && validPassword) {
-      return {
-        token: 'rer-static-admin-token-2026',
-        admin: {
-          id: 1,
-          email: savedAuth.email || 'rangerosh.official@gmail.com',
-          name: 'Rang e Rosh Admin',
-          role: 'super_admin',
-        },
-      };
+  adminLogin(_email: string, _password: string): never {
+    try {
+      localStorage.removeItem(STORAGE_KEYS.ADMIN_AUTH);
+    } catch {
+      // ignore
     }
-    throw new Error('Invalid admin email or password.');
+    throw new Error('Admin authentication requires a live server connection.');
   },
 
-  changeAdminPassword(payload: {
+  changeAdminPassword(_payload: {
     email?: string;
     current_password: string;
     new_password: string;
-  }) {
-    const savedAuth = loadFromStorage<{ email: string; password: string }>(STORAGE_KEYS.ADMIN_AUTH, {
-      email: 'rangerosh.official@gmail.com',
-      password: 'RangeRosh@Admin2026',
-    });
-    const isCustomPasswordSet =
-      savedAuth.password &&
-      savedAuth.password !== 'RangeRosh@Admin2026' &&
-      savedAuth.password !== 'RangERosh@2026';
-
-    const validCurrent = isCustomPasswordSet
-      ? payload.current_password === savedAuth.password
-      : payload.current_password === savedAuth.password ||
-        payload.current_password === 'RangeRosh@Admin2026' ||
-        payload.current_password === 'RangERosh@2026';
-
-    if (!validCurrent) {
-      throw new Error('Current password is incorrect.');
-    }
-    if (!payload.new_password || payload.new_password.trim().length < 6) {
-      throw new Error('New password must be at least 6 characters long.');
-    }
-
-    const nextEmail = payload.email?.trim() || savedAuth.email || 'rangerosh.official@gmail.com';
-    saveToStorage(STORAGE_KEYS.ADMIN_AUTH, {
-      email: nextEmail,
-      password: payload.new_password.trim(),
-    });
-    return { message: 'Admin password updated successfully!' };
+  }): never {
+    throw new Error('Password changes require a live authenticated server connection.');
   },
 
-  syncAdminPassword(newPassword: string, email?: string) {
-    const savedAuth = loadFromStorage<{ email: string; password: string }>(STORAGE_KEYS.ADMIN_AUTH, {
-      email: 'rangerosh.official@gmail.com',
-      password: 'RangeRosh@Admin2026',
-    });
-    saveToStorage(STORAGE_KEYS.ADMIN_AUTH, {
-      email: email?.trim() || savedAuth.email || 'rangerosh.official@gmail.com',
-      password: newPassword.trim(),
-    });
+  syncAdminPassword(_newPassword: string, _email?: string) {
+    // Intentionally disabled: never store admin passwords in browser localStorage.
+    try {
+      localStorage.removeItem(STORAGE_KEYS.ADMIN_AUTH);
+    } catch {
+      // ignore
+    }
   },
 
-  adminMe() {
-    return {
-      admin: {
-        id: 1,
-        email: 'rangerosh.official@gmail.com',
-        name: 'Rang e Rosh Admin',
-        role: 'super_admin',
-      },
-    };
+  adminMe(): never {
+    throw new Error('Authentication required.');
   },
 
   getDashboard(range = 'all'): DashboardData {
