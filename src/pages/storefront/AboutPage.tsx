@@ -14,7 +14,7 @@ import {
   Ruler,
 } from 'lucide-react';
 import { useStore } from '../../context/StoreContext';
-import { CONTACT, RETURN_POLICY } from '../../constants/store';
+import { CONTACT, RETURN_POLICY, buildShippingWhatsAppUrl } from '../../constants/store';
 
 export const AboutPage: React.FC = () => {
   const { settings, setIsSizeChartOpen } = useStore();
@@ -288,8 +288,8 @@ export const AboutPage: React.FC = () => {
             </p>
           </div>
 
-          {/* 3 Multi-Color Direct Contact Cards */}
-          <div className="relative z-10 grid grid-cols-1 md:grid-cols-3 gap-5">
+          {/* 4 Multi-Color Direct Contact Cards */}
+          <div className="relative z-10 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
             {/* Card 1: WhatsApp Concierge */}
             <a
               href={CONTACT.whatsappHref}
@@ -363,7 +363,47 @@ export const AboutPage: React.FC = () => {
               </div>
             </a>
 
-            {/* Card 3: Official Email Support */}
+            {/* Card 3: Shipping, Order Tracking & Inquiries */}
+            <a
+              href={buildShippingWhatsAppUrl(
+                'Assalam-o-Alaikum Rang e Rosh! I would like to track my order or inquire about shipping.'
+              )}
+              target="_blank"
+              rel="noopener noreferrer"
+              style={{ animationDelay: '0.52s' }}
+              className="product-card-animated group relative rounded-2xl p-6 bg-gradient-to-br from-[#1B2C4E] via-[#243B67] to-[#121E38] border-2 border-[#9CC2FF]/60 shadow-xl overflow-hidden flex flex-col justify-between gap-4 hover:scale-[1.02] transition-all"
+            >
+              <div className="logo-3d-sheen opacity-25 group-hover:opacity-60" />
+              <div className="relative z-10 space-y-3">
+                <div className="flex items-center justify-between">
+                  <span className="w-11 h-11 rounded-2xl bg-white/15 border border-[#9CC2FF]/50 flex items-center justify-center text-[#DCEAFF] shadow-inner">
+                    <Truck className="w-5 h-5" />
+                  </span>
+                  <span className="px-3 py-1 rounded-full bg-white/15 text-[#DCEAFF] text-[10px] font-bold uppercase tracking-wider">
+                    Track &amp; Inquire
+                  </span>
+                </div>
+
+                <div>
+                  <p className="font-couture-unique text-[10px] font-bold uppercase tracking-[0.18em] text-[#B8D5FF]">
+                    Shipping &amp; Order Tracking
+                  </p>
+                  <p className="font-serif-editorial text-2xl font-bold text-white mt-1">
+                    {CONTACT.shippingDisplay}
+                  </p>
+                  <p className="text-xs text-white/80 mt-1">
+                    Track your order status, courier dispatch, or ask shipping inquiries on Call/WhatsApp.
+                  </p>
+                </div>
+              </div>
+
+              <div className="relative z-10 pt-3 border-t border-white/15 flex items-center justify-between text-xs font-extrabold uppercase tracking-wider text-[#F7E3B5]">
+                <span>Track Order on WhatsApp</span>
+                <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
+              </div>
+            </a>
+
+            {/* Card 4: Official Email Support */}
             <a
               href={`mailto:${settings?.contact_email || 'rangerosh.official@gmail.com'}`}
               style={{ animationDelay: '0.7s' }}

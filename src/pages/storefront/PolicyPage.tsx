@@ -1,8 +1,8 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowLeft, Phone, MessageCircle, Mail, ShieldCheck, FileText } from 'lucide-react';
+import { ArrowLeft, Phone, MessageCircle, Mail, ShieldCheck, FileText, Truck } from 'lucide-react';
 import { POLICY_DOCUMENTS, POLICY_LIST, PolicySlug } from '../../constants/policies';
-import { CONTACT } from '../../constants/store';
+import { CONTACT, buildShippingWhatsAppUrl } from '../../constants/store';
 
 interface PolicyPageProps {
   slug: PolicySlug;
@@ -53,7 +53,7 @@ export const PolicyPage: React.FC<PolicyPageProps> = ({ slug }) => {
           ))}
 
           {/* Official Contact Strip */}
-          <div className="mt-6 pt-6 border-t border-[#E5D9C5] grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+          <div className="mt-6 pt-6 border-t border-[#E5D9C5] grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
             <a
               href={CONTACT.callTelHref}
               className="flex items-center gap-2.5 p-3.5 rounded-xl bg-white border border-[#E5D9C5] hover:border-[#3A1042] transition-colors"
@@ -79,6 +79,23 @@ export const PolicyPage: React.FC<PolicyPageProps> = ({ slug }) => {
                   Official WhatsApp
                 </span>
                 <strong className="text-[#161F33]">{CONTACT.whatsappDisplay}</strong>
+              </div>
+            </a>
+
+            <a
+              href={buildShippingWhatsAppUrl(
+                'Assalam-o-Alaikum Rang e Rosh! I would like to track my order or inquire about shipping.'
+              )}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="flex items-center gap-2.5 p-3.5 rounded-xl bg-white border border-[#E5D9C5] hover:border-[#3A1042] transition-colors"
+            >
+              <Truck className="w-4 h-4 text-[#3A1042] shrink-0" />
+              <div>
+                <span className="block text-[10px] uppercase tracking-wider text-[#161F33]/60">
+                  Shipping &amp; Order Tracking
+                </span>
+                <strong className="text-[#161F33]">{CONTACT.shippingDisplay}</strong>
               </div>
             </a>
 

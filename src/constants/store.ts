@@ -13,6 +13,10 @@ export const CONTACT = {
   whatsappDisplay: '0313 0888048',
   whatsappDigits: '923130888048',
   whatsappHref: 'https://wa.me/923130888048',
+  shippingDisplay: '+92 320 0300552',
+  shippingTelHref: 'tel:+923200300552',
+  shippingWhatsappDigits: '923200300552',
+  shippingWhatsappHref: 'https://wa.me/923200300552',
   email: 'rangerosh.official@gmail.com',
   emailHref: 'mailto:rangerosh.official@gmail.com',
 } as const;
@@ -20,6 +24,11 @@ export const CONTACT = {
 export function buildStoreWhatsAppUrl(message?: string): string {
   if (!message) return CONTACT.whatsappHref;
   return `${CONTACT.whatsappHref}?text=${encodeURIComponent(message)}`;
+}
+
+export function buildShippingWhatsAppUrl(message?: string): string {
+  if (!message) return CONTACT.shippingWhatsappHref;
+  return `${CONTACT.shippingWhatsappHref}?text=${encodeURIComponent(message)}`;
 }
 
 /**

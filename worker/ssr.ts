@@ -108,6 +108,7 @@ function renderSsrShell(mainHtml: string): string {
         <p class="font-bold uppercase text-xs mb-2">Contact &amp; Concierge</p>
         <p>General Inquiries: <a href="${CONTACT.callTelHref}">${escapeHtml(CONTACT.callDisplay)}</a></p>
         <p>WhatsApp Orders &amp; Support: <a href="${CONTACT.whatsappHref}">${escapeHtml(CONTACT.whatsappDisplay)}</a></p>
+        <p>Shipping, Order Tracking &amp; Inquiries: <a href="${CONTACT.shippingTelHref}">${escapeHtml(CONTACT.shippingDisplay)}</a> (<a href="${CONTACT.shippingWhatsappHref}">WhatsApp</a>)</p>
         <p>Email: <a href="${CONTACT.emailHref}">${escapeHtml(CONTACT.email)}</a></p>
       </div>
     </div>
@@ -205,8 +206,8 @@ export function renderStorefrontSsrPage(
       <ul>${listHtml}</ul>
       <h2>Exchange &amp; Return Policy</h2>
       <p>${escapeHtml(RETURN_POLICY.summary)}</p>
-      <h2>Direct Styling Line &amp; Official WhatsApp</h2>
-      <p>Call: <a href="${CONTACT.callTelHref}">${escapeHtml(CONTACT.callDisplay)}</a> | WhatsApp: <a href="${CONTACT.whatsappHref}">${escapeHtml(CONTACT.whatsappDisplay)}</a> | Email: <a href="${CONTACT.emailHref}">${escapeHtml(CONTACT.email)}</a></p>
+      <h2>Direct Styling Line, Shipping &amp; Official WhatsApp</h2>
+      <p>Call: <a href="${CONTACT.callTelHref}">${escapeHtml(CONTACT.callDisplay)}</a> | WhatsApp: <a href="${CONTACT.whatsappHref}">${escapeHtml(CONTACT.whatsappDisplay)}</a> | Shipping &amp; Order Tracking: <a href="${CONTACT.shippingTelHref}">${escapeHtml(CONTACT.shippingDisplay)}</a> (<a href="${CONTACT.shippingWhatsappHref}">WhatsApp</a>) | Email: <a href="${CONTACT.emailHref}">${escapeHtml(CONTACT.email)}</a></p>
     </section>`;
   } else if (cleanPath === '/checkout') {
     title = 'Checkout | Rang e Rosh';
@@ -230,7 +231,7 @@ export function renderStorefrontSsrPage(
     robots = 'noindex, nofollow';
     mainHtml = `<section class="max-w-4xl mx-auto px-4 py-10 space-y-4">
       <h1 class="text-4xl font-bold text-[#161F33]">Order Confirmation</h1>
-      <p>Thank you for ordering from Rang e Rosh. For order confirmation support, message us on WhatsApp at <a href="${CONTACT.whatsappHref}">${escapeHtml(CONTACT.whatsappDisplay)}</a>.</p>
+      <p>Thank you for ordering from Rang e Rosh. For order confirmation support, message us on WhatsApp at <a href="${CONTACT.whatsappHref}">${escapeHtml(CONTACT.whatsappDisplay)}</a>. For shipping inquiries or order tracking, call or WhatsApp <a href="${CONTACT.shippingTelHref}">${escapeHtml(CONTACT.shippingDisplay)}</a>.</p>
     </section>`;
   } else if (POLICY_DOCUMENTS[policyKey]) {
     const policy = POLICY_DOCUMENTS[policyKey];
@@ -241,7 +242,7 @@ export function renderStorefrontSsrPage(
       <h1 class="text-4xl font-bold text-[#161F33]">${escapeHtml(policy.title)}</h1>
       <p>${escapeHtml(policy.summary)}</p>
       <ol class="list-decimal pl-6 space-y-2">${pointsHtml}</ol>
-      <p>Need assistance? Call or WhatsApp <a href="${CONTACT.callTelHref}">${escapeHtml(CONTACT.callDisplay)}</a>.</p>
+      <p>Need assistance? Call or WhatsApp <a href="${CONTACT.callTelHref}">${escapeHtml(CONTACT.callDisplay)}</a>. For shipping &amp; order tracking inquiries, contact <a href="${CONTACT.shippingTelHref}">${escapeHtml(CONTACT.shippingDisplay)}</a>.</p>
     </article>`;
   } else if (cleanPath.startsWith('/product/')) {
     const slug = decodeURIComponent(cleanPath.slice('/product/'.length)).toLowerCase();

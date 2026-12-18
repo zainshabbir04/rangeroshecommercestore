@@ -16,13 +16,20 @@ import {
   Ruler,
   Home,
   Gem,
+  Truck,
 } from 'lucide-react';
 import { useStore } from '../../context/StoreContext';
 import { useCart } from '../../context/CartContext';
 import { CartDrawer } from './CartDrawer';
 import { QuickViewModal } from './QuickViewModal';
 import { SizeChartModal } from './SizeChartModal';
-import { CONTACT, RETURN_POLICY, POLICY_ROUTES, buildStoreWhatsAppUrl } from '../../constants/store';
+import {
+  CONTACT,
+  RETURN_POLICY,
+  POLICY_ROUTES,
+  buildStoreWhatsAppUrl,
+  buildShippingWhatsAppUrl,
+} from '../../constants/store';
 import { useAccessibleDialog } from '../../hooks/useAccessibleDialog';
 
 const ANNOUNCEMENT_SLIDES = [
@@ -43,6 +50,16 @@ const FOOTER_INFO_MODAL_CONTENT: Record<
       'Step 1: Select your favorite stitched suit, size (S, M, L, XL), and complete checkout.',
       'Step 2: Your order is saved with a unique Order ID (e.g., RER-2026-XXXX) and opens a pre-filled WhatsApp confirmation message.',
       'Step 3: Our team verifies your order on WhatsApp and dispatches your parcel within 24 hours for 3–4 working days delivery.',
+      `Step 4: To track your parcel or inquire about shipping anytime, call or WhatsApp our Shipping Desk on ${CONTACT.shippingDisplay}.`,
+    ],
+  },
+  track_order: {
+    category: 'Shipping & Support',
+    title: 'Track Your Order & Shipping Inquiries',
+    points: [
+      `To track your dispatched order or ask any shipping/delivery inquiry, contact our dedicated Shipping & Tracking Desk at ${CONTACT.shippingDisplay} (Call or WhatsApp).`,
+      'Share your Order ID (e.g., RER-2026-XXXX) or the mobile number used at checkout for an instant courier status update.',
+      'Standard nationwide delivery takes 3–4 working days after order confirmation.',
     ],
   },
   faqs: {
@@ -53,6 +70,7 @@ const FOOTER_INFO_MODAL_CONTENT: Record<
       'Q: What fabric is used in Rang e Rosh suits? — All 9 signature ensembles are crafted from Premium Cambric Fabric for lasting comfort, breathability, and graceful drape.',
       'Q: How do I choose my size? — Click the "Size Chart" button in the navbar or footer to view exact flat measurements in Inches & CM for S, M, L, and XL.',
       'Q: Can I pay Cash on Delivery (COD)? — Yes, nationwide Cash on Delivery is available across Pakistan.',
+      `Q: How do I track my order or inquire about shipping? — Call or WhatsApp our Shipping & Order Tracking Desk on ${CONTACT.shippingDisplay} with your Order ID.`,
     ],
   },
   scam_free: {
@@ -584,6 +602,19 @@ export const StorefrontLayout: React.FC = () => {
                   {CONTACT.whatsappDisplay}
                 </a>
               </p>
+              <p>
+                Shipping &amp; Tracking:{' '}
+                <a
+                  href={buildShippingWhatsAppUrl(
+                    'Assalam-o-Alaikum Rang e Rosh! I would like to track my order / inquire about shipping.'
+                  )}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="hover:underline font-medium text-[#2E6F73]"
+                >
+                  {CONTACT.shippingDisplay}
+                </a>
+              </p>
               <p>{CONTACT.email}</p>
             </div>
           </div>
@@ -770,6 +801,16 @@ export const StorefrontLayout: React.FC = () => {
                 <li>
                   <button
                     type="button"
+                    onClick={() => setActivePolicyKey('track_order')}
+                    className="text-left text-[#FAF6F0]/80 hover:text-[#F7E3B5] hover:translate-x-1 transition-all duration-200 cursor-pointer flex items-center gap-2"
+                  >
+                    <span className="w-1.5 h-1.5 rounded-full bg-[#D8B572]/70" />
+                    <span>Track Your Order</span>
+                  </button>
+                </li>
+                <li>
+                  <button
+                    type="button"
                     onClick={() => setActivePolicyKey('order_processing')}
                     className="text-left text-[#FAF6F0]/80 hover:text-[#F7E3B5] hover:translate-x-1 transition-all duration-200 cursor-pointer flex items-center gap-2"
                   >
@@ -837,6 +878,33 @@ export const StorefrontLayout: React.FC = () => {
                     >
                       {CONTACT.whatsappDisplay}
                     </a>
+                  </div>
+                </li>
+
+                <li className="flex items-start gap-3 p-2.5 rounded-xl bg-white/5 border border-white/10">
+                  <Truck className="w-4 h-4 text-[#D8B572] shrink-0 mt-0.5" />
+                  <div>
+                    <span className="block text-[10px] uppercase tracking-wider text-[#F7E3B5]/70">
+                      Shipping, Order Tracking &amp; Inquiries
+                    </span>
+                    <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 mt-0.5">
+                      <a
+                        href={CONTACT.shippingTelHref}
+                        className="font-semibold text-white hover:text-[#F7E3B5]"
+                      >
+                        {CONTACT.shippingDisplay}
+                      </a>
+                      <a
+                        href={buildShippingWhatsAppUrl(
+                          'Assalam-o-Alaikum Rang e Rosh! I would like to track my order / inquire about shipping.'
+                        )}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="text-[10px] font-bold uppercase tracking-wider text-[#8CE0E5] hover:text-white underline underline-offset-2"
+                      >
+                        WhatsApp
+                      </a>
+                    </div>
                   </div>
                 </li>
 
@@ -921,7 +989,29 @@ export const StorefrontLayout: React.FC = () => {
                 </div>
               ))}
 
-              <div className="pt-2 flex justify-end">
+              <div className="pt-2 flex flex-wrap items-center justify-end gap-2.5">
+                {(activePolicyKey === 'track_order' || activePolicyKey === 'order_processing') && (
+                  <>
+                    <a
+                      href={buildShippingWhatsAppUrl(
+                        'Assalam-o-Alaikum Rang e Rosh! I would like to track my order / inquire about shipping.'
+                      )}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="px-5 py-2.5 rounded-full bg-[#25D366] hover:bg-[#1ebe5d] text-white text-xs font-bold uppercase tracking-wider inline-flex items-center gap-1.5 shadow-sm transition-colors"
+                    >
+                      <MessageCircle className="w-3.5 h-3.5" />
+                      <span>WhatsApp {CONTACT.shippingDisplay}</span>
+                    </a>
+                    <a
+                      href={CONTACT.shippingTelHref}
+                      className="px-4 py-2.5 rounded-full bg-white hover:bg-[#FAF6F0] text-[#3A1042] text-xs font-bold uppercase tracking-wider border border-[#3A1042]/30 inline-flex items-center gap-1.5 transition-colors"
+                    >
+                      <Phone className="w-3.5 h-3.5" />
+                      <span>Call Shipping</span>
+                    </a>
+                  </>
+                )}
                 <button
                   type="button"
                   onClick={() => setActivePolicyKey(null)}

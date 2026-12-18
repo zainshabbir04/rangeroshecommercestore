@@ -8,12 +8,18 @@ import {
   Printer,
   ShoppingBag,
   Clock,
+  Truck,
+  Phone,
 } from 'lucide-react';
 import { Order } from '../../types';
 import { api, formatPrice } from '../../services/api';
 import { trackMetaEvent } from '../../lib/trackMetaEvent';
 import { ttqTrack } from '../../lib/tiktokPixel';
-import { CONTACT, buildStoreWhatsAppUrl } from '../../constants/store';
+import {
+  CONTACT,
+  buildStoreWhatsAppUrl,
+  buildShippingWhatsAppUrl,
+} from '../../constants/store';
 
 function buildShortOrderMessage(ord: Order): string {
   if (ord.store_whatsapp_message) return ord.store_whatsapp_message;
@@ -151,6 +157,9 @@ export const OrderConfirmationPage: React.FC = () => {
   }
 
   const storeOwnerWhatsappUrl = buildStoreWhatsAppUrl(editableMessage);
+  const trackOrderWhatsappUrl = buildShippingWhatsAppUrl(
+    `Assalam-o-Alaikum Rang e Rosh! I would like to track my Order #${order.order_number} / inquire about shipping.`
+  );
 
   return (
     <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-10 sm:py-14 space-y-8">
@@ -273,6 +282,37 @@ export const OrderConfirmationPage: React.FC = () => {
               <span className="font-serif-editorial text-2xl text-[#3A1042]">
                 {formatPrice(order.total_amount)}
               </span>
+            </div>
+          </div>
+
+          {/* Shipping, Order Tracking & Inquiry Box */}
+          <div className="mt-4 p-4 rounded-xs bg-[#FAF6F0] border border-[#D8B572]/70 space-y-2.5">
+            <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-[0.14em] text-[#3A1042]">
+              <Truck className="w-4 h-4 text-[#B8862D]" />
+              <span>Track Your Order &amp; Shipping Inquiries</span>
+            </div>
+            <p className="text-xs text-[#161F33]/80 leading-relaxed">
+              For courier tracking updates or shipping inquiries regarding Order{' '}
+              <strong>#{order.order_number}</strong>, call or WhatsApp our Shipping Desk at{' '}
+              <strong className="text-[#3A1042]">{CONTACT.shippingDisplay}</strong>.
+            </p>
+            <div className="flex flex-wrap gap-2 pt-1 no-print">
+              <a
+                href={trackOrderWhatsappUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="px-3.5 py-2 bg-[#2E6F73] hover:bg-[#235659] text-white text-[11px] font-bold uppercase tracking-wider rounded-xs inline-flex items-center gap-1.5 transition-colors"
+              >
+                <MessageCircle className="w-3.5 h-3.5" />
+                <span>Track on WhatsApp ({CONTACT.shippingDisplay})</span>
+              </a>
+              <a
+                href={CONTACT.shippingTelHref}
+                className="px-3.5 py-2 bg-white hover:bg-[#F3ECE0] text-[#3A1042] border border-[#3A1042]/30 text-[11px] font-bold uppercase tracking-wider rounded-xs inline-flex items-center gap-1.5 transition-colors"
+              >
+                <Phone className="w-3.5 h-3.5" />
+                <span>Call {CONTACT.shippingDisplay}</span>
+              </a>
             </div>
           </div>
         </div>

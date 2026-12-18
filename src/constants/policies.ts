@@ -87,17 +87,16 @@ export const POLICY_DOCUMENTS: Record<PolicySlug, PolicyDocument> = {
     path: '/shipping-policy',
     title: 'Shipping Policy',
     metaDescription:
-      'Nationwide delivery across Pakistan within 3–4 working days after WhatsApp order confirmation. Standard shipping Rs 250; free above Rs 10,000.',
+      'Nationwide delivery across Pakistan within 3–4 working days after WhatsApp order confirmation in sealed protective boutique packaging.',
     category: 'Company Policies',
     summary:
-      'Nationwide Cash on Delivery dispatch, delivery timelines, and shipping charges across Pakistan.',
+      'Nationwide Cash on Delivery dispatch and delivery timelines across Pakistan.',
     // TODO(owner): Add courier partner names, remote-area delivery timelines,
     // and handling terms for undelivered or refused COD parcels.
     points: [
       'Nationwide delivery across Pakistan within 3–4 working days after WhatsApp order confirmation.',
-      'Standard nationwide shipping is Rs 250, with Complimentary Free Shipping on orders above Rs 10,000.',
       'Every parcel is packed in sealed protective boutique packaging and shipped via trusted nationwide couriers.',
-      `For dispatch or tracking updates, call or WhatsApp our team on ${CONTACT.whatsappDisplay}.`,
+      `For dispatch, order tracking, or shipping inquiries, call or WhatsApp our shipping desk on ${CONTACT.shippingDisplay} (or general support on ${CONTACT.whatsappDisplay}).`,
     ],
   },
   'refund-policy': {
