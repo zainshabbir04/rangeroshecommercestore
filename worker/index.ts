@@ -1012,7 +1012,7 @@ async function saveAppStateToD1(db: any, key: string, value: any): Promise<void>
   }
 }
 
-const EPHEMERAL_DEV_JWT_SECRET = crypto.randomBytes(32).toString('hex');
+let ephemeralDevJwtSecret: string | null = null;
 
 function isLocalDevHost(request?: Request): boolean {
   if (!request) return false;
@@ -1030,7 +1030,10 @@ function getWorkerJwtSecret(env: Env, request?: Request): string | null {
     return secret;
   }
   if (isLocalDevHost(request)) {
-    return EPHEMERAL_DEV_JWT_SECRET;
+    if (!ephemeralDevJwtSecret) {
+      ephemeralDevJwtSecret = crypto.randomBytes(32).toString('hex');
+    }
+    return ephemeralDevJwtSecret;
   }
   return null;
 }
