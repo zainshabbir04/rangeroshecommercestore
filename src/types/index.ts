@@ -169,6 +169,11 @@ export interface Order {
   stock_restored?: boolean;
   deleted_at?: string | null;
   deleted_by?: string | null;
+  postex_tracking_number?: string | null;
+  postex_status?: string | null;
+  postex_booked_at?: string | null;
+  postex_order_type?: string | null;
+  postex_cancelled_at?: string | null;
   whatsapp_message: string;
   whatsapp_url?: string;
   store_whatsapp?: string;
@@ -252,4 +257,54 @@ export interface DashboardData {
     revenue: number;
   }>;
   recent_orders: Order[];
+}
+
+export type PostExOrderType = 'Normal' | 'Reverse' | 'Replacement';
+
+export interface PostExConfig {
+  has_token: boolean;
+  token_preview: string;
+  token_source: 'env' | 'db' | 'none';
+  pickup_address_code: string;
+  pickup_address: string;
+  store_address_code: string;
+  default_order_type: PostExOrderType;
+  updated_at: string;
+}
+
+export interface PostExPickupAddress {
+  phone1: string;
+  phone2: string;
+  contactPersonName: string;
+  cityName: string;
+  address: string;
+  addressCode: string;
+}
+
+export interface PostExOperationalCity {
+  operationalCityName: string;
+  countryName: string;
+  isPickupCity: boolean;
+  isDeliveryCity: boolean;
+}
+
+export interface PostExTrackingHistoryItem {
+  transactionStatusMessage: string;
+  transactionStatusMessageCode: string;
+}
+
+export interface PostExTrackingResult {
+  trackingNumber: string;
+  orderRefNumber: string;
+  customerName: string;
+  customerPhone: string;
+  deliveryAddress: string;
+  cityName: string;
+  invoicePayment: number;
+  transactionStatus: string;
+  transactionDate: string;
+  orderPickupDate?: string;
+  orderDeliveryDate?: string;
+  transactionNotes?: string;
+  transactionStatusHistory: PostExTrackingHistoryItem[];
 }

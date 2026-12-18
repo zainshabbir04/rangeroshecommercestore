@@ -18,8 +18,18 @@ import {
   AlertTriangle,
   ChevronLeft,
   ChevronRight,
+  Truck,
+  FileText,
+  FileDown,
+  Ban,
 } from 'lucide-react';
-import { Order, OrderStatus, PaginationMeta } from '../../types';
+import {
+  Order,
+  OrderStatus,
+  PaginationMeta,
+  PostExOrderType,
+  PostExTrackingResult,
+} from '../../types';
 import { api, formatPrice } from '../../services/api';
 import { useAuth } from '../../context/AuthContext';
 
@@ -52,6 +62,9 @@ function buildDetailedClientMessage(ord: Order): string {
     `━━━━━━━━━━━━━━━━━━━━`,
     `🛍️ *ORDER CONFIRMATION: #${ord.order_number}*`,
     `📌 *Status:* Confirmed ✅`,
+    ...(ord.postex_tracking_number && ord.postex_status !== 'Cancelled'
+      ? [`🚚 *PostEx Tracking:* ${ord.postex_tracking_number}`]
+      : []),
     `💳 *Payment:* ${ord.payment_method || 'Cash on Delivery (COD)'}`,
     `━━━━━━━━━━━━━━━━━━━━`,
     ``,
@@ -119,6 +132,19 @@ export const AdminOrdersPage: React.FC = () => {
   const [orderToDelete, setOrderToDelete] = useState<Order | null>(null);
   const [deletingOrder, setDeletingOrder] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
+
+  // PostEx Courier State
+  const [selectedPostExTracking, setSelectedPostExTracking] = useState<string[]>([]);
+  const [postExBusyOrderId, setPostExBusyOrderId] = useState<number | null>(null);
+  const [postExBulkLoading, setPostExBulkLoading] = useState<'awb' | 'loadsheet' | null>(null);
+  const [postExTrackingInfo, setPostExTrackingInfo] = useState<PostExTrackingResult | null>(null);
+  const [trackingLoading, setTrackingLoading] = useState(false);
+  const [copiedTracking, setCopiedTracking] = useState(false);
+  const [bookCity, setBookCity] = useState('');
+  const [bookOrderType, setBookOrderType] = useState<PostExOrderType>('Normal');
+  const [bookInvoicePayment, setBookInvoicePayment] = useState('');
+  const [bookInvoiceDivision, setBookInvoiceDivision] = useState('1');
+
   const toastTimerRef = useRef<number | null>(null);
 
   const showToast = useCallback((text: string, type: 'success' | 'error' = 'success') => {
@@ -214,6 +240,145 @@ export const AdminOrdersPage: React.FC = () => {
     setSelectedOrder(order);
     setStatusError(null);
     setCustomWhatsappMsg(buildDetailedClientMessage(order));
+    setPostExTrackingInfo(null);
+    setBookCity(order.city || '');
+    setBookOrderType((order.postex_order_type as PostExOrderType) || 'Normal');
+    setBookInvoicePayment(String(Math.round(Number(order.total_amount || 0))));
+    setBookInvoiceDivision('1');
+  };
+
+  const isOrderBookedOnPostEx = (ord: Order): boolean =>
+    Boolean(ord.postex_tracking_number && ord.postex_status !== 'Cancelled');
+
+  const togglePostExTrackingSelection = (trackingNumber: string) => {
+    setSelectedPostExTracking((prev) =>
+      prev.includes(trackingNumber)
+        ? prev.filter((t) => t !== trackingNumber)
+        : [...prev, trackingNumber]
+    );
+  };
+
+  const bookedTrackingOnPage = orders
+    .filter(isOrderBookedOnPostEx)
+    .map((o) => String(o.postex_tracking_number));
+
+  const handleBookPostEx = async (
+    order: Order,
+    overrides?: {
+      city_name?: string;
+      order_type?: PostExOrderType;
+      invoice_payment?: number;
+      invoice_division?: number;
+    }
+  ) => {
+    if (postExBusyOrderId !== null) return;
+    setPostExBusyOrderId(order.id);
+    setStatusError(null);
+    try {
+      const res = await api.bookOrderOnPostEx(order.id, overrides);
+      const updated = res.order;
+      setOrders((prev) => prev.map((o) => (o.id === order.id ? updated : o)));
+      setSelectedOrder((prev) => (prev && prev.id === order.id ? updated : prev));
+      if (selectedOrder?.id === order.id) {
+        setCustomWhatsappMsg(buildDetailedClientMessage(updated));
+      }
+      showToast(
+        `Order #${updated.order_number} booked on PostEx! Tracking: ${res.postex.trackingNumber}`,
+        'success'
+      );
+    } catch (err: any) {
+      const msg = err?.message || 'Failed to book order on PostEx.';
+      setStatusError(msg);
+      showToast(msg, 'error');
+    } finally {
+      setPostExBusyOrderId(null);
+    }
+  };
+
+  const handleCancelPostEx = async (order: Order) => {
+    if (!order.postex_tracking_number || postExBusyOrderId !== null) return;
+    const confirmed = window.confirm(
+      `Cancel PostEx parcel ${order.postex_tracking_number} for Order #${order.order_number}?`
+    );
+    if (!confirmed) return;
+    setPostExBusyOrderId(order.id);
+    setStatusError(null);
+    try {
+      const res = await api.cancelOrderOnPostEx(order.id);
+      const updated = res.order;
+      setOrders((prev) => prev.map((o) => (o.id === order.id ? updated : o)));
+      setSelectedOrder((prev) => (prev && prev.id === order.id ? updated : prev));
+      setSelectedPostExTracking((prev) =>
+        prev.filter((t) => t !== order.postex_tracking_number)
+      );
+      setPostExTrackingInfo(null);
+      showToast(
+        `PostEx booking ${order.postex_tracking_number} cancelled.`,
+        'success'
+      );
+    } catch (err: any) {
+      const msg = err?.message || 'Failed to cancel PostEx booking.';
+      setStatusError(msg);
+      showToast(msg, 'error');
+    } finally {
+      setPostExBusyOrderId(null);
+    }
+  };
+
+  const handleTrackPostEx = async (order: Order) => {
+    if (!order.postex_tracking_number || trackingLoading) return;
+    setTrackingLoading(true);
+    setStatusError(null);
+    try {
+      const res = await api.trackOrderOnPostEx(order.id);
+      setPostExTrackingInfo(res.tracking);
+      if (res.order) {
+        setOrders((prev) => prev.map((o) => (o.id === order.id ? res.order : o)));
+        setSelectedOrder((prev) => (prev && prev.id === order.id ? res.order : prev));
+      }
+      showToast(
+        `PostEx status: ${res.tracking.transactionStatus || 'Updated'}`,
+        'success'
+      );
+    } catch (err: any) {
+      const msg = err?.message || 'Failed to fetch PostEx tracking status.';
+      setStatusError(msg);
+      showToast(msg, 'error');
+    } finally {
+      setTrackingLoading(false);
+    }
+  };
+
+  const handleDownloadAwb = async (trackingNumbers: string[]) => {
+    if (postExBulkLoading) return;
+    setPostExBulkLoading('awb');
+    try {
+      await api.downloadPostExAirwayBillPdf(trackingNumbers);
+      showToast(
+        `Downloaded Airway Bill PDF for ${trackingNumbers.length} parcel(s).`,
+        'success'
+      );
+    } catch (err: any) {
+      showToast(err?.message || 'Failed to download PostEx Airway Bill PDF.', 'error');
+    } finally {
+      setPostExBulkLoading(null);
+    }
+  };
+
+  const handleDownloadLoadSheet = async (trackingNumbers: string[]) => {
+    if (postExBulkLoading) return;
+    setPostExBulkLoading('loadsheet');
+    try {
+      await api.downloadPostExLoadSheetPdf(trackingNumbers);
+      showToast(
+        `Generated PostEx Load Sheet PDF for ${trackingNumbers.length} parcel(s).`,
+        'success'
+      );
+    } catch (err: any) {
+      showToast(err?.message || 'Failed to generate PostEx Load Sheet PDF.', 'error');
+    } finally {
+      setPostExBulkLoading(null);
+    }
   };
 
   const handleStatusUpdate = async (
@@ -442,6 +607,65 @@ export const AdminOrdersPage: React.FC = () => {
         </div>
       </div>
 
+      {/* PostEx Bulk Dispatch Toolbar (Airway Bills PDF & Load Sheet PDF) */}
+      {(bookedTrackingOnPage.length > 0 || selectedPostExTracking.length > 0) && (
+        <div className="bg-[#FAF6F0] border border-[#D8B572]/70 rounded-xs px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-xs no-print">
+          <div className="flex items-center gap-2.5 text-[#161F33]">
+            <Truck className="w-4 h-4 text-[#3A1042] shrink-0" />
+            <span>
+              <strong>PostEx Dispatch:</strong>{' '}
+              {selectedPostExTracking.length > 0 ? (
+                <>
+                  <strong>{selectedPostExTracking.length}</strong> booked parcel(s) selected
+                </>
+              ) : (
+                <>Select booked orders below to download Airway Bills or Generate a Load Sheet</>
+              )}
+            </span>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            {selectedPostExTracking.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setSelectedPostExTracking([])}
+                className="px-2.5 py-1.5 text-[11px] font-semibold text-[#8C2D56] hover:underline cursor-pointer"
+              >
+                Clear ({selectedPostExTracking.length})
+              </button>
+            )}
+            <button
+              type="button"
+              disabled={selectedPostExTracking.length === 0 || postExBulkLoading !== null}
+              onClick={() => handleDownloadAwb(selectedPostExTracking)}
+              className="px-3 py-1.5 bg-[#3A1042] hover:bg-[#8C2D56] text-white rounded-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-40"
+              title="Download Airway Bill PDF for selected orders (max 10 per PDF)"
+            >
+              <FileDown className="w-3.5 h-3.5" />
+              <span>
+                {postExBulkLoading === 'awb'
+                  ? 'Downloading AWB...'
+                  : `Airway Bills PDF${selectedPostExTracking.length > 0 ? ` (${selectedPostExTracking.length})` : ''}`}
+              </span>
+            </button>
+            <button
+              type="button"
+              disabled={selectedPostExTracking.length === 0 || postExBulkLoading !== null}
+              onClick={() => handleDownloadLoadSheet(selectedPostExTracking)}
+              className="px-3 py-1.5 bg-[#2E6F73] hover:bg-[#23585B] text-white rounded-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-40"
+              title="Generate PostEx Load Sheet PDF for selected parcels"
+            >
+              <FileText className="w-3.5 h-3.5" />
+              <span>
+                {postExBulkLoading === 'loadsheet'
+                  ? 'Generating Sheet...'
+                  : `Load Sheet PDF${selectedPostExTracking.length > 0 ? ` (${selectedPostExTracking.length})` : ''}`}
+              </span>
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* Orders Table */}
       <div className="bg-white border border-[#E5D9C5] rounded-xs overflow-hidden no-print">
         {loading ? (
@@ -460,108 +684,191 @@ export const AdminOrdersPage: React.FC = () => {
             <table className="w-full text-left border-collapse text-xs">
               <thead>
                 <tr className="bg-[#F3ECE0] border-b border-[#E5D9C5] text-[#161F33]/75 uppercase tracking-wider">
-                  <th className="py-3.5 px-4">Order ID</th>
-                  <th className="py-3.5 px-4">Date</th>
-                  <th className="py-3.5 px-4">Customer</th>
-                  <th className="py-3.5 px-4">Products Ordered</th>
-                  <th className="py-3.5 px-4">Amount</th>
-                  <th className="py-3.5 px-4">Payment</th>
-                  <th className="py-3.5 px-4">Status</th>
-                  <th className="py-3.5 px-4 text-right">Actions</th>
+                  <th className="py-3.5 pl-3 pr-1 w-8">
+                    <input
+                      type="checkbox"
+                      aria-label="Select all booked PostEx orders on page"
+                      disabled={bookedTrackingOnPage.length === 0}
+                      checked={
+                        bookedTrackingOnPage.length > 0 &&
+                        bookedTrackingOnPage.every((t) => selectedPostExTracking.includes(t))
+                      }
+                      onChange={(e) => {
+                        if (e.target.checked) {
+                          setSelectedPostExTracking((prev) =>
+                            Array.from(new Set([...prev, ...bookedTrackingOnPage]))
+                          );
+                        } else {
+                          setSelectedPostExTracking((prev) =>
+                            prev.filter((t) => !bookedTrackingOnPage.includes(t))
+                          );
+                        }
+                      }}
+                      className="accent-[#3A1042] cursor-pointer disabled:opacity-30"
+                    />
+                  </th>
+                  <th className="py-3.5 px-3">Order ID</th>
+                  <th className="py-3.5 px-3">Date</th>
+                  <th className="py-3.5 px-3">Customer</th>
+                  <th className="py-3.5 px-3">Products Ordered</th>
+                  <th className="py-3.5 px-3">Amount</th>
+                  <th className="py-3.5 px-3">PostEx Courier</th>
+                  <th className="py-3.5 px-3">Status</th>
+                  <th className="py-3.5 px-3 text-right">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#E5D9C5]">
-                {orders.map((ord) => (
-                  <tr key={ord.id || ord.order_number} className="hover:bg-[#FAF6F0]/80 transition-colors">
-                    <td className="py-3.5 px-4 font-mono font-bold text-[#3A1042] whitespace-nowrap">
-                      #{ord.order_number}
-                    </td>
-                    <td className="py-3.5 px-4 text-[#161F33]/70 whitespace-nowrap">
-                      {String(ord.created_at || '').slice(0, 16).replace('T', ' ')}
-                    </td>
-                    <td className="py-3.5 px-4">
-                      <div className="font-semibold text-[#161F33]">{ord.customer_name}</div>
-                      <div className="text-[11px] text-[#161F33]/65">
-                        {ord.customer_phone} • {ord.city}
-                      </div>
-                    </td>
-                    <td className="py-3.5 px-4 max-w-xs">
-                      {(ord.items || []).map((it, idx) => (
-                        <div key={idx} className="truncate text-[#161F33]/85">
-                          <strong>{it.quantity}×</strong> {it.product_name}{' '}
-                          {it.selected_size ? `(${it.selected_size})` : ''}
+                {orders.map((ord) => {
+                  const isBooked = isOrderBookedOnPostEx(ord);
+                  const trackingNo = ord.postex_tracking_number || '';
+                  return (
+                    <tr key={ord.id || ord.order_number} className="hover:bg-[#FAF6F0]/80 transition-colors">
+                      <td className="py-3.5 pl-3 pr-1">
+                        {isBooked ? (
+                          <input
+                            type="checkbox"
+                            aria-label={`Select PostEx parcel ${trackingNo}`}
+                            checked={selectedPostExTracking.includes(trackingNo)}
+                            onChange={() => togglePostExTrackingSelection(trackingNo)}
+                            className="accent-[#3A1042] cursor-pointer"
+                          />
+                        ) : (
+                          <span className="text-[#161F33]/25">—</span>
+                        )}
+                      </td>
+                      <td className="py-3.5 px-3 font-mono font-bold text-[#3A1042] whitespace-nowrap">
+                        #{ord.order_number}
+                      </td>
+                      <td className="py-3.5 px-3 text-[#161F33]/70 whitespace-nowrap">
+                        {String(ord.created_at || '').slice(0, 16).replace('T', ' ')}
+                      </td>
+                      <td className="py-3.5 px-3">
+                        <div className="font-semibold text-[#161F33]">{ord.customer_name}</div>
+                        <div className="text-[11px] text-[#161F33]/65">
+                          {ord.customer_phone} • {ord.city}
                         </div>
-                      ))}
-                    </td>
-                    <td className="py-3.5 px-4 font-bold text-[#3A1042] whitespace-nowrap">
-                      {formatPrice(ord.total_amount)}
-                    </td>
-                    <td className="py-3.5 px-4 text-[#161F33]/75">{ord.payment_method}</td>
-                    <td className="py-3.5 px-4">
-                      <span
-                        className={`px-2.5 py-1 rounded-xs text-[10px] font-semibold uppercase tracking-wider ${
-                          ord.status === 'Pending'
-                            ? 'bg-[#B8862D]/20 text-[#B8862D]'
-                            : ord.status === 'Cancelled'
-                              ? 'bg-red-100 text-red-700'
-                              : 'bg-[#2E6F73]/15 text-[#2E6F73]'
-                        }`}
-                      >
-                        {ord.status}
-                      </span>
-                    </td>
-                    <td className="py-3.5 px-4 text-right whitespace-nowrap space-x-1.5">
-                      {ord.status === 'Pending' ? (
-                        <button
-                          type="button"
-                          disabled={updatingOrderId === ord.id}
-                          onClick={() => handleStatusUpdate(ord.id, 'Confirmed', true)}
-                          className="px-2.5 py-1.5 bg-[#2E6F73] hover:bg-[#23585B] text-white rounded-xs font-semibold inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
-                          title="Confirm Order & Send Detailed Product Message to Client WhatsApp"
-                        >
-                          <CheckCircle2 className="w-3.5 h-3.5" />
-                          <span>
-                            {updatingOrderId === ord.id ? 'Confirming...' : 'Confirm & WhatsApp'}
+                      </td>
+                      <td className="py-3.5 px-3 max-w-xs">
+                        {(ord.items || []).map((it, idx) => (
+                          <div key={idx} className="truncate text-[#161F33]/85">
+                            <strong>{it.quantity}×</strong> {it.product_name}{' '}
+                            {it.selected_size ? `(${it.selected_size})` : ''}
+                          </div>
+                        ))}
+                      </td>
+                      <td className="py-3.5 px-3 font-bold text-[#3A1042] whitespace-nowrap">
+                        <div>{formatPrice(ord.total_amount)}</div>
+                        <div className="text-[10px] font-normal text-[#161F33]/60">
+                          {ord.payment_method}
+                        </div>
+                      </td>
+                      <td className="py-3.5 px-3 whitespace-nowrap">
+                        {isBooked ? (
+                          <div className="space-y-1">
+                            <div className="flex items-center gap-1.5">
+                              <span className="font-mono font-bold text-[11px] text-[#2E6F73]">
+                                {trackingNo}
+                              </span>
+                              <button
+                                type="button"
+                                disabled={postExBulkLoading !== null}
+                                onClick={() => handleDownloadAwb([trackingNo])}
+                                className="p-1 text-[#3A1042] hover:bg-[#3A1042]/10 rounded-xs cursor-pointer disabled:opacity-40"
+                                title={`Download Airway Bill PDF (${trackingNo})`}
+                                aria-label={`Download Airway Bill PDF for ${trackingNo}`}
+                              >
+                                <FileDown className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+                            <span className="inline-block px-1.5 py-0.5 rounded-xs bg-[#2E6F73]/10 text-[#2E6F73] text-[10px] font-semibold">
+                              {ord.postex_status || 'UnBooked'}
+                            </span>
+                          </div>
+                        ) : ord.status !== 'Cancelled' ? (
+                          <button
+                            type="button"
+                            disabled={postExBusyOrderId === ord.id}
+                            onClick={() => handleBookPostEx(ord)}
+                            className="px-2.5 py-1.5 bg-[#B8862D] hover:bg-[#996D22] text-white rounded-xs font-semibold inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                            title={`Book Order #${ord.order_number} on PostEx`}
+                          >
+                            <Truck className="w-3.5 h-3.5" />
+                            <span>
+                              {postExBusyOrderId === ord.id ? 'Booking...' : 'Book PostEx'}
+                            </span>
+                          </button>
+                        ) : (
+                          <span className="text-[11px] text-[#161F33]/40">
+                            {ord.postex_status === 'Cancelled' ? 'PostEx Cancelled' : '—'}
                           </span>
-                        </button>
-                      ) : ord.status !== 'Cancelled' ? (
-                        <a
-                          href={getCustomerWhatsAppLink(
-                            ord.customer_phone,
-                            buildDetailedClientMessage(ord)
-                          )}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="px-2.5 py-1.5 bg-[#25D366] hover:bg-[#1ebe5d] text-white rounded-xs font-semibold inline-flex items-center gap-1"
-                          title={`Send Detailed WhatsApp Confirmation to ${ord.customer_phone}`}
+                        )}
+                      </td>
+                      <td className="py-3.5 px-3">
+                        <span
+                          className={`px-2.5 py-1 rounded-xs text-[10px] font-semibold uppercase tracking-wider ${
+                            ord.status === 'Pending'
+                              ? 'bg-[#B8862D]/20 text-[#B8862D]'
+                              : ord.status === 'Cancelled'
+                                ? 'bg-red-100 text-red-700'
+                                : 'bg-[#2E6F73]/15 text-[#2E6F73]'
+                          }`}
                         >
-                          <MessageCircle className="w-3.5 h-3.5" />
-                          <span>WhatsApp</span>
-                        </a>
-                      ) : null}
-                      <button
-                        type="button"
-                        onClick={() => handleOpenOrder(ord)}
-                        className="px-2.5 py-1.5 bg-[#3A1042] hover:bg-[#8C2D56] text-white rounded-xs font-semibold inline-flex items-center gap-1 cursor-pointer"
-                      >
-                        <Eye className="w-3.5 h-3.5" />
-                        <span>Details</span>
-                      </button>
-                      {canDeleteOrder && (
+                          {ord.status}
+                        </span>
+                      </td>
+                      <td className="py-3.5 px-3 text-right whitespace-nowrap space-x-1.5">
+                        {ord.status === 'Pending' ? (
+                          <button
+                            type="button"
+                            disabled={updatingOrderId === ord.id}
+                            onClick={() => handleStatusUpdate(ord.id, 'Confirmed', true)}
+                            className="px-2.5 py-1.5 bg-[#2E6F73] hover:bg-[#23585B] text-white rounded-xs font-semibold inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                            title="Confirm Order & Send Detailed Product Message to Client WhatsApp"
+                          >
+                            <CheckCircle2 className="w-3.5 h-3.5" />
+                            <span>
+                              {updatingOrderId === ord.id ? 'Confirming...' : 'Confirm & WhatsApp'}
+                            </span>
+                          </button>
+                        ) : ord.status !== 'Cancelled' ? (
+                          <a
+                            href={getCustomerWhatsAppLink(
+                              ord.customer_phone,
+                              buildDetailedClientMessage(ord)
+                            )}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="px-2.5 py-1.5 bg-[#25D366] hover:bg-[#1ebe5d] text-white rounded-xs font-semibold inline-flex items-center gap-1"
+                            title={`Send Detailed WhatsApp Confirmation to ${ord.customer_phone}`}
+                          >
+                            <MessageCircle className="w-3.5 h-3.5" />
+                            <span>WhatsApp</span>
+                          </a>
+                        ) : null}
                         <button
                           type="button"
-                          disabled={deletingOrder && orderToDelete?.id === ord.id}
-                          onClick={() => openDeleteOrderModal(ord)}
-                          className="p-1.5 text-red-600 hover:bg-red-50 border border-red-200 rounded-xs inline-flex items-center justify-center cursor-pointer align-middle disabled:opacity-50"
-                          title={`Delete Order #${ord.order_number}`}
-                          aria-label={`Delete Order ${ord.order_number}`}
+                          onClick={() => handleOpenOrder(ord)}
+                          className="px-2.5 py-1.5 bg-[#3A1042] hover:bg-[#8C2D56] text-white rounded-xs font-semibold inline-flex items-center gap-1 cursor-pointer"
                         >
-                          <Trash2 className="w-3.5 h-3.5" />
+                          <Eye className="w-3.5 h-3.5" />
+                          <span>Details</span>
                         </button>
-                      )}
-                    </td>
-                  </tr>
-                ))}
+                        {canDeleteOrder && (
+                          <button
+                            type="button"
+                            disabled={deletingOrder && orderToDelete?.id === ord.id}
+                            onClick={() => openDeleteOrderModal(ord)}
+                            className="p-1.5 text-red-600 hover:bg-red-50 border border-red-200 rounded-xs inline-flex items-center justify-center cursor-pointer align-middle disabled:opacity-50"
+                            title={`Delete Order #${ord.order_number}`}
+                            aria-label={`Delete Order ${ord.order_number}`}
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
@@ -787,6 +1094,221 @@ export const AdminOrdersPage: React.FC = () => {
                           ? 'Reserved (Pending Order Confirmation)'
                           : 'Released (Cancelled)'}
                     </p>
+                  </div>
+
+                  {/* PostEx Courier Dispatch Box */}
+                  <div className="p-4 bg-white border-2 border-[#D8B572]/70 rounded-xs space-y-3 text-xs no-print">
+                    <div className="flex items-center justify-between gap-2 border-b border-[#E5D9C5] pb-2">
+                      <h4 className="font-bold uppercase tracking-wider text-[#3A1042] flex items-center gap-1.5">
+                        <Truck className="w-4 h-4 text-[#B8862D]" />
+                        <span>PostEx Courier Dispatch</span>
+                      </h4>
+                      {isOrderBookedOnPostEx(selectedOrder) ? (
+                        <span className="px-2 py-0.5 rounded-xs bg-[#2E6F73]/15 text-[#2E6F73] text-[10px] font-bold uppercase">
+                          {selectedOrder.postex_status || 'UnBooked'}
+                        </span>
+                      ) : selectedOrder.postex_status === 'Cancelled' ? (
+                        <span className="px-2 py-0.5 rounded-xs bg-red-100 text-red-700 text-[10px] font-bold uppercase">
+                          PostEx Cancelled
+                        </span>
+                      ) : (
+                        <span className="px-2 py-0.5 rounded-xs bg-[#B8862D]/15 text-[#B8862D] text-[10px] font-bold uppercase">
+                          Not Booked
+                        </span>
+                      )}
+                    </div>
+
+                    {isOrderBookedOnPostEx(selectedOrder) ? (
+                      <div className="space-y-3">
+                        <div className="flex flex-wrap items-center justify-between gap-2 p-2.5 bg-[#FAF6F0] border border-[#E5D9C5] rounded-xs">
+                          <div>
+                            <span className="block text-[10px] uppercase tracking-wider text-[#161F33]/60">
+                              PostEx Tracking Number
+                            </span>
+                            <span className="font-mono text-sm font-bold text-[#3A1042]">
+                              {selectedOrder.postex_tracking_number}
+                            </span>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              navigator.clipboard.writeText(
+                                String(selectedOrder.postex_tracking_number || '')
+                              );
+                              setCopiedTracking(true);
+                              setTimeout(() => setCopiedTracking(false), 2000);
+                            }}
+                            className="px-2.5 py-1 bg-white border border-[#E5D9C5] rounded-xs text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer"
+                          >
+                            {copiedTracking ? (
+                              <>
+                                <Check className="w-3 h-3 text-[#2E6F73]" /> Copied
+                              </>
+                            ) : (
+                              <>
+                                <Copy className="w-3 h-3" /> Copy
+                              </>
+                            )}
+                          </button>
+                        </div>
+
+                        <div className="flex flex-wrap gap-2">
+                          <button
+                            type="button"
+                            disabled={postExBulkLoading !== null}
+                            onClick={() =>
+                              handleDownloadAwb([String(selectedOrder.postex_tracking_number)])
+                            }
+                            className="px-3 py-2 bg-[#3A1042] hover:bg-[#8C2D56] text-white rounded-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                          >
+                            <FileDown className="w-3.5 h-3.5" />
+                            <span>Airway Bill PDF</span>
+                          </button>
+
+                          <button
+                            type="button"
+                            disabled={postExBulkLoading !== null}
+                            onClick={() =>
+                              handleDownloadLoadSheet([
+                                String(selectedOrder.postex_tracking_number),
+                              ])
+                            }
+                            className="px-3 py-2 bg-[#2E6F73] hover:bg-[#23585B] text-white rounded-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                          >
+                            <FileText className="w-3.5 h-3.5" />
+                            <span>Load Sheet PDF</span>
+                          </button>
+
+                          <button
+                            type="button"
+                            disabled={trackingLoading}
+                            onClick={() => handleTrackPostEx(selectedOrder)}
+                            className="px-3 py-2 bg-white hover:bg-[#FAF6F0] text-[#161F33] border border-[#E5D9C5] rounded-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                          >
+                            <RefreshCw
+                              className={`w-3.5 h-3.5 ${trackingLoading ? 'animate-spin' : ''}`}
+                            />
+                            <span>{trackingLoading ? 'Tracking...' : 'Refresh Tracking'}</span>
+                          </button>
+
+                          <button
+                            type="button"
+                            disabled={postExBusyOrderId === selectedOrder.id}
+                            onClick={() => handleCancelPostEx(selectedOrder)}
+                            className="px-3 py-2 bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 rounded-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                          >
+                            <Ban className="w-3.5 h-3.5" />
+                            <span>
+                              {postExBusyOrderId === selectedOrder.id
+                                ? 'Cancelling...'
+                                : 'Cancel on PostEx'}
+                            </span>
+                          </button>
+                        </div>
+
+                        {postExTrackingInfo &&
+                          postExTrackingInfo.trackingNumber ===
+                            selectedOrder.postex_tracking_number && (
+                            <div className="p-3 bg-[#FAF6F0] border border-[#E5D9C5] rounded-xs space-y-1.5 text-[11px]">
+                              <div className="font-bold text-[#3A1042]">
+                                Live PostEx Status: {postExTrackingInfo.transactionStatus || '—'}
+                              </div>
+                              {postExTrackingInfo.transactionStatusHistory.length > 0 && (
+                                <ul className="space-y-1 pt-1 border-t border-[#E5D9C5]">
+                                  {postExTrackingInfo.transactionStatusHistory.map((h, idx) => (
+                                    <li key={idx} className="flex items-center gap-2 text-[#161F33]/80">
+                                      <span className="font-mono text-[10px] px-1.5 py-0.5 bg-white border border-[#E5D9C5] rounded-xs">
+                                        {h.transactionStatusMessageCode}
+                                      </span>
+                                      <span>{h.transactionStatusMessage}</span>
+                                    </li>
+                                  ))}
+                                </ul>
+                              )}
+                            </div>
+                          )}
+                      </div>
+                    ) : selectedOrder.status === 'Cancelled' ? (
+                      <p className="text-[11px] text-[#161F33]/65">
+                        This order is cancelled and cannot be booked on PostEx.
+                      </p>
+                    ) : (
+                      <div className="space-y-3">
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                          <div>
+                            <label className="block text-[10px] font-semibold uppercase tracking-wider text-[#161F33]/70 mb-1">
+                              Delivery City (PostEx Operational City)
+                            </label>
+                            <input
+                              type="text"
+                              value={bookCity}
+                              onChange={(e) => setBookCity(e.target.value)}
+                              className="w-full px-2.5 py-1.5 bg-[#FAF6F0] border border-[#E5D9C5] rounded-xs text-xs"
+                            />
+                          </div>
+                          <div>
+                            <label className="block text-[10px] font-semibold uppercase tracking-wider text-[#161F33]/70 mb-1">
+                              Order Type
+                            </label>
+                            <select
+                              value={bookOrderType}
+                              onChange={(e) => setBookOrderType(e.target.value as PostExOrderType)}
+                              className="w-full px-2.5 py-1.5 bg-[#FAF6F0] border border-[#E5D9C5] rounded-xs text-xs"
+                            >
+                              <option value="Normal">Normal</option>
+                              <option value="Replacement">Replacement</option>
+                              <option value="Reverse">Reverse</option>
+                            </select>
+                          </div>
+                          <div>
+                            <label className="block text-[10px] font-semibold uppercase tracking-wider text-[#161F33]/70 mb-1">
+                              COD Amount (PKR)
+                            </label>
+                            <input
+                              type="number"
+                              min={0}
+                              value={bookInvoicePayment}
+                              onChange={(e) => setBookInvoicePayment(e.target.value)}
+                              className="w-full px-2.5 py-1.5 bg-[#FAF6F0] border border-[#E5D9C5] rounded-xs text-xs"
+                            />
+                          </div>
+                          <div>
+                            <label className="block text-[10px] font-semibold uppercase tracking-wider text-[#161F33]/70 mb-1">
+                              Packages (Invoice Division)
+                            </label>
+                            <input
+                              type="number"
+                              min={1}
+                              max={10}
+                              value={bookInvoiceDivision}
+                              onChange={(e) => setBookInvoiceDivision(e.target.value)}
+                              className="w-full px-2.5 py-1.5 bg-[#FAF6F0] border border-[#E5D9C5] rounded-xs text-xs"
+                            />
+                          </div>
+                        </div>
+
+                        <button
+                          type="button"
+                          disabled={postExBusyOrderId === selectedOrder.id}
+                          onClick={() =>
+                            handleBookPostEx(selectedOrder, {
+                              city_name: bookCity.trim() || selectedOrder.city,
+                              order_type: bookOrderType,
+                              invoice_payment: Number(bookInvoicePayment || selectedOrder.total_amount),
+                              invoice_division: Math.max(1, Number(bookInvoiceDivision || 1)),
+                            })
+                          }
+                          className="w-full py-2.5 px-4 bg-[#B8862D] hover:bg-[#996D22] text-white text-xs font-bold uppercase tracking-wider rounded-xs flex items-center justify-center gap-2 cursor-pointer shadow-sm disabled:opacity-50"
+                        >
+                          <Truck className="w-4 h-4" />
+                          <span>
+                            {postExBusyOrderId === selectedOrder.id
+                              ? 'Booking on PostEx...'
+                              : 'Book Order on PostEx'}
+                          </span>
+                        </button>
+                      </div>
+                    )}
                   </div>
 
                   {/* Ordered Items */}

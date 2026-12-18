@@ -189,6 +189,11 @@ export async function ensureNormalizedD1Schema(db: D1DatabaseLike): Promise<void
       stock_restored INTEGER NOT NULL DEFAULT 0,
       deleted_at TEXT DEFAULT NULL,
       deleted_by TEXT DEFAULT NULL,
+      postex_tracking_number TEXT DEFAULT NULL,
+      postex_status TEXT DEFAULT NULL,
+      postex_booked_at TEXT DEFAULT NULL,
+      postex_order_type TEXT DEFAULT NULL,
+      postex_cancelled_at TEXT DEFAULT NULL,
       whatsapp_message TEXT NOT NULL DEFAULT '',
       created_at TEXT NOT NULL DEFAULT (datetime('now')),
       updated_at TEXT NOT NULL DEFAULT (datetime('now'))
@@ -259,6 +264,11 @@ export async function ensureNormalizedD1Schema(db: D1DatabaseLike): Promise<void
     `ALTER TABLE orders ADD COLUMN stock_restored INTEGER NOT NULL DEFAULT 0`,
     `ALTER TABLE orders ADD COLUMN deleted_at TEXT DEFAULT NULL`,
     `ALTER TABLE orders ADD COLUMN deleted_by TEXT DEFAULT NULL`,
+    `ALTER TABLE orders ADD COLUMN postex_tracking_number TEXT DEFAULT NULL`,
+    `ALTER TABLE orders ADD COLUMN postex_status TEXT DEFAULT NULL`,
+    `ALTER TABLE orders ADD COLUMN postex_booked_at TEXT DEFAULT NULL`,
+    `ALTER TABLE orders ADD COLUMN postex_order_type TEXT DEFAULT NULL`,
+    `ALTER TABLE orders ADD COLUMN postex_cancelled_at TEXT DEFAULT NULL`,
     `ALTER TABLE order_items ADD COLUMN variant_id INTEGER DEFAULT NULL`,
     `ALTER TABLE order_items ADD COLUMN variant_sku TEXT NOT NULL DEFAULT ''`,
     `ALTER TABLE product_reviews ADD COLUMN photo_url TEXT DEFAULT NULL`,
@@ -2152,4 +2162,38 @@ export async function softDeleteOrderInD1(
 
   await db.batch(stmts);
   return { stock_action: stockAction, restored_units: restoredUnits, deleted_at: deletedAt };
+}
+
+export async function saveOrderPostExFieldsInD1(
+  db: D1DatabaseLike,
+  orderId: number,
+  fields: {
+    postex_tracking_number?: string | null;
+    postex_status?: string | null;
+    postex_booked_at?: string | null;
+    postex_order_type?: string | null;
+    postex_cancelled_at?: string | null;
+  }
+): Promise<void> {
+  await ensureNormalizedD1Schema(db);
+  await db
+    .prepare(
+      `UPDATE orders
+       SET postex_tracking_number = ?,
+           postex_status = ?,
+           postex_booked_at = ?,
+           postex_order_type = ?,
+           postex_cancelled_at = ?,
+           updated_at = datetime('now')
+       WHERE id = ?`
+    )
+    .bind(
+      fields.postex_tracking_number ?? null,
+      fields.postex_status ?? null,
+      fields.postex_booked_at ?? null,
+      fields.postex_order_type ?? null,
+      fields.postex_cancelled_at ?? null,
+      orderId
+    )
+    .run();
 }

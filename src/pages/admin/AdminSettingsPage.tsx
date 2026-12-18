@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { Check, Upload, Save, AlertCircle, KeyRound, Lock, Globe } from 'lucide-react';
-import { StoreSettings } from '../../types';
+import { Check, Upload, Save, AlertCircle, KeyRound, Lock, Globe, Truck, RefreshCw } from 'lucide-react';
+import { StoreSettings, PostExConfig, PostExOrderType, PostExPickupAddress } from '../../types';
 import { api } from '../../services/api';
 import { useStore } from '../../context/StoreContext';
 import { useAuth } from '../../context/AuthContext';
@@ -34,6 +34,41 @@ export const AdminSettingsPage: React.FC = () => {
     type: 'success' | 'error';
     text: string;
   } | null>(null);
+
+  // PostEx Courier Integration State
+  const [postExConfig, setPostExConfig] = useState<PostExConfig | null>(null);
+  const [postExTokenInput, setPostExTokenInput] = useState('');
+  const [postExPickupCode, setPostExPickupCode] = useState('');
+  const [postExPickupAddress, setPostExPickupAddress] = useState('');
+  const [postExStoreCode, setPostExStoreCode] = useState('');
+  const [postExOrderType, setPostExOrderType] = useState<PostExOrderType>('Normal');
+  const [postExAddresses, setPostExAddresses] = useState<PostExPickupAddress[]>([]);
+  const [savingPostEx, setSavingPostEx] = useState(false);
+  const [loadingPostExAddresses, setLoadingPostExAddresses] = useState(false);
+  const [postExFeedback, setPostExFeedback] = useState<{
+    type: 'success' | 'error';
+    text: string;
+  } | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    api
+      .getPostExConfig()
+      .then((res) => {
+        if (!active || !res?.config) return;
+        setPostExConfig(res.config);
+        setPostExPickupCode(res.config.pickup_address_code || '');
+        setPostExPickupAddress(res.config.pickup_address || '');
+        setPostExStoreCode(res.config.store_address_code || '');
+        setPostExOrderType(res.config.default_order_type || 'Normal');
+      })
+      .catch(() => {
+        // non-blocking
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -573,11 +608,267 @@ export const AdminSettingsPage: React.FC = () => {
         </div>
       </form>
 
-      {/* 5. Admin Security & Change Password Section */}
+      {/* 5. PostEx Courier API Integration (Admin-Only — Token Never Exposed Publicly) */}
+      <div className="bg-white border border-[#E5D9C5] rounded-xs p-6 space-y-5 text-xs">
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 border-b border-[#E5D9C5] pb-3">
+          <div>
+            <h3 className="font-serif-editorial text-2xl font-bold text-[#161F33] flex items-center gap-2">
+              <Truck className="w-5 h-5 text-[#B8862D]" />
+              <span>5. PostEx Courier API Integration</span>
+            </h3>
+            <p className="text-[11px] text-[#161F33]/70 mt-0.5">
+              Connect your PostEx Merchant API token to book COD orders, cancel parcels, and download
+              Airway Bill &amp; Load Sheet PDFs directly from Admin Orders. Your token is stored
+              privately on the server and never exposed to customers.
+            </p>
+          </div>
+          {postExConfig?.has_token ? (
+            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xs bg-[#2E6F73]/15 text-[#2E6F73] font-bold uppercase tracking-wider text-[10px] self-start sm:self-center">
+              <Check className="w-3.5 h-3.5" />
+              <span>
+                Connected ({postExConfig.token_preview}
+                {postExConfig.token_source === 'env' ? ' • Env Secret' : ''})
+              </span>
+            </span>
+          ) : (
+            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xs bg-[#B8862D]/15 text-[#B8862D] font-bold uppercase tracking-wider text-[10px] self-start sm:self-center">
+              <span>Not Connected</span>
+            </span>
+          )}
+        </div>
+
+        {postExFeedback && (
+          <div
+            className={`p-3.5 rounded-xs font-semibold flex items-center gap-2 ${
+              postExFeedback.type === 'success'
+                ? 'bg-[#2E6F73]/15 text-[#2E6F73] border border-[#2E6F73]/30'
+                : 'bg-red-50 text-red-700 border border-red-200'
+            }`}
+          >
+            {postExFeedback.type === 'success' ? (
+              <Check className="w-4 h-4 shrink-0" />
+            ) : (
+              <AlertCircle className="w-4 h-4 shrink-0" />
+            )}
+            <span>{postExFeedback.text}</span>
+          </div>
+        )}
+
+        <form
+          onSubmit={async (e) => {
+            e.preventDefault();
+            setPostExFeedback(null);
+            setSavingPostEx(true);
+            try {
+              const res = await api.updatePostExConfig({
+                ...(postExTokenInput.trim() ? { api_token: postExTokenInput.trim() } : {}),
+                pickup_address_code: postExPickupCode.trim(),
+                pickup_address: postExPickupAddress.trim(),
+                store_address_code: postExStoreCode.trim(),
+                default_order_type: postExOrderType,
+              });
+              setPostExConfig(res.config);
+              setPostExTokenInput('');
+              setPostExFeedback({
+                type: 'success',
+                text: 'PostEx courier settings saved successfully!',
+              });
+            } catch (err: any) {
+              setPostExFeedback({
+                type: 'error',
+                text: err?.message || 'Failed to save PostEx settings.',
+              });
+            } finally {
+              setSavingPostEx(false);
+            }
+          }}
+          className="space-y-4"
+        >
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label className="block font-semibold uppercase tracking-wider mb-1">
+                PostEx Merchant API Token
+              </label>
+              <div className="relative">
+                <KeyRound className="w-3.5 h-3.5 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                <input
+                  type="password"
+                  value={postExTokenInput}
+                  onChange={(e) => setPostExTokenInput(e.target.value)}
+                  placeholder={
+                    postExConfig?.has_token
+                      ? `Saved (${postExConfig.token_preview}) — enter new token to replace`
+                      : 'Paste your PostEx Merchant API token'
+                  }
+                  autoComplete="off"
+                  className="w-full pl-9 pr-3 py-2.5 bg-[#FAF6F0] border border-[#E5D9C5] rounded-xs"
+                />
+              </div>
+              <p className="text-[11px] text-[#161F33]/60 mt-1">
+                Leave blank to keep the currently saved token.
+              </p>
+            </div>
+
+            <div>
+              <label className="block font-semibold uppercase tracking-wider mb-1">
+                Default PostEx Order Type
+              </label>
+              <select
+                value={postExOrderType}
+                onChange={(e) => setPostExOrderType(e.target.value as PostExOrderType)}
+                className="w-full px-3 py-2.5 bg-[#FAF6F0] border border-[#E5D9C5] rounded-xs"
+              >
+                <option value="Normal">Normal (Standard COD Delivery)</option>
+                <option value="Replacement">Replacement</option>
+                <option value="Reverse">Reverse</option>
+              </select>
+            </div>
+
+            <div>
+              <label className="block font-semibold uppercase tracking-wider mb-1">
+                Pickup Address Code (Optional)
+              </label>
+              <input
+                type="text"
+                value={postExPickupCode}
+                onChange={(e) => setPostExPickupCode(e.target.value)}
+                placeholder="e.g., 001 (or load from PostEx below)"
+                className="w-full px-3 py-2.5 bg-[#FAF6F0] border border-[#E5D9C5] rounded-xs"
+              />
+            </div>
+
+            <div>
+              <label className="block font-semibold uppercase tracking-wider mb-1">
+                Store Address Code (Optional)
+              </label>
+              <input
+                type="text"
+                value={postExStoreCode}
+                onChange={(e) => setPostExStoreCode(e.target.value)}
+                placeholder="Optional store-wise pickup address code"
+                className="w-full px-3 py-2.5 bg-[#FAF6F0] border border-[#E5D9C5] rounded-xs"
+              />
+            </div>
+
+            <div className="sm:col-span-2">
+              <label className="block font-semibold uppercase tracking-wider mb-1">
+                Pickup Address (For Load Sheets)
+              </label>
+              <input
+                type="text"
+                value={postExPickupAddress}
+                onChange={(e) => setPostExPickupAddress(e.target.value)}
+                placeholder="Warehouse / pickup street address & city"
+                className="w-full px-3 py-2.5 bg-[#FAF6F0] border border-[#E5D9C5] rounded-xs"
+              />
+            </div>
+          </div>
+
+          {postExAddresses.length > 0 && (
+            <div className="p-3.5 bg-[#FAF6F0] border border-[#D8B572]/60 rounded-xs space-y-2">
+              <p className="font-bold uppercase tracking-wider text-[10px] text-[#3A1042]">
+                Select a PostEx Pickup Address ({postExAddresses.length} found)
+              </p>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                {postExAddresses.map((addr, idx) => (
+                  <button
+                    key={`${addr.addressCode}-${idx}`}
+                    type="button"
+                    onClick={() => {
+                      setPostExPickupCode(addr.addressCode);
+                      setPostExPickupAddress(`${addr.address}${addr.cityName ? `, ${addr.cityName}` : ''}`);
+                      setPostExFeedback({
+                        type: 'success',
+                        text: `Selected pickup address "${addr.addressCode}" (${addr.cityName}). Click Save PostEx Settings to apply.`,
+                      });
+                    }}
+                    className={`text-left p-2.5 rounded-xs border transition-colors cursor-pointer ${
+                      postExPickupCode === addr.addressCode
+                        ? 'bg-[#3A1042]/10 border-[#3A1042]'
+                        : 'bg-white border-[#E5D9C5] hover:border-[#3A1042]'
+                    }`}
+                  >
+                    <div className="font-bold text-[#3A1042]">
+                      Code: {addr.addressCode} • {addr.cityName}
+                    </div>
+                    <div className="text-[11px] text-[#161F33]/80 mt-0.5">{addr.address}</div>
+                    {addr.contactPersonName && (
+                      <div className="text-[10px] text-[#161F33]/60 mt-0.5">
+                        {addr.contactPersonName} {addr.phone1 ? `• ${addr.phone1}` : ''}
+                      </div>
+                    )}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
+          <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+            <button
+              type="button"
+              disabled={loadingPostExAddresses || savingPostEx}
+              onClick={async () => {
+                setPostExFeedback(null);
+                setLoadingPostExAddresses(true);
+                try {
+                  if (postExTokenInput.trim()) {
+                    const saved = await api.updatePostExConfig({
+                      api_token: postExTokenInput.trim(),
+                      pickup_address_code: postExPickupCode.trim(),
+                      pickup_address: postExPickupAddress.trim(),
+                      store_address_code: postExStoreCode.trim(),
+                      default_order_type: postExOrderType,
+                    });
+                    setPostExConfig(saved.config);
+                    setPostExTokenInput('');
+                  }
+                  const res = await api.getPostExPickupAddresses();
+                  setPostExAddresses(res.addresses || []);
+                  setPostExFeedback({
+                    type: 'success',
+                    text:
+                      res.addresses?.length > 0
+                        ? `PostEx connection verified! Loaded ${res.addresses.length} pickup address(es).`
+                        : 'PostEx connection verified! No pickup addresses returned (PostEx will use your default account address).',
+                  });
+                } catch (err: any) {
+                  setPostExFeedback({
+                    type: 'error',
+                    text: err?.message || 'Failed to connect to PostEx API.',
+                  });
+                } finally {
+                  setLoadingPostExAddresses(false);
+                }
+              }}
+              className="px-4 py-2.5 bg-white hover:bg-[#FAF6F0] text-[#3A1042] border border-[#3A1042]/40 rounded-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+            >
+              <RefreshCw
+                className={`w-3.5 h-3.5 ${loadingPostExAddresses ? 'animate-spin' : ''}`}
+              />
+              <span>
+                {loadingPostExAddresses
+                  ? 'Testing Connection...'
+                  : 'Test Connection & Load Pickup Addresses'}
+              </span>
+            </button>
+
+            <button
+              type="submit"
+              disabled={savingPostEx}
+              className="px-6 py-2.5 bg-[#3A1042] hover:bg-[#8C2D56] text-white text-xs font-semibold uppercase tracking-[0.14em] rounded-xs inline-flex items-center gap-2 cursor-pointer shadow-sm disabled:opacity-50"
+            >
+              <Save className="w-4 h-4" />
+              <span>{savingPostEx ? 'Saving...' : 'Save PostEx Settings'}</span>
+            </button>
+          </div>
+        </form>
+      </div>
+
+      {/* 6. Admin Security & Change Password Section */}
       <div className="bg-white border border-[#E5D9C5] rounded-xs p-6 space-y-4 text-xs">
         <h3 className="font-serif-editorial text-2xl font-bold text-[#161F33] border-b border-[#E5D9C5] pb-2 flex items-center gap-2">
           <KeyRound className="w-5 h-5 text-[#B8862D]" />
-          <span>5. Admin Password &amp; Security</span>
+          <span>6. Admin Password &amp; Security</span>
         </h3>
 
         {passwordFeedback && (

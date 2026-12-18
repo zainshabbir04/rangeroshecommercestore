@@ -8,6 +8,11 @@ import {
   ProductReview,
   ReviewSummary,
   ReviewStatus,
+  PostExConfig,
+  PostExOrderType,
+  PostExPickupAddress,
+  PostExOperationalCity,
+  PostExTrackingResult,
 } from '../types';
 import { fallbackStore } from './fallbackStore';
 import { compressImageToDataUrl, saveFileToMediaStore } from './mediaStorage';
@@ -964,7 +969,155 @@ export const api = {
     emitStoreSync();
     return res;
   },
+
+  // PostEx Courier Integration (Admin-only)
+  getPostExConfig: () =>
+    request<{ persisted?: boolean; config: PostExConfig }>('/api/admin/postex/config'),
+
+  updatePostExConfig: (payload: {
+    api_token?: string;
+    clear_token?: boolean;
+    pickup_address_code?: string;
+    pickup_address?: string;
+    store_address_code?: string;
+    default_order_type?: PostExOrderType;
+  }) =>
+    request<{ persisted?: boolean; config: PostExConfig }>('/api/admin/postex/config', {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    }),
+
+  getPostExPickupAddresses: (cityName?: string) => {
+    const qs = cityName ? `?cityName=${encodeURIComponent(cityName)}` : '';
+    return request<{ addresses: PostExPickupAddress[] }>(
+      `/api/admin/postex/pickup-addresses${qs}`
+    );
+  },
+
+  getPostExCities: (type?: 'Pickup' | 'Delivery') => {
+    const qs = type ? `?type=${encodeURIComponent(type)}` : '';
+    return request<{ cities: PostExOperationalCity[] }>(`/api/admin/postex/cities${qs}`);
+  },
+
+  bookOrderOnPostEx: (
+    orderId: number,
+    payload?: {
+      order_type?: PostExOrderType;
+      city_name?: string;
+      delivery_address?: string;
+      invoice_payment?: number;
+      invoice_division?: number;
+      pickup_address_code?: string;
+      store_address_code?: string;
+      transaction_notes?: string;
+      order_detail?: string;
+    }
+  ) =>
+    request<{
+      persisted?: boolean;
+      postex: { trackingNumber: string; orderStatus: string; orderDate: string; statusMessage: string };
+      order: Order;
+    }>(`/api/admin/orders/${orderId}/postex/book`, {
+      method: 'POST',
+      body: JSON.stringify(payload || {}),
+    }),
+
+  cancelOrderOnPostEx: (orderId: number) =>
+    request<{ persisted?: boolean; cancelled: boolean; message: string; order: Order }>(
+      `/api/admin/orders/${orderId}/postex/cancel`,
+      {
+        method: 'POST',
+        body: JSON.stringify({}),
+      }
+    ),
+
+  trackOrderOnPostEx: (orderId: number) =>
+    request<{ tracking: PostExTrackingResult; order: Order }>(
+      `/api/admin/orders/${orderId}/postex/track`
+    ),
+
+  downloadPostExAirwayBillPdf: async (trackingNumbers: string[]) => {
+    const clean = trackingNumbers.map((s) => s.trim()).filter(Boolean);
+    if (clean.length === 0) throw new Error('Select at least one PostEx tracking number.');
+    if (clean.length > 10) {
+      throw new Error('PostEx Airway Bill PDF supports at most 10 tracking numbers at a time.');
+    }
+    const url = `/api/admin/postex/airway-bill?trackingNumbers=${encodeURIComponent(clean.join(','))}`;
+    const filename =
+      clean.length === 1
+        ? `postex-awb-${clean[0].replace(/[^a-zA-Z0-9_-]/g, '')}.pdf`
+        : `postex-awb-${clean.length}-orders.pdf`;
+    await fetchAndOpenPdf(url, { method: 'GET' }, filename);
+  },
+
+  downloadPostExLoadSheetPdf: async (trackingNumbers: string[], pickupAddress?: string) => {
+    const clean = trackingNumbers.map((s) => s.trim()).filter(Boolean);
+    if (clean.length === 0) throw new Error('Select at least one booked PostEx order.');
+    const dateTag = new Date().toISOString().slice(0, 10);
+    await fetchAndOpenPdf(
+      '/api/admin/postex/load-sheet',
+      {
+        method: 'POST',
+        body: JSON.stringify({
+          trackingNumbers: clean,
+          ...(pickupAddress ? { pickupAddress } : {}),
+        }),
+      },
+      `postex-load-sheet-${dateTag}.pdf`
+    );
+  },
 };
+
+async function fetchAndOpenPdf(
+  url: string,
+  options: RequestInit,
+  filename: string
+): Promise<void> {
+  const token = getAdminToken();
+  const headers: Record<string, string> = {
+    ...(options.headers as Record<string, string>),
+  };
+  if (options.body && !headers['Content-Type']) {
+    headers['Content-Type'] = 'application/json';
+  }
+  if (token) {
+    headers['Authorization'] = `Bearer ${token}`;
+  }
+
+  let res = await fetch(url, {
+    ...options,
+    credentials: 'include',
+    headers,
+  });
+
+  let ct = res.headers.get('content-type') || '';
+  if (!ct.includes('application/pdf') && !ct.includes('application/json') && url.startsWith('/api/')) {
+    const cloudRes = await fetch(`${CLOUD_API_ORIGIN}${url}`, {
+      ...options,
+      credentials: 'include',
+      headers,
+    });
+    res = cloudRes;
+    ct = cloudRes.headers.get('content-type') || '';
+  }
+
+  if (!res.ok || ct.includes('application/json')) {
+    const errData = await res.json().catch(() => ({}));
+    throw new Error(errData.error || `PDF download failed (HTTP ${res.status})`);
+  }
+
+  const blob = await res.blob();
+  const blobUrl = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = blobUrl;
+  link.download = filename;
+  link.target = '_blank';
+  link.rel = 'noopener noreferrer';
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  setTimeout(() => URL.revokeObjectURL(blobUrl), 60_000);
+}
 
 export function formatPrice(amount: number, _currency?: string): string {
   return formatUnifiedPrice(amount);

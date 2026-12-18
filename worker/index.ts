@@ -16,6 +16,7 @@ import {
   adjustProductStockInD1,
   updateOrderStatusInD1,
   softDeleteOrderInD1,
+  saveOrderPostExFieldsInD1,
   checkAdminRateLimit,
   recordAdminAuthFailure,
   clearAdminRateLimit,
@@ -23,11 +24,23 @@ import {
   clearAdminSessionCookie,
   extractAdminSessionCookie,
 } from './db';
+import {
+  PostExApiError,
+  PostExOrderType,
+  getPostExOperationalCities,
+  getPostExPickupAddresses,
+  createPostExOrder,
+  cancelPostExOrder,
+  trackPostExOrder,
+  getPostExAirwayBillPdf,
+  generatePostExLoadSheetPdf,
+} from './postex';
 
 export interface Env {
   DB?: any; // Optional Cloudflare D1Database binding (`[[d1_databases]] binding = "DB"`)
   ASSETS?: { fetch: (req: Request) => Promise<Response> };
   JWT_SECRET?: string;
+  POSTEX_API_TOKEN?: string;
   NEXT_PUBLIC_META_PIXEL_ID?: string;
   NEXT_PUBLIC_FACEBOOK_PIXEL_ID?: string;
   VITE_META_PIXEL_ID?: string;
@@ -551,6 +564,14 @@ const memoryState: {
   transactions: any[];
   reviews: Record<string, any[]>;
   admin_auth: { email: string; password: string };
+  postex_config: {
+    api_token: string;
+    pickup_address_code: string;
+    pickup_address: string;
+    store_address_code: string;
+    default_order_type: PostExOrderType;
+    updated_at: string;
+  };
 } = {
   settings: { ...DEFAULT_SETTINGS },
   products: SEED_PRODUCTS.map((p, idx) => ({
@@ -564,7 +585,38 @@ const memoryState: {
     email: 'rangerosh.official@gmail.com',
     password: 'RangeRosh@Admin2026',
   },
+  postex_config: {
+    api_token: '',
+    pickup_address_code: '',
+    pickup_address: '',
+    store_address_code: '',
+    default_order_type: 'Normal',
+    updated_at: '',
+  },
 };
+
+function resolvePostExToken(env: Env): { token: string; source: 'env' | 'db' | 'none' } {
+  const envTok = String(env.POSTEX_API_TOKEN || '').trim();
+  if (envTok) return { token: envTok, source: 'env' };
+  const dbTok = String(memoryState.postex_config.api_token || '').trim();
+  if (dbTok) return { token: dbTok, source: 'db' };
+  return { token: '', source: 'none' };
+}
+
+function toSafePostExConfig(env: Env) {
+  const { token, source } = resolvePostExToken(env);
+  const preview = token.length >= 6 ? `••••••${token.slice(-4)}` : token ? '••••••' : '';
+  return {
+    has_token: Boolean(token),
+    token_preview: preview,
+    token_source: source,
+    pickup_address_code: memoryState.postex_config.pickup_address_code || '',
+    pickup_address: memoryState.postex_config.pickup_address || '',
+    store_address_code: memoryState.postex_config.store_address_code || '',
+    default_order_type: memoryState.postex_config.default_order_type || 'Normal',
+    updated_at: memoryState.postex_config.updated_at || '',
+  };
+}
 
 let d1Initialized = false;
 
@@ -906,7 +958,9 @@ async function hydrateAppStateFromD1(db: any): Promise<void> {
   await migrateLegacyProductsToNormalizedD1(db, memoryState.products);
   try {
     const [rowsRes, normalizedProducts, normalizedTransactions] = await Promise.all([
-      db.prepare("SELECT key, value FROM app_state WHERE key IN ('settings', 'admin_auth')").all(),
+      db
+        .prepare("SELECT key, value FROM app_state WHERE key IN ('settings', 'admin_auth', 'postex_config')")
+        .all(),
       loadAllProductsFromD1(db),
       loadInventoryTransactionsFromD1(db, 200),
     ]);
@@ -918,6 +972,11 @@ async function hydrateAppStateFromD1(db: any): Promise<void> {
           memoryState.settings = { ...DEFAULT_SETTINGS, ...parsed };
         } else if (row.key === 'admin_auth' && parsed && typeof parsed === 'object') {
           memoryState.admin_auth = parsed;
+        } else if (row.key === 'postex_config' && parsed && typeof parsed === 'object') {
+          memoryState.postex_config = {
+            ...memoryState.postex_config,
+            ...parsed,
+          };
         }
       } catch {
         // skip corrupted entry
@@ -3371,6 +3430,365 @@ export default {
             persisted: Boolean(env.DB),
             settings: memoryState.settings,
           });
+        }
+
+        // 12. PostEx Courier Integration (Admin-Only — Token never exposed to public storefront)
+        if (pathname === '/api/admin/postex/config' && method === 'GET') {
+          return jsonResponse({
+            persisted: Boolean(env.DB),
+            config: toSafePostExConfig(env),
+          });
+        }
+
+        if (pathname === '/api/admin/postex/config' && method === 'PUT') {
+          const incomingToken =
+            typeof body?.api_token === 'string' ? body.api_token.trim() : undefined;
+          const clearToken = body?.clear_token === true;
+          const nextOrderType: PostExOrderType = ['Normal', 'Reverse', 'Replacement'].includes(
+            String(body?.default_order_type || '')
+          )
+            ? (String(body.default_order_type) as PostExOrderType)
+            : memoryState.postex_config.default_order_type || 'Normal';
+
+          memoryState.postex_config = {
+            api_token: clearToken
+              ? ''
+              : incomingToken
+                ? incomingToken
+                : memoryState.postex_config.api_token,
+            pickup_address_code:
+              body?.pickup_address_code !== undefined
+                ? String(body.pickup_address_code || '').trim()
+                : memoryState.postex_config.pickup_address_code,
+            pickup_address:
+              body?.pickup_address !== undefined
+                ? String(body.pickup_address || '').trim()
+                : memoryState.postex_config.pickup_address,
+            store_address_code:
+              body?.store_address_code !== undefined
+                ? String(body.store_address_code || '').trim()
+                : memoryState.postex_config.store_address_code,
+            default_order_type: nextOrderType,
+            updated_at: new Date().toISOString(),
+          };
+          await saveAppStateToD1(env.DB, 'postex_config', memoryState.postex_config);
+          return jsonResponse({
+            persisted: Boolean(env.DB),
+            config: toSafePostExConfig(env),
+          });
+        }
+
+        if (pathname === '/api/admin/postex/pickup-addresses' && method === 'GET') {
+          try {
+            const { token } = resolvePostExToken(env);
+            const cityName = urlObj.searchParams.get('cityName') || undefined;
+            const addresses = await getPostExPickupAddresses(token, cityName);
+            return jsonResponse({ addresses });
+          } catch (err: any) {
+            const status = err instanceof PostExApiError ? err.status : 502;
+            return jsonResponse({ error: err?.message || 'Failed to fetch PostEx pickup addresses.' }, status);
+          }
+        }
+
+        if (pathname === '/api/admin/postex/cities' && method === 'GET') {
+          try {
+            const { token } = resolvePostExToken(env);
+            const rawType = urlObj.searchParams.get('type');
+            const cityType =
+              rawType === 'Pickup' || rawType === 'Delivery' ? rawType : undefined;
+            const cities = await getPostExOperationalCities(token, cityType);
+            return jsonResponse({ cities });
+          } catch (err: any) {
+            const status = err instanceof PostExApiError ? err.status : 502;
+            return jsonResponse({ error: err?.message || 'Failed to fetch PostEx cities.' }, status);
+          }
+        }
+
+        const postExBookMatch = pathname.match(/^\/api\/admin\/orders\/(\d+)\/postex\/book$/);
+        if (postExBookMatch && method === 'POST') {
+          await loadOrdersFromD1IfAvailable(env.DB);
+          const id = Number(postExBookMatch[1]);
+          const idx = memoryState.orders.findIndex((o) => o.id === id && !o.deleted_at);
+          if (idx === -1) return jsonResponse({ error: 'Order not found.' }, 404);
+          const order = memoryState.orders[idx];
+
+          if (order.status === 'Cancelled') {
+            return jsonResponse(
+              { error: 'Cannot book a cancelled order on PostEx.' },
+              400
+            );
+          }
+          if (order.postex_tracking_number && order.postex_status !== 'Cancelled') {
+            return jsonResponse(
+              {
+                error: `Order #${order.order_number} is already booked on PostEx (${order.postex_tracking_number}). Cancel it first if you need to re-book.`,
+              },
+              409
+            );
+          }
+
+          try {
+            const { token } = resolvePostExToken(env);
+            const itemsList = order.items || [];
+            const totalPieces = Math.max(
+              1,
+              itemsList.reduce((sum: number, it: any) => sum + Number(it.quantity || 1), 0)
+            );
+            const orderDetail =
+              typeof body?.order_detail === 'string' && body.order_detail.trim()
+                ? body.order_detail.trim()
+                : itemsList
+                    .map(
+                      (it: any) =>
+                        `${it.quantity || 1}x ${it.product_name}${it.selected_size ? ` (${it.selected_size})` : ''}${it.product_sku ? ` [${it.product_sku}]` : ''}`
+                    )
+                    .join(', ');
+
+            const orderType: PostExOrderType = ['Normal', 'Reverse', 'Replacement'].includes(
+              String(body?.order_type || '')
+            )
+              ? (String(body.order_type) as PostExOrderType)
+              : memoryState.postex_config.default_order_type || 'Normal';
+
+            const invoicePayment =
+              body?.invoice_payment !== undefined && body?.invoice_payment !== ''
+                ? Number(body.invoice_payment)
+                : Number(order.total_amount || 0);
+
+            const deliveryAddress =
+              typeof body?.delivery_address === 'string' && body.delivery_address.trim()
+                ? body.delivery_address.trim()
+                : String(order.shipping_address || '').trim();
+
+            const cityName =
+              typeof body?.city_name === 'string' && body.city_name.trim()
+                ? body.city_name.trim()
+                : String(order.city || '').trim();
+
+            const invoiceDivision = Math.max(
+              1,
+              Math.floor(Number(body?.invoice_division || 1))
+            );
+            const pickupAddressCode =
+              typeof body?.pickup_address_code === 'string' && body.pickup_address_code.trim()
+                ? body.pickup_address_code.trim()
+                : memoryState.postex_config.pickup_address_code || undefined;
+            const storeAddressCode =
+              typeof body?.store_address_code === 'string' && body.store_address_code.trim()
+                ? body.store_address_code.trim()
+                : memoryState.postex_config.store_address_code || undefined;
+
+            const booked = await createPostExOrder(token, {
+              orderRefNumber: order.order_number,
+              invoicePayment,
+              orderDetail,
+              customerName: order.customer_name,
+              customerPhone: order.customer_phone,
+              deliveryAddress,
+              transactionNotes:
+                typeof body?.transaction_notes === 'string'
+                  ? body.transaction_notes.trim()
+                  : order.order_notes || '',
+              cityName,
+              invoiceDivision,
+              items: totalPieces,
+              pickupAddressCode,
+              storeAddressCode,
+              orderType,
+            });
+
+            const postexFields = {
+              postex_tracking_number: booked.trackingNumber,
+              postex_status: booked.orderStatus || 'UnBooked',
+              postex_booked_at: booked.orderDate || new Date().toISOString(),
+              postex_order_type: orderType,
+              postex_cancelled_at: null,
+            };
+
+            if (env.DB) {
+              await saveOrderPostExFieldsInD1(env.DB, order.id, postexFields);
+            }
+
+            const updatedOrder = {
+              ...order,
+              ...postexFields,
+              updated_at: new Date().toISOString().replace('T', ' ').slice(0, 19),
+            };
+            memoryState.orders[idx] = {
+              ...updatedOrder,
+              ...buildOrderWhatsAppLinks(updatedOrder, updatedOrder.items || []),
+            };
+
+            return jsonResponse({
+              persisted: Boolean(env.DB),
+              postex: booked,
+              order: memoryState.orders[idx],
+            });
+          } catch (err: any) {
+            const status = err instanceof PostExApiError ? err.status : 502;
+            return jsonResponse(
+              { error: err?.message || 'Failed to book order on PostEx.' },
+              status
+            );
+          }
+        }
+
+        const postExCancelMatch = pathname.match(/^\/api\/admin\/orders\/(\d+)\/postex\/cancel$/);
+        if (postExCancelMatch && method === 'POST') {
+          await loadOrdersFromD1IfAvailable(env.DB);
+          const id = Number(postExCancelMatch[1]);
+          const idx = memoryState.orders.findIndex((o) => o.id === id && !o.deleted_at);
+          if (idx === -1) return jsonResponse({ error: 'Order not found.' }, 404);
+          const order = memoryState.orders[idx];
+
+          if (!order.postex_tracking_number) {
+            return jsonResponse(
+              { error: 'This order does not have a PostEx tracking number.' },
+              400
+            );
+          }
+
+          try {
+            const { token } = resolvePostExToken(env);
+            const cancelled = await cancelPostExOrder(token, order.postex_tracking_number);
+            const postexFields = {
+              postex_tracking_number: order.postex_tracking_number,
+              postex_status: 'Cancelled',
+              postex_booked_at: order.postex_booked_at || null,
+              postex_order_type: order.postex_order_type || null,
+              postex_cancelled_at: new Date().toISOString(),
+            };
+            if (env.DB) {
+              await saveOrderPostExFieldsInD1(env.DB, order.id, postexFields);
+            }
+            const updatedOrder = {
+              ...order,
+              ...postexFields,
+              updated_at: new Date().toISOString().replace('T', ' ').slice(0, 19),
+            };
+            memoryState.orders[idx] = {
+              ...updatedOrder,
+              ...buildOrderWhatsAppLinks(updatedOrder, updatedOrder.items || []),
+            };
+            return jsonResponse({
+              persisted: Boolean(env.DB),
+              cancelled: true,
+              message: cancelled.statusMessage,
+              order: memoryState.orders[idx],
+            });
+          } catch (err: any) {
+            const status = err instanceof PostExApiError ? err.status : 502;
+            return jsonResponse(
+              { error: err?.message || 'Failed to cancel order on PostEx.' },
+              status
+            );
+          }
+        }
+
+        const postExTrackMatch = pathname.match(/^\/api\/admin\/orders\/(\d+)\/postex\/track$/);
+        if (postExTrackMatch && method === 'GET') {
+          await loadOrdersFromD1IfAvailable(env.DB);
+          const id = Number(postExTrackMatch[1]);
+          const idx = memoryState.orders.findIndex((o) => o.id === id && !o.deleted_at);
+          if (idx === -1) return jsonResponse({ error: 'Order not found.' }, 404);
+          const order = memoryState.orders[idx];
+
+          if (!order.postex_tracking_number) {
+            return jsonResponse(
+              { error: 'This order has not been booked on PostEx yet.' },
+              400
+            );
+          }
+
+          try {
+            const { token } = resolvePostExToken(env);
+            const tracking = await trackPostExOrder(token, order.postex_tracking_number);
+            if (tracking.transactionStatus && tracking.transactionStatus !== order.postex_status) {
+              const postexFields = {
+                postex_tracking_number: order.postex_tracking_number,
+                postex_status: tracking.transactionStatus,
+                postex_booked_at: order.postex_booked_at || null,
+                postex_order_type: order.postex_order_type || null,
+                postex_cancelled_at: order.postex_cancelled_at || null,
+              };
+              if (env.DB) {
+                await saveOrderPostExFieldsInD1(env.DB, order.id, postexFields);
+              }
+              memoryState.orders[idx] = {
+                ...order,
+                ...postexFields,
+              };
+            }
+            return jsonResponse({
+              tracking,
+              order: memoryState.orders[idx],
+            });
+          } catch (err: any) {
+            const status = err instanceof PostExApiError ? err.status : 502;
+            return jsonResponse(
+              { error: err?.message || 'Failed to track PostEx order.' },
+              status
+            );
+          }
+        }
+
+        if (pathname === '/api/admin/postex/airway-bill' && method === 'GET') {
+          try {
+            const { token } = resolvePostExToken(env);
+            const raw = String(urlObj.searchParams.get('trackingNumbers') || '');
+            const trackingNumbers = raw
+              .split(',')
+              .map((s) => s.trim())
+              .filter(Boolean);
+            const pdf = await getPostExAirwayBillPdf(token, trackingNumbers);
+            const filename =
+              trackingNumbers.length === 1
+                ? `postex-awb-${trackingNumbers[0].replace(/[^a-zA-Z0-9_-]/g, '')}.pdf`
+                : `postex-awb-${trackingNumbers.length}-orders.pdf`;
+            return new Response(pdf.bytes, {
+              status: 200,
+              headers: {
+                ...buildCorsHeaders(request),
+                'Content-Type': 'application/pdf',
+                'Content-Disposition': `inline; filename="${filename}"`,
+              },
+            });
+          } catch (err: any) {
+            const status = err instanceof PostExApiError ? err.status : 502;
+            return jsonResponse(
+              { error: err?.message || 'Failed to generate PostEx Airway Bill PDF.' },
+              status
+            );
+          }
+        }
+
+        if (pathname === '/api/admin/postex/load-sheet' && method === 'POST') {
+          try {
+            const { token } = resolvePostExToken(env);
+            const trackingNumbers = Array.isArray(body?.trackingNumbers)
+              ? body.trackingNumbers.map((s: any) => String(s || '').trim()).filter(Boolean)
+              : [];
+            const pickupAddress =
+              typeof body?.pickupAddress === 'string' && body.pickupAddress.trim()
+                ? body.pickupAddress.trim()
+                : memoryState.postex_config.pickup_address || undefined;
+            const pdf = await generatePostExLoadSheetPdf(token, trackingNumbers, pickupAddress);
+            const dateTag = new Date().toISOString().slice(0, 10);
+            return new Response(pdf.bytes, {
+              status: 200,
+              headers: {
+                ...buildCorsHeaders(request),
+                'Content-Type': 'application/pdf',
+                'Content-Disposition': `inline; filename="postex-load-sheet-${dateTag}.pdf"`,
+              },
+            });
+          } catch (err: any) {
+            const status = err instanceof PostExApiError ? err.status : 502;
+            return jsonResponse(
+              { error: err?.message || 'Failed to generate PostEx Load Sheet PDF.' },
+              status
+            );
+          }
         }
       }
 
