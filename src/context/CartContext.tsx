@@ -3,7 +3,7 @@ import { CartItem, Product } from '../types';
 import { useStore } from './StoreContext';
 import { trackMetaEvent } from '../lib/trackMetaEvent';
 import { ttqTrack } from '../lib/tiktokPixel';
-import { getCanonicalProductName } from '../constants/store';
+import { getCanonicalProductName, getSizeShirtLength } from '../constants/store';
 import { getProductPricing } from '../utils/pricing';
 import {
   getClientMaxOrderQty,
@@ -78,6 +78,7 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
             variant_id: variant?.id ?? item.variant_id,
             variant_sku: variant?.variant_sku ?? item.variant_sku,
             name: getCanonicalProductName(liveProd),
+            shirt_length: getSizeShirtLength(item.selected_size, liveProd.size_shirt_lengths),
             unit_price: salePrice,
             regular_price: originalPrice,
             max_available: sizeAvail,
@@ -152,6 +153,7 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
           variant_id: variant?.id ?? updated[existingIndex].variant_id,
           variant_sku: variant?.variant_sku ?? updated[existingIndex].variant_sku,
           name: canonicalName,
+          shirt_length: getSizeShirtLength(sizeVal, product.size_shirt_lengths),
           quantity: updated[existingIndex].quantity + quantity,
           max_available: maxForSize,
           unit_price: salePrice,
@@ -176,6 +178,7 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
           regular_price: originalPrice,
           selected_size: sizeVal,
           selected_color: colorVal,
+          shirt_length: getSizeShirtLength(sizeVal, product.size_shirt_lengths),
           quantity,
           max_available: maxForSize,
         },

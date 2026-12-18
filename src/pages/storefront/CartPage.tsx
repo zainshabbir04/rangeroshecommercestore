@@ -140,8 +140,8 @@ export const CartPage: React.FC = () => {
                 {item.selected_size && (
                   <p className="text-xs text-[#8C2D56] font-medium">
                     <strong>Size:</strong> {item.selected_size}
-                    {getSizeShirtLength(item.selected_size)
-                      ? ` • Shirt Length: ${getSizeShirtLength(item.selected_size)}`
+                    {(item.shirt_length || getSizeShirtLength(item.selected_size))
+                      ? ` • Shirt Length: ${item.shirt_length || getSizeShirtLength(item.selected_size)}`
                       : ''}
                   </p>
                 )}

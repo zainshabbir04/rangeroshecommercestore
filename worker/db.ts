@@ -1,6 +1,7 @@
 import {
   getCanonicalProductName,
   getDescriptiveGalleryAlt,
+  normalizeSizeShirtLengths,
   STANDARD_FIT,
 } from '../src/constants/store';
 
@@ -138,6 +139,7 @@ export async function ensureNormalizedD1Schema(db: D1DatabaseLike): Promise<void
       is_published INTEGER NOT NULL DEFAULT 1,
       sort_order INTEGER NOT NULL DEFAULT 0,
       low_stock_threshold INTEGER NOT NULL DEFAULT 5,
+      shirt_lengths_json TEXT DEFAULT NULL,
       created_at TEXT NOT NULL DEFAULT (datetime('now')),
       updated_at TEXT NOT NULL DEFAULT (datetime('now'))
     )`,
@@ -283,6 +285,7 @@ export async function ensureNormalizedD1Schema(db: D1DatabaseLike): Promise<void
     `ALTER TABLE orders ADD COLUMN postex_cancelled_at TEXT DEFAULT NULL`,
     `ALTER TABLE order_items ADD COLUMN variant_id INTEGER DEFAULT NULL`,
     `ALTER TABLE order_items ADD COLUMN variant_sku TEXT NOT NULL DEFAULT ''`,
+    `ALTER TABLE products ADD COLUMN shirt_lengths_json TEXT DEFAULT NULL`,
     `ALTER TABLE product_reviews ADD COLUMN photo_url TEXT DEFAULT NULL`,
     `ALTER TABLE product_reviews ADD COLUMN status TEXT NOT NULL DEFAULT 'pending'`,
   ];
@@ -653,6 +656,16 @@ export async function loadAllProductsFromD1(
     const resolvedColors =
       colors && colors.length > 0 ? colors : [String(row.color_name || 'Standard')];
     const stat = reviewStatsMap?.get(String(row.slug || '').toLowerCase());
+    let parsedShirtLengths: Record<string, unknown> | null = null;
+    if (row.shirt_lengths_json) {
+      try {
+        const parsed = JSON.parse(String(row.shirt_lengths_json));
+        if (parsed && typeof parsed === 'object') parsedShirtLengths = parsed;
+      } catch {
+        parsedShirtLengths = null;
+      }
+    }
+    const sizeShirtLengths = normalizeSizeShirtLengths(parsedShirtLengths);
 
     return {
       id: pid,
@@ -690,6 +703,7 @@ export async function loadAllProductsFromD1(
       variants,
       sizes: variants.length > 0 ? variants.map((v) => v.size_label) : [...STANDARD_SIZES],
       colors: resolvedColors,
+      size_shirt_lengths: sizeShirtLengths,
       inventory: {
         available_stock: totalAvail,
         reserved_stock: totalReserved,
@@ -777,6 +791,7 @@ export function toPublicProduct(adminProduct: any): any {
     variants: publicVariants,
     sizes: adminProduct.sizes,
     colors: adminProduct.colors,
+    size_shirt_lengths: normalizeSizeShirtLengths(adminProduct.size_shirt_lengths),
     inventory: {
       stock_status: productStatus,
       size_status: sizeStatus,
@@ -1584,6 +1599,8 @@ export async function createProductInD1(
       ? body.colors.map((c: any) => String(c).trim()).filter(Boolean)
       : [colorName];
   const threshold = Math.max(1, Number(body.low_stock_threshold) || 5);
+  const sizeShirtLengths = normalizeSizeShirtLengths(body.size_shirt_lengths);
+  const shirtLengthsJson = JSON.stringify(sizeShirtLengths);
   const nowIso = new Date().toISOString();
   const nowSql = nowIso.replace('T', ' ').slice(0, 19);
   const sortOrder = existing.length + 1;
@@ -1597,8 +1614,8 @@ export async function createProductInD1(
         embroidered_details, suit_stitching, outfit_architecture,
         wash_care, color_disclaimer, video_url,
         is_featured, is_new_arrival, is_published, sort_order,
-        low_stock_threshold, created_at, updated_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        low_stock_threshold, shirt_lengths_json, created_at, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
     )
     .bind(
       slug,
@@ -1625,6 +1642,7 @@ export async function createProductInD1(
       body.is_published === false ? 0 : 1,
       sortOrder,
       threshold,
+      shirtLengthsJson,
       nowIso,
       nowIso
     )
@@ -1730,6 +1748,11 @@ export async function updateProductInD1(
     body.low_stock_threshold !== undefined
       ? Math.max(1, Number(body.low_stock_threshold))
       : existing.inventory.low_stock_threshold;
+  const nextShirtLengths =
+    body.size_shirt_lengths !== undefined
+      ? normalizeSizeShirtLengths(body.size_shirt_lengths)
+      : normalizeSizeShirtLengths(existing.size_shirt_lengths);
+  const shirtLengthsJson = JSON.stringify(nextShirtLengths);
   const nowIso = new Date().toISOString();
   const nowSql = nowIso.replace('T', ' ').slice(0, 19);
 
@@ -1742,7 +1765,7 @@ export async function updateProductInD1(
         embroidered_details = ?, suit_stitching = ?, outfit_architecture = ?,
         wash_care = ?, color_disclaimer = ?, video_url = ?,
         is_featured = ?, is_new_arrival = ?, is_published = ?,
-        low_stock_threshold = ?, updated_at = ?
+        low_stock_threshold = ?, shirt_lengths_json = ?, updated_at = ?
        WHERE id = ?`
     )
     .bind(
@@ -1780,6 +1803,7 @@ export async function updateProductInD1(
           ? 1
           : 0,
       threshold,
+      shirtLengthsJson,
       nowIso,
       productId
     )

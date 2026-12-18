@@ -251,8 +251,8 @@ export const QuickViewModal: React.FC = () => {
                   {!isFullySoldOut && selectedSize ? (
                     <span className="text-[11px] font-bold text-[#3A1042]">
                       {selectedSize}
-                      {getSizeShirtLength(selectedSize)
-                        ? ` • Shirt Length ${getSizeShirtLength(selectedSize)}`
+                      {getSizeShirtLength(selectedSize, quickViewProduct.size_shirt_lengths)
+                        ? ` • Shirt Length ${getSizeShirtLength(selectedSize, quickViewProduct.size_shirt_lengths)}`
                         : ''}
                     </span>
                   ) : !isFullySoldOut && !selectedSize ? (
@@ -265,7 +265,7 @@ export const QuickViewModal: React.FC = () => {
                     const soldOut = isFullySoldOut || sizeStatus === 'sold_out';
                     const maxForSize = getClientMaxOrderQty(quickViewProduct, s);
                     const displayLabel = QUICK_SIZE_LABELS[s] || s;
-                    const shirtLen = getSizeShirtLength(s);
+                    const shirtLen = getSizeShirtLength(s, quickViewProduct.size_shirt_lengths);
                     return (
                       <button
                         key={s}

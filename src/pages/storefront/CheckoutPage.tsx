@@ -728,8 +728,8 @@ export const CheckoutPage: React.FC = () => {
                   </h3>
                   <p className="text-[11px] text-[#161F33]/70 truncate">
                     {item.selected_size}
-                    {getSizeShirtLength(item.selected_size)
-                      ? ` (Shirt Len: ${getSizeShirtLength(item.selected_size)})`
+                    {(item.shirt_length || getSizeShirtLength(item.selected_size))
+                      ? ` (Shirt Len: ${item.shirt_length || getSizeShirtLength(item.selected_size)})`
                       : ''}{' '}
                     • {item.selected_color}
                   </p>

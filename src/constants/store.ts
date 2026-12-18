@@ -56,8 +56,39 @@ export const SIZE_SHIRT_LENGTHS: Record<string, string> = {
   'Extra Large': '42.5"',
 };
 
-export function getSizeShirtLength(size?: string): string {
+export function normalizeShirtLengthValue(raw: unknown, fallback = ''): string {
+  const trimmed = String(raw ?? '').trim();
+  if (!trimmed) return fallback;
+  if (/^\d+(?:\.\d+)?$/.test(trimmed)) {
+    return `${trimmed}"`;
+  }
+  return trimmed.slice(0, 20);
+}
+
+export function normalizeSizeShirtLengths(
+  raw?: Record<string, unknown> | null
+): Record<string, string> {
+  const src = raw && typeof raw === 'object' ? raw : {};
+  return {
+    Small: normalizeShirtLengthValue(src.Small, SIZE_SHIRT_LENGTHS.Small),
+    Medium: normalizeShirtLengthValue(src.Medium, SIZE_SHIRT_LENGTHS.Medium),
+    Large: normalizeShirtLengthValue(src.Large, SIZE_SHIRT_LENGTHS.Large),
+    'Extra Large': normalizeShirtLengthValue(
+      src['Extra Large'],
+      SIZE_SHIRT_LENGTHS['Extra Large']
+    ),
+  };
+}
+
+export function getSizeShirtLength(
+  size?: string,
+  customLengths?: Record<string, string> | null
+): string {
   if (!size) return '';
+  const custom = customLengths && typeof customLengths === 'object' ? customLengths[size] : '';
+  if (custom && String(custom).trim()) {
+    return normalizeShirtLengthValue(custom, SIZE_SHIRT_LENGTHS[size] || '');
+  }
   return SIZE_SHIRT_LENGTHS[size] || '';
 }
 

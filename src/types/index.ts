@@ -80,6 +80,7 @@ export interface Product {
   variants: ProductVariant[];
   sizes: string[];
   colors: string[];
+  size_shirt_lengths?: Record<string, string>;
   inventory: ProductInventory;
   created_at: string;
   updated_at: string;
@@ -129,6 +130,7 @@ export interface CartItem {
   regular_price: number;
   selected_size: string;
   selected_color: string;
+  shirt_length?: string;
   quantity: number;
   max_available: number;
 }

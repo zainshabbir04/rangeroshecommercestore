@@ -160,7 +160,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, index = 0 }) 
               {STANDARD_SIZES.map((sz) => {
                 const soldOut = isOutOfStock || !isSizeInStock(product, sz);
                 const shortLabel = SIZE_SHORT_LABELS[sz] || sz;
-                const shirtLen = getSizeShirtLength(sz);
+                const shirtLen = getSizeShirtLength(sz, product.size_shirt_lengths);
                 return (
                   <button
                     key={sz}

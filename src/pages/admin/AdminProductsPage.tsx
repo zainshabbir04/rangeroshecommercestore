@@ -22,6 +22,7 @@ import {
 } from 'lucide-react';
 import { Product, STANDARD_SIZES } from '../../types';
 import { api, formatPrice } from '../../services/api';
+import { SIZE_SHIRT_LENGTHS, normalizeSizeShirtLengths } from '../../constants/store';
 import { UniversalVideoPlayer } from '../../components/common/UniversalVideoPlayer';
 
 interface ProductFormState {
@@ -50,6 +51,7 @@ interface ProductFormState {
   available_stock: string;
   low_stock_threshold: string;
   size_stock: Record<string, number>;
+  size_shirt_lengths: Record<string, string>;
   images: string[];
   sizes_input: string;
   colors_input: string;
@@ -85,6 +87,9 @@ const EMPTY_FORM: ProductFormState = {
     Medium: 3,
     Large: 3,
     'Extra Large': 3,
+  },
+  size_shirt_lengths: {
+    ...SIZE_SHIRT_LENGTHS,
   },
   images: [],
   sizes_input: 'Small, Medium, Large, Extra Large',
@@ -256,6 +261,7 @@ export const AdminProductsPage: React.FC = () => {
       available_stock: String(totalFromSizes),
       low_stock_threshold: String(prod.inventory.low_stock_threshold),
       size_stock: resolvedSizeStock,
+      size_shirt_lengths: normalizeSizeShirtLengths(prod.size_shirt_lengths),
       images: prod.images.map((i) => i.image_url),
       sizes_input: STANDARD_SIZES.join(', '),
       colors_input: prod.colors.join('\n'),
@@ -278,6 +284,16 @@ export const AdminProductsPage: React.FC = () => {
         available_stock: String(total),
       };
     });
+  };
+
+  const updateFormSizeShirtLength = (size: string, nextVal: string) => {
+    setForm((prev) => ({
+      ...prev,
+      size_shirt_lengths: {
+        ...prev.size_shirt_lengths,
+        [size]: nextVal,
+      },
+    }));
   };
 
   const handleQuickTableSizeDelta = async (
@@ -412,6 +428,7 @@ export const AdminProductsPage: React.FC = () => {
         available_stock: Object.values(form.size_stock).reduce((s, n) => s + n, 0),
         low_stock_threshold: Number(form.low_stock_threshold),
         size_stock: form.size_stock,
+        size_shirt_lengths: normalizeSizeShirtLengths(form.size_shirt_lengths),
         images: form.images,
         sizes: sizes.length > 0 ? sizes : [...STANDARD_SIZES],
         colors: colors.length > 0 ? colors : [form.color_name.trim()].filter(Boolean),
@@ -1156,10 +1173,10 @@ export const AdminProductsPage: React.FC = () => {
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
                     <span className="text-xs font-extrabold uppercase tracking-wider text-[#3A1042] block">
-                      Sizes & Stock Quantities (Small, Medium, Large, Extra Large)
+                      Sizes, Stock &amp; Shirt Lengths (Small, Medium, Large, Extra Large)
                     </span>
                     <span className="text-[11px] text-[#161F33]/70">
-                      Use the + and - buttons or enter an exact number for each size
+                      Set stock units and custom shirt length (shown on S / M / L / XL buttons) for each size
                     </span>
                   </div>
                   <span className="px-3 py-1 rounded-full bg-[#3A1042] text-[#F7E3B5] text-xs font-bold">
@@ -1212,6 +1229,18 @@ export const AdminProductsPage: React.FC = () => {
                           >
                             <Plus className="w-3.5 h-3.5" />
                           </button>
+                        </div>
+                        <div className="pt-2 border-t border-[#E5D9C5]/70 space-y-1">
+                          <label className="block text-[10px] font-bold uppercase tracking-wider text-[#8C2D56]">
+                            Shirt Length
+                          </label>
+                          <input
+                            type="text"
+                            value={form.size_shirt_lengths[sz] ?? SIZE_SHIRT_LENGTHS[sz] ?? ''}
+                            onChange={(e) => updateFormSizeShirtLength(sz, e.target.value)}
+                            placeholder={SIZE_SHIRT_LENGTHS[sz] || '40"'}
+                            className="w-full px-2 py-1.5 text-center font-mono text-xs font-bold bg-[#FAF6F0] border border-[#E5D9C5] rounded focus:outline-none focus:border-[#3A1042]"
+                          />
                         </div>
                       </div>
                     );

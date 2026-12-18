@@ -603,8 +603,8 @@ export const ProductDetailPage: React.FC = () => {
                   ) : selectedSize ? (
                     <span className="px-2.5 py-0.5 rounded-full bg-[#3A1042] text-[#F7E3B5] text-[11px] font-bold">
                       {selectedSize}
-                      {getSizeShirtLength(selectedSize)
-                        ? ` • Shirt Length ${getSizeShirtLength(selectedSize)}`
+                      {getSizeShirtLength(selectedSize, product.size_shirt_lengths)
+                        ? ` • Shirt Length ${getSizeShirtLength(selectedSize, product.size_shirt_lengths)}`
                         : ''}
                     </span>
                   ) : (
@@ -629,7 +629,7 @@ export const ProductDetailPage: React.FC = () => {
                   const maxForThisSize = getClientMaxOrderQty(product, size);
                   const isSelected = !isProductFullySoldOut && selectedSize === size;
                   const displayLabel = SIZE_BUTTON_LABELS[size] || size;
-                  const shirtLen = getSizeShirtLength(size);
+                  const shirtLen = getSizeShirtLength(size, product.size_shirt_lengths);
                   return (
                     <button
                       key={size}
