@@ -107,6 +107,14 @@ export const StorefrontLayout: React.FC = () => {
   );
 
   useEffect(() => {
+    setSearchOpen(false);
+    setMobileMenuOpen(false);
+    if (normalizedPath !== '/checkout') {
+      window.scrollTo({ top: 0, behavior: 'auto' });
+    }
+  }, [normalizedPath]);
+
+  useEffect(() => {
     if (!searchOpen) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
@@ -168,19 +176,16 @@ export const StorefrontLayout: React.FC = () => {
             <Sparkles className="w-3.5 h-3.5 text-[#D8B572] animate-pulse" />
           </div>
 
-          {/* Center Royal Pill Frame with One-by-One Vertical/Fade Slide */}
+          {/* Center Royal Pill Frame — renders only the active announcement so text never overlaps */}
           <div className="announcement-pill-glow relative w-full max-w-2xl h-7 sm:h-8 rounded-full border border-[#D8B572]/45 overflow-hidden flex items-center justify-center px-2.5 sm:px-4">
-            {announcementSlides.map((text, idx) => {
-              const isActive = idx === announcementIndex % announcementSlides.length;
-              const isPrimaryWelcome = idx === 0;
+            {(() => {
+              const activeIdx = announcementIndex % announcementSlides.length;
+              const activeText = announcementSlides[activeIdx];
+              const isPrimaryWelcome = activeIdx === 0;
               return (
                 <div
-                  key={text}
-                  className={`absolute inset-0 flex items-center justify-center gap-2 transition-all duration-700 ease-out px-2.5 sm:px-3 ${
-                    isActive
-                      ? 'opacity-100 translate-y-0 scale-100 pointer-events-auto'
-                      : 'opacity-0 -translate-y-5 scale-95 pointer-events-none'
-                  }`}
+                  key={`${activeIdx}-${activeText}`}
+                  className="w-full flex items-center justify-center gap-2 px-1 animate-fadeIn"
                 >
                   <span
                     className={`text-[10px] sm:text-xs md:text-[13px] tracking-[0.03em] sm:tracking-[0.1em] truncate ${
@@ -189,11 +194,11 @@ export const StorefrontLayout: React.FC = () => {
                         : 'font-medium text-[#FAF6F0]'
                     }`}
                   >
-                    {text}
+                    {activeText}
                   </span>
                 </div>
               );
-            })}
+            })()}
           </div>
 
           <div className="hidden md:flex items-center gap-1.5 opacity-75">

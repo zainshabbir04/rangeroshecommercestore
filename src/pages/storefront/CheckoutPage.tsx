@@ -75,6 +75,21 @@ export const CheckoutPage: React.FC = () => {
   const completedRequiredCount = Object.values(requiredCompletion).filter(Boolean).length;
   const remainingRequiredCount = 4 - completedRequiredCount;
 
+  const scrollElementBelowStickyHeader = (el: HTMLElement | null, center = false) => {
+    if (!el) return;
+    try {
+      const headerEl = document.querySelector('header');
+      const headerHeight = headerEl ? headerEl.getBoundingClientRect().height : 120;
+      const rect = el.getBoundingClientRect();
+      const targetTop = center
+        ? Math.max(0, window.scrollY + rect.top - Math.max(headerHeight + 24, window.innerHeight * 0.35))
+        : Math.max(0, window.scrollY + rect.top - headerHeight - 16);
+      window.scrollTo({ top: targetTop, behavior: 'smooth' });
+    } catch {
+      el.scrollIntoView({ behavior: 'smooth', block: center ? 'center' : 'start' });
+    }
+  };
+
   const focusAndScrollToField = (
     field: 'name' | 'phone' | 'city' | 'address',
     scrollBlock: ScrollLogicalPosition = 'center'
@@ -92,11 +107,7 @@ export const CheckoutPage: React.FC = () => {
     if (highlightTimerRef.current) window.clearTimeout(highlightTimerRef.current);
     highlightTimerRef.current = window.setTimeout(() => setHighlightedField(null), 1800);
 
-    try {
-      el.scrollIntoView({ behavior: 'smooth', block: scrollBlock });
-    } catch {
-      el.scrollIntoView();
-    }
+    scrollElementBelowStickyHeader(el, scrollBlock === 'center');
     try {
       el.focus({ preventScroll: true });
     } catch {
@@ -124,14 +135,7 @@ export const CheckoutPage: React.FC = () => {
     initialFocusDoneRef.current = true;
 
     const timer = window.setTimeout(() => {
-      const formEl = formCardRef.current;
-      if (formEl) {
-        try {
-          formEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
-        } catch {
-          formEl.scrollIntoView();
-        }
-      }
+      scrollElementBelowStickyHeader(formCardRef.current, false);
       const firstIncomplete: 'name' | 'phone' | 'city' | 'address' = !customerName.trim()
         ? 'name'
         : !isValidPakistaniMobile(customerPhone)
@@ -393,7 +397,7 @@ export const CheckoutPage: React.FC = () => {
         <div
           ref={errorAlertRef}
           role="alert"
-          className="mb-6 p-4 bg-red-50 border border-red-200 text-red-700 text-xs sm:text-sm font-medium rounded-2xl flex items-center gap-2.5 scroll-mt-28"
+          className="mb-6 p-4 bg-red-50 border border-red-200 text-red-700 text-xs sm:text-sm font-medium rounded-2xl flex items-center gap-2.5 scroll-mt-40"
         >
           <AlertCircle className="w-5 h-5 shrink-0" />
           <span>{error}</span>
@@ -408,7 +412,7 @@ export const CheckoutPage: React.FC = () => {
         {/* Left: Customer & Delivery Form (7 cols) */}
         <div
           ref={formCardRef}
-          className="lg:col-span-7 bg-white border-2 border-[#D8B572]/60 rounded-3xl p-5 sm:p-8 space-y-6 shadow-md scroll-mt-24 sm:scroll-mt-28"
+          className="lg:col-span-7 bg-white border-2 border-[#D8B572]/60 rounded-3xl p-5 sm:p-8 space-y-6 shadow-md scroll-mt-40"
         >
           <div className="border-b border-[#E5D9C5] pb-3 flex flex-wrap items-center justify-between gap-2">
             <h2 className="font-serif-editorial text-2xl font-bold text-[#161F33]">

@@ -167,10 +167,12 @@ export const HomePage: React.FC = () => {
               </Link>
             ))}
           </div>
+        </div>
 
-          {/* Bottom Loop Indicator Dots */}
-          <div className="absolute bottom-2.5 sm:bottom-4 inset-x-0 z-20 flex items-center justify-center gap-1.5 sm:gap-2.5">
-            <div className="px-3 py-1.5 rounded-full bg-[#16041A]/70 backdrop-blur-xs border border-[#D8B572]/50 flex items-center gap-1.5 sm:gap-2">
+        {/* Bottom Loop Indicator Dots — placed cleanly below banner image so artwork/text is never covered */}
+        {activeBannerSlides.length > 1 && (
+          <div className="bg-[#16041A] py-2 sm:py-2.5 flex items-center justify-center">
+            <div className="px-3 py-1 rounded-full bg-white/5 border border-[#D8B572]/45 flex items-center gap-1.5 sm:gap-2">
               {activeBannerSlides.map((slide, idx) => {
                 const isActive = idx === activeDotIndex;
                 return (
@@ -192,7 +194,7 @@ export const HomePage: React.FC = () => {
               })}
             </div>
           </div>
-        </div>
+        )}
       </section>
 
       {/* 2. SEPARATE TOP SECTION: COMPACT MULTI-COLOR ANIMATED BRAND PILLARS */}
