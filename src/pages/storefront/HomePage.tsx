@@ -202,6 +202,47 @@ export const HomePage: React.FC = () => {
         )}
       </section>
 
+      {/* 1.5. LUXURY WELCOME BANNER */}
+      <section aria-label="Welcome to Rang e Rosh" className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8">
+        <div className="relative overflow-hidden rounded-2xl sm:rounded-3xl bg-gradient-to-r from-[#200626] via-[#3A1042] to-[#1A051E] border border-[#D8B572]/65 px-4 py-5 sm:px-8 sm:py-7 shadow-[0_14px_34px_-12px_rgba(58,16,66,0.45)]">
+          {/* Top Gold Filigree Accent Line & Ambient Glows */}
+          <div className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-[#B8862D] via-[#F7E3B5] to-[#B8862D]" />
+          <div className="absolute -top-16 -left-16 w-48 h-48 rounded-full bg-[#8C2D56]/25 blur-3xl pointer-events-none" />
+          <div className="absolute -bottom-16 -right-16 w-48 h-48 rounded-full bg-[#B8862D]/20 blur-3xl pointer-events-none" />
+
+          <div className="relative z-10 flex flex-col md:flex-row items-center justify-between gap-4 sm:gap-6 text-center md:text-left">
+            <div className="space-y-2 max-w-2xl">
+              <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/10 border border-[#D8B572]/50 text-[#F7E3B5] text-[10px] sm:text-[11px] font-bold tracking-[0.2em] uppercase">
+                <Sparkles className="w-3 h-3 text-[#D8B572]" />
+                <span>Official Online Boutique</span>
+              </div>
+
+              <h1 className="font-serif-editorial text-2xl sm:text-3xl lg:text-4xl font-bold text-white leading-tight">
+                Welcome to{' '}
+                <span className="text-[#F7E3B5]">
+                  Rang <span className="italic font-normal">e</span> Rosh
+                </span>
+              </h1>
+
+              <p className="text-xs sm:text-sm text-[#FAF6F0]/85 leading-relaxed">
+                Timeless Ladies Stitched Suits in Premium Cambric Fabric &bull; Flat 30% Off &amp;
+                Cash on Delivery Across Pakistan.
+              </p>
+            </div>
+
+            <div className="shrink-0">
+              <Link
+                to="/shop"
+                className="inline-flex items-center justify-center gap-2 px-6 py-3 rounded-full bg-gradient-to-r from-[#B8862D] via-[#D8B572] to-[#B8862D] text-[#1A051E] text-[11px] sm:text-xs font-extrabold uppercase tracking-[0.16em] hover:brightness-105 hover:scale-[1.02] transition-all shadow-[0_8px_20px_-6px_rgba(216,181,114,0.65)]"
+              >
+                <span>Shop Pret Collection</span>
+                <ArrowRight className="w-4 h-4" />
+              </Link>
+            </div>
+          </div>
+        </div>
+      </section>
+
       {/* 2. SEPARATE TOP SECTION: COMPACT MULTI-COLOR ANIMATED BRAND PILLARS */}
       <section className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8">
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-2 sm:gap-3.5">
