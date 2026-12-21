@@ -140,11 +140,11 @@ export const HomePage: React.FC = () => {
     <div className="space-y-8 sm:space-y-16 pb-12 sm:pb-20 animate-page-enter">
       {/* 1. HERO BANNER INFINITE LOOPING SLIDER (3s Speed, Touch Swipe Enabled, No Arrow Icons) */}
       <section
-        className="relative w-full overflow-hidden bg-[#16041A] border-b-2 border-[#B8862D] select-none"
+        className="relative w-full overflow-hidden bg-[#FAF6F0] select-none"
         onTouchStart={handleTouchStart}
         onTouchEnd={handleTouchEnd}
       >
-        <div className="relative w-full max-w-[1600px] mx-auto aspect-[16/9] max-h-[680px] overflow-hidden">
+        <div className="relative w-full max-w-[1600px] mx-auto aspect-[1024/571] overflow-hidden border-b border-[#D8B572]/55 shadow-[0_6px_24px_-12px_rgba(58,16,66,0.18)]">
           {/* Seamless Infinite Forward Sliding Track */}
           <div
             className={`flex w-full h-full ${
@@ -162,8 +162,8 @@ export const HomePage: React.FC = () => {
                 <img
                   src={slide.image}
                   alt={slide.alt}
-                  width={1600}
-                  height={900}
+                  width={1024}
+                  height={571}
                   loading={idx === 0 ? 'eager' : 'lazy'}
                   decoding="async"
                   fetchPriority={idx === 0 ? 'high' : 'auto'}
@@ -174,10 +174,10 @@ export const HomePage: React.FC = () => {
           </div>
         </div>
 
-        {/* Bottom Loop Indicator Dots — placed cleanly below banner image so artwork/text is never covered */}
+        {/* Clean, Seamless Pagination Dots — blends naturally into the ivory canvas on every screen size */}
         {activeBannerSlides.length > 1 && (
-          <div className="bg-[#16041A] py-2 sm:py-2.5 flex items-center justify-center">
-            <div className="px-3 py-1 rounded-full bg-white/5 border border-[#D8B572]/45 flex items-center gap-1.5 sm:gap-2">
+          <div className="bg-[#FAF6F0] pt-2.5 pb-0.5 sm:pt-3 sm:pb-1 flex items-center justify-center">
+            <div className="px-3 py-1 rounded-full bg-white/90 border border-[#D8B572]/55 shadow-xs flex items-center gap-1.5 sm:gap-2">
               {activeBannerSlides.map((slide, idx) => {
                 const isActive = idx === activeDotIndex;
                 return (
@@ -191,8 +191,8 @@ export const HomePage: React.FC = () => {
                     aria-label={`Go to banner ${idx + 1}: ${slide.name}`}
                     className={`transition-all duration-300 rounded-full cursor-pointer ${
                       isActive
-                        ? 'w-6 sm:w-8 h-2 sm:h-2.5 bg-gradient-to-r from-[#D8B572] via-[#F7E3B5] to-[#B8862D] shadow-[0_0_8px_rgba(216,181,114,0.8)]'
-                        : 'w-2 sm:w-2.5 h-2 sm:h-2.5 bg-white/45 hover:bg-white/80'
+                        ? 'w-5 sm:w-7 h-1.5 sm:h-2 bg-gradient-to-r from-[#3A1042] via-[#8C2D56] to-[#B8862D] shadow-[0_0_6px_rgba(184,134,45,0.45)]'
+                        : 'w-1.5 sm:w-2 h-1.5 sm:h-2 bg-[#3A1042]/25 hover:bg-[#3A1042]/55'
                     }`}
                   />
                 );

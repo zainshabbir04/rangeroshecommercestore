@@ -153,25 +153,25 @@ function renderSsrShell(
   ).join('');
 
   const heroPreviewHtml = options.isHome
-    ? `<section class="relative w-full overflow-hidden bg-[#16041A] border-b-2 border-[#B8862D] select-none">
-      <div class="relative w-full max-w-[1600px] mx-auto aspect-[16/9] max-h-[680px] overflow-hidden">
+    ? `<section class="relative w-full overflow-hidden bg-[#FAF6F0] select-none">
+      <div class="relative w-full max-w-[1600px] mx-auto aspect-[1024/571] overflow-hidden border-b border-[#D8B572]/55 shadow-[0_6px_24px_-12px_rgba(58,16,66,0.18)]">
         <img
           src="${FIRST_HERO_IMAGE}"
           alt="Rang e Rosh — Anna Black 2-piece stitched suit"
-          width="1600"
-          height="900"
+          width="1024"
+          height="571"
           loading="eager"
           decoding="async"
           fetchpriority="high"
           class="w-full h-full object-cover object-center"
         />
       </div>
-      <div class="bg-[#16041A] py-2 sm:py-2.5 flex items-center justify-center">
-        <div class="px-3 py-1 rounded-full bg-white/5 border border-[#D8B572]/45 flex items-center gap-1.5 sm:gap-2">
-          <span class="w-6 sm:w-8 h-2 sm:h-2.5 rounded-full bg-gradient-to-r from-[#D8B572] via-[#F7E3B5] to-[#B8862D]"></span>
-          <span class="w-2 sm:w-2.5 h-2 sm:h-2.5 rounded-full bg-white/45"></span>
-          <span class="w-2 sm:w-2.5 h-2 sm:h-2.5 rounded-full bg-white/45"></span>
-          <span class="w-2 sm:w-2.5 h-2 sm:h-2.5 rounded-full bg-white/45"></span>
+      <div class="bg-[#FAF6F0] pt-2.5 pb-0.5 sm:pt-3 sm:pb-1 flex items-center justify-center">
+        <div class="px-3 py-1 rounded-full bg-white/90 border border-[#D8B572]/55 shadow-xs flex items-center gap-1.5 sm:gap-2">
+          <span class="w-5 sm:w-7 h-1.5 sm:h-2 rounded-full bg-gradient-to-r from-[#3A1042] via-[#8C2D56] to-[#B8862D]"></span>
+          <span class="w-1.5 sm:w-2 h-1.5 sm:h-2 rounded-full bg-[#3A1042]/25"></span>
+          <span class="w-1.5 sm:w-2 h-1.5 sm:h-2 rounded-full bg-[#3A1042]/25"></span>
+          <span class="w-1.5 sm:w-2 h-1.5 sm:h-2 rounded-full bg-[#3A1042]/25"></span>
         </div>
       </div>
     </section>`
