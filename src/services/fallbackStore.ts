@@ -8,6 +8,7 @@ import {
   StockStatus,
 } from '../types';
 import { matchesWholeWordProductSearch } from '../constants/store';
+import { META_PIXEL_ID } from '../config/metaPixel';
 
 const STORAGE_KEYS = {
   PRODUCTS: 'rer_fallback_products_v6',
@@ -52,7 +53,7 @@ const DEFAULT_SETTINGS: StoreSettings = {
   tiktok_url: 'https://www.tiktok.com/@rangerosh',
   facebook_url: 'https://www.facebook.com/RangeRosh/',
   tiktok_pixel_id: 'DC4QQU3C77U0A5LSPG3G',
-  meta_pixel_id: '2635132979997484',
+  meta_pixel_id: META_PIXEL_ID,
   coming_soon_mode: false,
   payment_methods: ['Cash on Delivery (COD)', 'Bank Transfer (Confirm via WhatsApp)'],
   updated_at: new Date().toISOString(),

@@ -3,6 +3,7 @@ import { Product, StoreSettings } from '../types';
 import { api } from '../services/api';
 import { resolveMediaUrl } from '../services/mediaStorage';
 import { CONTACT, HOMEPAGE_STORY } from '../constants/store';
+import { META_PIXEL_ID } from '../config/metaPixel';
 
 interface InitialStoreBootstrap {
   settings?: StoreSettings | null;
@@ -55,7 +56,7 @@ const DEFAULT_SETTINGS: StoreSettings = {
   tiktok_url: 'https://www.tiktok.com/@rangerosh',
   facebook_url: 'https://www.facebook.com/RangeRosh/',
   tiktok_pixel_id: 'DC4QQU3C77U0A5LSPG3G',
-  meta_pixel_id: '2635132979997484',
+  meta_pixel_id: META_PIXEL_ID,
   coming_soon_mode: false,
   payment_methods: ['Cash on Delivery (COD)', 'Bank Transfer (Confirm via WhatsApp)'],
   updated_at: '',

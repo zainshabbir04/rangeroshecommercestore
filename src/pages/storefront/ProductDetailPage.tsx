@@ -40,7 +40,7 @@ import { ProductCard } from '../../components/storefront/ProductCard';
 import { UniversalVideoPlayer } from '../../components/common/UniversalVideoPlayer';
 import { ProductReviewsSection } from '../../components/storefront/ProductReviewsSection';
 import { NotFoundPage } from './NotFoundPage';
-import { trackMetaEvent } from '../../lib/trackMetaEvent';
+import { trackEvent } from '../../lib/metaPixel';
 import { ttqTrack } from '../../lib/tiktokPixel';
 import {
   getClientMaxOrderQty,
@@ -95,6 +95,7 @@ export const ProductDetailPage: React.FC = () => {
 
   const storeProductsRef = useRef(storeProducts);
   storeProductsRef.current = storeProducts;
+  const lastTrackedViewSlugRef = useRef<string | null>(null);
 
   // Keep inventory/reviews in sync silently if storeProducts refreshes in background
   useEffect(() => {
@@ -144,20 +145,18 @@ export const ProductDetailPage: React.FC = () => {
         const canonicalTitle = getCanonicalProductName(syncedProd);
         document.title = `${canonicalTitle} | Rang e Rosh`;
 
-        // Fire ViewContent Meta Pixel + CAPI event with deduplication
+        // Fire Meta Pixel ViewContent once per product page load
         const viewEventId = `viewcontent_${syncedProd.sku || syncedProd.id}_${Date.now()}`;
-        trackMetaEvent({
-          eventName: 'ViewContent',
-          eventId: viewEventId,
-          customData: {
-            content_name: syncedProd.name,
-            content_category: syncedProd.category || '2-Piece Stitched Suit',
+        if (lastTrackedViewSlugRef.current !== syncedProd.slug) {
+          lastTrackedViewSlugRef.current = syncedProd.slug;
+          trackEvent('ViewContent', {
             content_ids: [String(syncedProd.sku || syncedProd.id)],
+            content_name: canonicalTitle,
             content_type: 'product',
-            value: syncedProd.effective_price,
-            currency: settings?.currency || 'PKR',
-          },
-        }).catch(() => {});
+            value: Number(syncedProd.effective_price) || 0,
+            currency: 'PKR',
+          });
+        }
 
         // Fire TikTok Pixel ViewContent event
         ttqTrack(

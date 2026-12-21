@@ -1,7 +1,7 @@
 import React, { createContext, useContext, useState, useEffect, useMemo } from 'react';
 import { CartItem, Product } from '../types';
 import { useStore } from './StoreContext';
-import { trackMetaEvent } from '../lib/trackMetaEvent';
+import { trackEvent } from '../lib/metaPixel';
 import { ttqTrack } from '../lib/tiktokPixel';
 import { getCanonicalProductName, getSizeShirtLength } from '../constants/store';
 import { getProductPricing } from '../utils/pricing';
@@ -189,19 +189,15 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
       setIsCartOpen(true);
     }
 
-    // Fire AddToCart Meta Pixel + CAPI event with deduplication
-    trackMetaEvent({
-      eventName: 'AddToCart',
-      customData: {
-        content_name: canonicalName,
-        content_category: product.category || '2-Piece Stitched Suit',
-        content_ids: [String(product.sku || product.id)],
-        content_type: 'product',
-        value: salePrice * quantity,
-        currency: settings?.currency || 'PKR',
-        num_items: quantity,
-      },
-    }).catch(() => {});
+    // Fire Meta Pixel AddToCart only after validation succeeds and item is added to cart
+    trackEvent('AddToCart', {
+      content_ids: [String(product.sku || product.id)],
+      content_name: canonicalName,
+      content_type: 'product',
+      value: Number(salePrice) * Number(quantity),
+      currency: 'PKR',
+      num_items: Number(quantity),
+    });
 
     // Fire TikTok Pixel AddToCart event
     ttqTrack('AddToCart', {

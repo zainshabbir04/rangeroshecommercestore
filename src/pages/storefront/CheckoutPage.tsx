@@ -17,7 +17,7 @@ import {
 import { useCart } from '../../context/CartContext';
 import { useStore } from '../../context/StoreContext';
 import { api, formatPrice } from '../../services/api';
-import { trackMetaEvent } from '../../lib/trackMetaEvent';
+import { trackEvent } from '../../lib/metaPixel';
 import { ttqTrack } from '../../lib/tiktokPixel';
 import {
   CONTACT,
@@ -57,6 +57,7 @@ export const CheckoutPage: React.FC = () => {
   >(null);
 
   const initiatedRef = useRef(false);
+  const lastTrackedPaymentMethodRef = useRef<string | null>(null);
   const initialFocusDoneRef = useRef(false);
   const formCardRef = useRef<HTMLDivElement | null>(null);
   const errorAlertRef = useRef<HTMLDivElement | null>(null);
@@ -162,26 +163,38 @@ export const CheckoutPage: React.FC = () => {
     return () => window.clearTimeout(timer);
   }, [items.length]);
 
+  const fireAddPaymentInfo = (method: string) => {
+    if (items.length === 0) return;
+    const totalQty = items.reduce((s, i) => s + Number(i.quantity || 0), 0);
+    lastTrackedPaymentMethodRef.current = method;
+    trackEvent('AddPaymentInfo', {
+      content_ids: items.map((i) => String(i.sku || i.product_id)),
+      content_type: 'product',
+      num_items: Number(totalQty),
+      value: Number(grandTotal) || 0,
+      currency: 'PKR',
+      payment_method: method,
+    });
+  };
+
   useEffect(() => {
     if (items.length > 0 && !initiatedRef.current) {
       initiatedRef.current = true;
-      trackMetaEvent({
-        eventName: 'InitiateCheckout',
-        customData: {
-          content_ids: items.map((i) => String(i.sku || i.product_id)),
-          content_type: 'product',
-          value: grandTotal,
-          currency: settings?.currency || 'PKR',
-          num_items: items.reduce((s, i) => s + i.quantity, 0),
-        },
-      }).catch(() => {});
+      const totalQty = items.reduce((s, i) => s + Number(i.quantity || 0), 0);
+      trackEvent('InitiateCheckout', {
+        content_ids: items.map((i) => String(i.sku || i.product_id)),
+        content_type: 'product',
+        num_items: Number(totalQty),
+        value: Number(grandTotal) || 0,
+        currency: 'PKR',
+      });
 
       // Fire TikTok Pixel InitiateCheckout event
       ttqTrack('InitiateCheckout', {
         content_type: 'product',
         value: grandTotal,
         currency: settings?.currency || 'PKR',
-        quantity: items.reduce((s, i) => s + i.quantity, 0),
+        quantity: totalQty,
         contents: items.map((i) => ({
           content_id: String(i.sku || i.product_id),
           content_type: 'product',
@@ -257,6 +270,11 @@ export const CheckoutPage: React.FC = () => {
 
     setFieldErrors({});
 
+    // Track AddPaymentInfo when customer confirms payment method on order submit (if not already tracked on radio select)
+    if (lastTrackedPaymentMethodRef.current !== paymentMethod) {
+      fireAddPaymentInfo(paymentMethod);
+    }
+
     setSubmitting(true);
     try {
       const res = await api.createOrder({
@@ -278,39 +296,14 @@ export const CheckoutPage: React.FC = () => {
 
       const createdOrder = res.order;
 
-      // Fire Purchase Meta Pixel + CAPI event with deterministic order_${order_number} deduplication ID
+      // Fire TikTok Pixel CompletePayment event (Meta Pixel Purchase fires once on OrderConfirmationPage)
       try {
         const orderKey = createdOrder.order_number || createdOrder.id;
-        const trackedKey = `rer_meta_purchase_${orderKey}`;
         const ttqTrackedKey = `rer_tiktok_completepayment_${orderKey}`;
         if (typeof sessionStorage !== 'undefined') {
-          sessionStorage.setItem(trackedKey, '1');
           sessionStorage.setItem(ttqTrackedKey, '1');
         }
-        trackMetaEvent({
-          eventName: 'Purchase',
-          orderId: orderKey,
-          customData: {
-            value: createdOrder.total_amount,
-            currency: settings?.currency || 'PKR',
-            content_ids: (createdOrder.items || []).map((i) =>
-              String(i.product_sku || i.product_id)
-            ),
-            content_type: 'product',
-            num_items: (createdOrder.items || []).reduce((s, i) => s + i.quantity, 0),
-            order_id: createdOrder.order_number,
-          },
-          userData: {
-            fullName: createdOrder.customer_name,
-            phone: createdOrder.customer_phone,
-            email: createdOrder.customer_email,
-            city: createdOrder.city,
-            country: 'pk',
-            externalId: createdOrder.order_number,
-          },
-        }).catch(() => {});
 
-        // Fire TikTok Pixel CompletePayment event
         ttqTrack(
           'CompletePayment',
           {
@@ -699,7 +692,10 @@ export const CheckoutPage: React.FC = () => {
                     type="radio"
                     name="payment_method"
                     checked={paymentMethod === method}
-                    onChange={() => setPaymentMethod(method)}
+                    onChange={() => {
+                      setPaymentMethod(method);
+                      fireAddPaymentInfo(method);
+                    }}
                     className="accent-[#3A1042]"
                   />
                   <span className="text-xs font-semibold text-[#161F33]">{method}</span>

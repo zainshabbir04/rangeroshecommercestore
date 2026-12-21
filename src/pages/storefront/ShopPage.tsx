@@ -1,10 +1,11 @@
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { Sparkles, X, Search } from 'lucide-react';
 import { useStore } from '../../context/StoreContext';
 import { ProductCard } from '../../components/storefront/ProductCard';
 import { matchesWholeWordProductSearch } from '../../constants/store';
 import { isProductInStock, isProductSoldOut } from '../../utils/inventory';
+import { trackEvent } from '../../lib/metaPixel';
 
 const SUIT_COLOR_CHIPS = [
   { label: 'All Suits', isAll: true, query: '', dot: 'bg-gradient-to-r from-[#3A1042] via-[#B8862D] to-[#2E6F73]' },
@@ -33,10 +34,18 @@ export const ShopPage: React.FC = () => {
     'all'
   );
   const [sortBy, setSortBy] = useState(initialSort);
+  const lastTrackedSearchRef = useRef<string>('');
 
   useEffect(() => {
-    const q = searchParams.get('search');
-    setSearchTerm(q || '');
+    const q = searchParams.get('search') || '';
+    const trimmed = q.trim();
+    setSearchTerm(q);
+    if (trimmed && lastTrackedSearchRef.current.toLowerCase() !== trimmed.toLowerCase()) {
+      lastTrackedSearchRef.current = trimmed;
+      trackEvent('Search', { search_string: trimmed });
+    } else if (!trimmed) {
+      lastTrackedSearchRef.current = '';
+    }
     const s = searchParams.get('sort');
     if (s !== null) setSortBy(s);
   }, [searchParams]);

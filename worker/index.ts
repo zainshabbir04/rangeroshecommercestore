@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import { buildSitemapXml, renderStorefrontSsrPage } from './ssr';
 import { matchesWholeWordProductSearch } from '../src/constants/store';
+import { META_PIXEL_ID } from '../src/config/metaPixel';
 import {
   MIN_ADMIN_PASSWORD_LENGTH,
   ensureNormalizedD1Schema,
@@ -90,7 +91,7 @@ const DEFAULT_SETTINGS = {
   tiktok_url: 'https://www.tiktok.com/@rangerosh',
   facebook_url: 'https://www.facebook.com/RangeRosh/',
   tiktok_pixel_id: 'DC4QQU3C77U0A5LSPG3G',
-  meta_pixel_id: '2635132979997484',
+  meta_pixel_id: META_PIXEL_ID,
   coming_soon_mode: false,
   payment_methods: ['Cash on Delivery (COD)', 'Bank Transfer (Confirm via WhatsApp)'],
   updated_at: new Date().toISOString(),
@@ -1540,7 +1541,7 @@ export default {
           env.NEXT_PUBLIC_FACEBOOK_PIXEL_ID ||
           env.VITE_META_PIXEL_ID ||
           env.VITE_FACEBOOK_PIXEL_ID ||
-          '2635132979997484';
+          META_PIXEL_ID;
         const accessToken = env.META_CAPI_ACCESS_TOKEN || env.META_ACCESS_TOKEN || '';
         const testEventCode = env.META_TEST_EVENT_CODE || '';
 

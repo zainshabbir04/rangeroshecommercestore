@@ -35,6 +35,21 @@
       href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700;800&family=Cinzel+Decorative:wght@700;900&family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;0,700;1,400;1,600&family=Plus+Jakarta+Sans:wght@300;400;500;600;700&display=swap"
       rel="stylesheet"
     />
+    <!-- Meta Pixel Code -->
+    <meta name="meta-pixel-id" content="__META_PIXEL_ID__" />
+    <script>
+      !function(f,b,e,v,n,t,s)
+      {if(f.fbq)return;n=f.fbq=function(){n.callMethod?
+      n.callMethod.apply(n,arguments):n.queue.push(arguments)};
+      if(!f._fbq)f._fbq=n;n.push=n;n.loaded=!0;n.version='2.0';
+      n.queue=[];t=b.createElement(e);t.async=!0;
+      t.src=v;s=b.getElementsByTagName(e)[0];
+      s.parentNode.insertBefore(t,s)}(window, document,'script',
+      'https://connect.facebook.net/en_US/fbevents.js');
+      fbq('init', '__META_PIXEL_ID__');
+      fbq('track', 'PageView');
+    </script>
+    <!-- End Meta Pixel Code -->
     <!-- TikTok Pixel Code Start -->
     <meta name="tiktok-pixel-id" content="DC4QQU3C77U0A5LSPG3G" />
     <script>
@@ -98,6 +113,17 @@
     <!-- TikTok Pixel Code End -->
   </head>
   <body class="bg-[#FAF6F0] text-[#161F33] antialiased selection:bg-[#3A1042] selection:text-[#FAF6F0]">
+    <!-- Meta Pixel Code (noscript fallback) -->
+    <noscript>
+      <img
+        height="1"
+        width="1"
+        style="display:none"
+        src="https://www.facebook.com/tr?id=__META_PIXEL_ID__&ev=PageView&noscript=1"
+        alt=""
+      />
+    </noscript>
+    <!-- End Meta Pixel Code (noscript fallback) -->
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

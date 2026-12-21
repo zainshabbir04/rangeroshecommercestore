@@ -80,7 +80,7 @@ export function initializeDatabase(): void {
     db.exec(`ALTER TABLE store_settings ADD COLUMN tiktok_pixel_id TEXT NOT NULL DEFAULT 'DC4QQU3C77U0A5LSPG3G';`);
   }
   if (!settingsCols.some((c) => c.name === 'meta_pixel_id')) {
-    db.exec(`ALTER TABLE store_settings ADD COLUMN meta_pixel_id TEXT NOT NULL DEFAULT '2635132979997484';`);
+    db.exec(`ALTER TABLE store_settings ADD COLUMN meta_pixel_id TEXT NOT NULL DEFAULT '499450759279933';`);
   }
   if (!settingsCols.some((c) => c.name === 'coming_soon_mode')) {
     db.exec(`ALTER TABLE store_settings ADD COLUMN coming_soon_mode INTEGER NOT NULL DEFAULT 0;`);

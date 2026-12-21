@@ -13,7 +13,7 @@ import {
 } from 'lucide-react';
 import { Order } from '../../types';
 import { api, formatPrice } from '../../services/api';
-import { trackMetaEvent } from '../../lib/trackMetaEvent';
+import { trackPurchaseOnce } from '../../lib/metaPixel';
 import { ttqTrack } from '../../lib/tiktokPixel';
 import {
   CONTACT,
@@ -68,9 +68,9 @@ export const OrderConfirmationPage: React.FC = () => {
   useEffect(() => {
     if (!order) return;
     try {
-      const orderKey = order.order_number || order.id;
-      const trackedKey = `rer_meta_purchase_${orderKey}`;
-      const ttqTrackedKey = `rer_tiktok_completepayment_${orderKey}`;
+      const orderId = String(order.order_number || order.id);
+      const totalQty = (order.items || []).reduce((s, i) => s + Number(i.quantity || 0), 0);
+      const ttqTrackedKey = `rer_tiktok_completepayment_${orderId}`;
 
       if (typeof sessionStorage === 'undefined' || !sessionStorage.getItem(ttqTrackedKey)) {
         if (typeof sessionStorage !== 'undefined') {
@@ -80,48 +80,30 @@ export const OrderConfirmationPage: React.FC = () => {
           'CompletePayment',
           {
             content_type: 'product',
-            value: order.total_amount,
+            value: Number(order.total_amount) || 0,
             currency: 'PKR',
-            quantity: (order.items || []).reduce((s, i) => s + i.quantity, 0),
+            quantity: totalQty,
             order_id: order.order_number,
             contents: (order.items || []).map((i) => ({
               content_id: String(i.product_sku || i.product_id),
               content_type: 'product',
               content_name: i.product_name,
-              quantity: i.quantity,
-              price: i.unit_price,
+              quantity: Number(i.quantity || 0),
+              price: Number(i.unit_price || 0),
             })),
           },
-          { event_id: `order_${orderKey}` }
+          { event_id: `order_${orderId}` }
         );
       }
 
-      if (typeof sessionStorage !== 'undefined' && sessionStorage.getItem(trackedKey)) {
-        return;
-      }
-      if (typeof sessionStorage !== 'undefined') {
-        sessionStorage.setItem(trackedKey, '1');
-      }
-      trackMetaEvent({
-        eventName: 'Purchase',
-        orderId: orderKey,
-        customData: {
-          value: order.total_amount,
-          currency: 'PKR',
-          content_ids: (order.items || []).map((i) => String(i.product_sku || i.product_id)),
-          content_type: 'product',
-          num_items: (order.items || []).reduce((s, i) => s + i.quantity, 0),
-          order_id: order.order_number,
-        },
-        userData: {
-          fullName: order.customer_name,
-          phone: order.customer_phone,
-          email: order.customer_email,
-          city: order.city,
-          country: 'pk',
-          externalId: order.order_number,
-        },
-      }).catch(() => {});
+      // Fire Meta Pixel Purchase ONLY ONCE per order (guarded against page refresh) with eventID = orderId
+      trackPurchaseOnce(orderId, {
+        content_ids: (order.items || []).map((i) => String(i.product_sku || i.product_id)),
+        content_type: 'product',
+        num_items: Number(totalQty),
+        value: Number(order.total_amount) || 0,
+        currency: 'PKR',
+      });
     } catch {
       // non-blocking
     }

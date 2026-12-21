@@ -33,7 +33,7 @@ const DEFAULT_SETTINGS = {
   tiktok_url: 'https://www.tiktok.com/@rangerosh',
   facebook_url: 'https://www.facebook.com/RangeRosh/',
   tiktok_pixel_id: 'DC4QQU3C77U0A5LSPG3G',
-  meta_pixel_id: '2635132979997484',
+  meta_pixel_id: '499450759279933',
   coming_soon_mode: false,
   payment_methods: ['Cash on Delivery (COD)', 'Bank Transfer (Confirm via WhatsApp)'],
   updated_at: new Date().toISOString(),

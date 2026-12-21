@@ -1,67 +1,61 @@
 import React, { Suspense, useEffect, useRef } from 'react';
-import { useLocation, useSearchParams } from 'react-router-dom';
-import { FB_PIXEL_ID, pageview } from '../../lib/fpixel';
+import { useLocation } from 'react-router-dom';
+import { META_PIXEL_ID, trackEvent, trackPageView } from '../../lib/metaPixel';
 
 const FacebookPixelRouteTracker: React.FC = () => {
   const location = useLocation();
-  const [searchParams] = useSearchParams();
-  const initializedRef = useRef(false);
+  const lastTrackedPathRef = useRef<string | null>(null);
 
-  // Inject fbevents.js script after interactive mount
+  // Initial PageView is fired by the base code in index.html <head>.
+  // Track subsequent client-side SPA route transitions without double-firing on first load.
   useEffect(() => {
-    if (!FB_PIXEL_ID || typeof window === 'undefined') return;
-
-    if (!window.fbq) {
-      const n: any = (window.fbq = function (...args: any[]) {
-        if (n.callMethod) {
-          n.callMethod.apply(n, args);
-        } else {
-          n.queue.push(args);
-        }
-      });
-      if (!window._fbq) window._fbq = n;
-      n.push = n;
-      n.loaded = true;
-      n.version = '2.0';
-      n.queue = [];
-
-      const script = document.createElement('script');
-      script.async = true;
-      script.src = 'https://connect.facebook.net/en_US/fbevents.js';
-      script.dataset.metaPixel = FB_PIXEL_ID;
-      const firstScript = document.getElementsByTagName('script')[0];
-      if (firstScript && firstScript.parentNode) {
-        firstScript.parentNode.insertBefore(script, firstScript);
-      } else {
-        document.head.appendChild(script);
-      }
-
-      window.fbq('init', FB_PIXEL_ID);
+    if (!META_PIXEL_ID) return;
+    const currentPath = `${location.pathname}${location.search}`;
+    if (lastTrackedPathRef.current === null) {
+      lastTrackedPathRef.current = currentPath;
+      return;
     }
+    if (lastTrackedPathRef.current === currentPath) {
+      return;
+    }
+    lastTrackedPathRef.current = currentPath;
+    trackPageView();
+  }, [location.pathname, location.search]);
+
+  // Delegated Contact event listener for all WhatsApp and Call (tel:) links across the store
+  useEffect(() => {
+    if (!META_PIXEL_ID || typeof document === 'undefined') return;
+
+    const handleContactClick = (e: MouseEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (!target || typeof target.closest !== 'function') return;
+      const anchor = target.closest('a[href]') as HTMLAnchorElement | null;
+      if (!anchor) return;
+
+      const href = (anchor.getAttribute('href') || '').trim().toLowerCase();
+      if (!href) return;
+
+      const isWhatsApp =
+        href.startsWith('https://wa.me/') ||
+        href.startsWith('http://wa.me/') ||
+        href.includes('api.whatsapp.com');
+      const isCall = href.startsWith('tel:');
+
+      if (isWhatsApp || isCall) {
+        trackEvent('Contact', {
+          content_name: isWhatsApp ? 'WhatsApp' : 'Phone Call',
+          content_category: 'Contact',
+        });
+      }
+    };
+
+    document.addEventListener('click', handleContactClick, true);
+    return () => {
+      document.removeEventListener('click', handleContactClick, true);
+    };
   }, []);
 
-  // Fire PageView on initial load and every route / query change
-  useEffect(() => {
-    if (!FB_PIXEL_ID) return;
-    if (!initializedRef.current) {
-      initializedRef.current = true;
-    }
-    pageview();
-  }, [location.pathname, searchParams]);
-
-  if (!FB_PIXEL_ID) return null;
-
-  return (
-    <noscript>
-      <img
-        height="1"
-        width="1"
-        style={{ display: 'none' }}
-        src={`https://www.facebook.com/tr?id=${encodeURIComponent(FB_PIXEL_ID)}&ev=PageView&noscript=1`}
-        alt=""
-      />
-    </noscript>
-  );
+  return null;
 };
 
 export const FacebookPixel: React.FC = () => {

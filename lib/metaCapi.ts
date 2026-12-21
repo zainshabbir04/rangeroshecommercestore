@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import { META_PIXEL_ID } from '../src/config/metaPixel';
 
 export interface MetaCapiUserDataInput {
   em?: string;
@@ -116,12 +117,13 @@ export async function sendMetaCapiEvent(
   response?: any;
 }> {
   const pixelId =
+    process.env.META_PIXEL_ID ||
     process.env.NEXT_PUBLIC_META_PIXEL_ID ||
     process.env.NEXT_PUBLIC_FACEBOOK_PIXEL_ID ||
     process.env.VITE_META_PIXEL_ID ||
     process.env.VITE_FACEBOOK_PIXEL_ID ||
     process.env.FACEBOOK_PIXEL_ID ||
-    '2635132979997484';
+    META_PIXEL_ID;
   const accessToken =
     process.env.META_CAPI_ACCESS_TOKEN ||
     process.env.META_ACCESS_TOKEN ||

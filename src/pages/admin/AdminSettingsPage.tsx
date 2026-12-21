@@ -4,6 +4,7 @@ import { StoreSettings, PostExConfig, PostExOrderType, PostExPickupAddress, Safe
 import { api } from '../../services/api';
 import { useStore } from '../../context/StoreContext';
 import { useAuth } from '../../context/AuthContext';
+import { META_PIXEL_ID } from '../../config/metaPixel';
 
 function normalizeSocialUrl(val?: string): string {
   const trimmed = String(val || '').trim();
@@ -608,8 +609,8 @@ export const AdminSettingsPage: React.FC = () => {
               </label>
               <input
                 type="text"
-                placeholder="e.g. 2635132979997484"
-                value={form.meta_pixel_id ?? '2635132979997484'}
+                placeholder={`e.g. ${META_PIXEL_ID}`}
+                value={form.meta_pixel_id ?? META_PIXEL_ID}
                 onChange={(e) => setForm({ ...form, meta_pixel_id: e.target.value })}
                 className="w-full p-2.5 bg-[#FAF6F0] border border-[#2E6F73]/40 rounded-xs font-mono"
               />

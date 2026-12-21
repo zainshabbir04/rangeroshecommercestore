@@ -1,52 +1,23 @@
-declare global {
-  interface Window {
-    fbq?: (...args: any[]) => void;
-    _fbq?: any;
-  }
-}
+import { META_PIXEL_ID, trackEvent, trackPageView } from './metaPixel';
+import { META_PIXEL_ID as DEFAULT_META_PIXEL_ID } from '../config/metaPixel';
 
-export const DEFAULT_META_PIXEL_ID = '2635132979997484';
-
-export const FB_PIXEL_ID: string =
-  (typeof import.meta !== 'undefined' &&
-    ((import.meta as any).env?.NEXT_PUBLIC_META_PIXEL_ID ||
-      (import.meta as any).env?.NEXT_PUBLIC_FACEBOOK_PIXEL_ID ||
-      (import.meta as any).env?.VITE_META_PIXEL_ID ||
-      (import.meta as any).env?.VITE_FACEBOOK_PIXEL_ID)) ||
-  (typeof process !== 'undefined' &&
-    (process.env?.NEXT_PUBLIC_META_PIXEL_ID ||
-      process.env?.NEXT_PUBLIC_FACEBOOK_PIXEL_ID ||
-      process.env?.VITE_META_PIXEL_ID ||
-      process.env?.VITE_FACEBOOK_PIXEL_ID)) ||
-  DEFAULT_META_PIXEL_ID;
+export { DEFAULT_META_PIXEL_ID, META_PIXEL_ID };
+export const FB_PIXEL_ID: string = META_PIXEL_ID;
 
 /**
  * Triggers a standard Meta Pixel PageView event.
  */
 export const pageview = (eventId?: string): void => {
-  if (typeof window !== 'undefined' && typeof window.fbq === 'function' && FB_PIXEL_ID) {
-    if (eventId) {
-      window.fbq('track', 'PageView', {}, { eventID: eventId });
-    } else {
-      window.fbq('track', 'PageView');
-    }
-  }
+  trackPageView(eventId ? { eventID: eventId } : undefined);
 };
 
 /**
- * Triggers a standard or custom Meta Pixel event with optional deduplication eventID.
- *https://developers.facebook.com/docs/facebook-pixel/advanced/
+ * Triggers a standard Meta Pixel event with optional deduplication eventID.
  */
 export const event = (
   name: string,
   options: Record<string, any> = {},
   eventId?: string
 ): void => {
-  if (typeof window !== 'undefined' && typeof window.fbq === 'function' && FB_PIXEL_ID) {
-    if (eventId) {
-      window.fbq('track', name, options, { eventID: eventId });
-    } else {
-      window.fbq('track', name, options);
-    }
-  }
+  trackEvent(name, options, eventId ? { eventID: eventId } : undefined);
 };
