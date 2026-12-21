@@ -17,7 +17,7 @@ import {
 import { useCart } from '../../context/CartContext';
 import { useStore } from '../../context/StoreContext';
 import { api, formatPrice } from '../../services/api';
-import { trackEvent } from '../../lib/metaPixel';
+import { trackEvent, getMetaBrowserIds } from '../../lib/metaPixel';
 import { ttqTrack } from '../../lib/tiktokPixel';
 import {
   CONTACT,
@@ -277,6 +277,7 @@ export const CheckoutPage: React.FC = () => {
 
     setSubmitting(true);
     try {
+      const { fbp, fbc } = getMetaBrowserIds();
       const res = await api.createOrder({
         customer_name: customerName.trim(),
         customer_phone: customerPhone.trim(),
@@ -285,6 +286,9 @@ export const CheckoutPage: React.FC = () => {
         city: city.trim(),
         order_notes: orderNotes.trim(),
         payment_method: paymentMethod,
+        ...(fbp ? { meta_fbp: fbp } : {}),
+        ...(fbc ? { meta_fbc: fbc } : {}),
+        event_source_url: typeof window !== 'undefined' ? window.location.href : undefined,
         items: items.map((i) => ({
           product_id: i.product_id,
           variant_id: i.variant_id,

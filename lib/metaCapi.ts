@@ -125,6 +125,7 @@ export async function sendMetaCapiEvent(
     process.env.FACEBOOK_PIXEL_ID ||
     META_PIXEL_ID;
   const accessToken =
+    process.env.META_CAPI_TOKEN ||
     process.env.META_CAPI_ACCESS_TOKEN ||
     process.env.META_ACCESS_TOKEN ||
     '';

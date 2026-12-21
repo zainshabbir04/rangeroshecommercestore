@@ -48,6 +48,7 @@ export default async function handler(req, res) {
       process.env.FACEBOOK_PIXEL_ID ||
       '499450759279933';
     const accessToken =
+      process.env.META_CAPI_TOKEN ||
       process.env.META_CAPI_ACCESS_TOKEN ||
       process.env.META_ACCESS_TOKEN ||
       '';

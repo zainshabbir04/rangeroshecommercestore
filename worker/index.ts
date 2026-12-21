@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
 import { buildSitemapXml, renderStorefrontSsrPage } from './ssr';
+import { sendMetaCapiPurchase } from './metaCapi';
 import { matchesWholeWordProductSearch } from '../src/constants/store';
 import { META_PIXEL_ID } from '../src/config/metaPixel';
 import {
@@ -50,10 +51,12 @@ export interface Env {
   ASSETS?: { fetch: (req: Request) => Promise<Response> };
   JWT_SECRET?: string;
   POSTEX_API_TOKEN?: string;
+  META_PIXEL_ID?: string;
   NEXT_PUBLIC_META_PIXEL_ID?: string;
   NEXT_PUBLIC_FACEBOOK_PIXEL_ID?: string;
   VITE_META_PIXEL_ID?: string;
   VITE_FACEBOOK_PIXEL_ID?: string;
+  META_CAPI_TOKEN?: string;
   META_CAPI_ACCESS_TOKEN?: string;
   META_ACCESS_TOKEN?: string;
   META_TEST_EVENT_CODE?: string;
@@ -1537,12 +1540,14 @@ export default {
         }
         const eventId = String(body.event_id || `evt_${Date.now()}`).trim();
         const pixelId =
+          env.META_PIXEL_ID ||
           env.NEXT_PUBLIC_META_PIXEL_ID ||
           env.NEXT_PUBLIC_FACEBOOK_PIXEL_ID ||
           env.VITE_META_PIXEL_ID ||
           env.VITE_FACEBOOK_PIXEL_ID ||
           META_PIXEL_ID;
-        const accessToken = env.META_CAPI_ACCESS_TOKEN || env.META_ACCESS_TOKEN || '';
+        const accessToken =
+          env.META_CAPI_TOKEN || env.META_CAPI_ACCESS_TOKEN || env.META_ACCESS_TOKEN || '';
         const testEventCode = env.META_TEST_EVENT_CODE || '';
 
         const clientIp =
@@ -1929,6 +1934,19 @@ export default {
           // Refresh memory snapshot from D1 single source of truth
           memoryState.products = await loadAllProductsFromD1(env.DB);
           memoryState.orders.unshift(result.order);
+
+          // Non-blocking server-side Meta Conversions API Purchase event (deduplicated via event_id = order_number)
+          const capiPromise = sendMetaCapiPurchase(result.order, request, env, {
+            fbp: body.meta_fbp,
+            fbc: body.meta_fbc,
+            eventSourceUrl: body.event_source_url,
+          });
+          if (ctx && typeof ctx.waitUntil === 'function') {
+            ctx.waitUntil(capiPromise);
+          } else {
+            capiPromise.catch(() => {});
+          }
+
           return jsonResponse({ order: result.order, persisted: true }, 201);
         }
 
@@ -2080,6 +2098,19 @@ export default {
           ...buildOrderWhatsAppLinks(baseOrder, resolvedItems),
         };
         memoryState.orders.unshift(newOrder);
+
+        // Non-blocking server-side Meta Conversions API Purchase event (deduplicated via event_id = order_number)
+        const capiPromise = sendMetaCapiPurchase(newOrder, request, env, {
+          fbp: body.meta_fbp,
+          fbc: body.meta_fbc,
+          eventSourceUrl: body.event_source_url,
+        });
+        if (ctx && typeof ctx.waitUntil === 'function') {
+          ctx.waitUntil(capiPromise);
+        } else {
+          capiPromise.catch(() => {});
+        }
+
         return jsonResponse({ order: newOrder, persisted: false }, 201);
       }
 

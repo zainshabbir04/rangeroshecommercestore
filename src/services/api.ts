@@ -362,6 +362,9 @@ export const api = {
     city: string;
     order_notes?: string;
     payment_method: string;
+    meta_fbp?: string;
+    meta_fbc?: string;
+    event_source_url?: string;
     items: Array<{
       product_id: number;
       variant_id?: number;

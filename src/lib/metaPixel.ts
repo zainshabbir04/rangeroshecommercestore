@@ -190,6 +190,40 @@ function markPurchaseEventFired(orderId: string | number): void {
 }
 
 /**
+ * Reads Meta browser identifiers (`_fbp` and `_fbc` cookies, or derives `_fbc` from URL `fbclid`)
+ * so server-side Conversions API Purchase events achieve high Event Match Quality.
+ */
+export function getMetaBrowserIds(): { fbp?: string; fbc?: string } {
+  if (typeof document === 'undefined') return {};
+
+  const readCookie = (cookieName: string): string | undefined => {
+    try {
+      const escaped = cookieName.replace(/([.$?*|{}()[\]\\/+^])/g, '\\$1');
+      const match = document.cookie.match(new RegExp(`(?:^|; )${escaped}=([^;]*)`));
+      return match ? decodeURIComponent(match[1]) : undefined;
+    } catch {
+      return undefined;
+    }
+  };
+
+  const fbp = readCookie('_fbp');
+  let fbc = readCookie('_fbc');
+
+  if (!fbc && typeof window !== 'undefined') {
+    try {
+      const fbclid = new URLSearchParams(window.location.search).get('fbclid');
+      if (fbclid) {
+        fbc = `fb.1.${Date.now()}.${fbclid}`;
+      }
+    } catch {
+      // ignore URL parse errors
+    }
+  }
+
+  return { fbp, fbc };
+}
+
+/**
  * Fires the Meta Pixel Purchase event strictly ONCE per order ID,
  * passing `{ eventID: orderId }` for deduplication and guarding against page refreshes.
  */
