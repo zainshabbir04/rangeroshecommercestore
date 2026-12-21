@@ -190,10 +190,19 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
 
     // Fire Meta Pixel AddToCart only after validation succeeds and item is added to cart
+    const productContentId = String(product.slug || product.sku || product.id);
     trackEvent('AddToCart', {
-      content_ids: [String(product.sku || product.id)],
-      content_name: canonicalName,
+      content_ids: [productContentId],
+      content_name: `${canonicalName} (${sizeVal})`,
       content_type: 'product',
+      contents: [
+        {
+          id: productContentId,
+          quantity: Number(quantity),
+          item_price: Number(salePrice),
+          size: sizeVal,
+        },
+      ],
       value: Number(salePrice) * Number(quantity),
       currency: 'PKR',
       num_items: Number(quantity),

@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { Order } from '../../types';
 import { api, formatPrice } from '../../services/api';
+import { useStore } from '../../context/StoreContext';
 import { trackPurchaseOnce } from '../../lib/metaPixel';
 import { ttqTrack } from '../../lib/tiktokPixel';
 import {
@@ -40,6 +41,7 @@ function buildShortOrderMessage(ord: Order): string {
 export const OrderConfirmationPage: React.FC = () => {
   const { orderNumber } = useParams<{ orderNumber: string }>();
   const location = useLocation();
+  const { products: storeProducts } = useStore();
   const stateOrder = (location.state as { order?: Order } | null)?.order || null;
 
   const [order, setOrder] = useState<Order | null>(stateOrder);
@@ -97,8 +99,12 @@ export const OrderConfirmationPage: React.FC = () => {
       }
 
       // Fire Meta Pixel Purchase ONLY ONCE per order (guarded against page refresh) with eventID = orderId
+      const contentIds = (order.items || []).map((i) => {
+        const matched = storeProducts.find((p) => p.id === Number(i.product_id));
+        return String(matched?.slug || i.product_sku || i.product_id);
+      });
       trackPurchaseOnce(orderId, {
-        content_ids: (order.items || []).map((i) => String(i.product_sku || i.product_id)),
+        content_ids: contentIds,
         content_type: 'product',
         num_items: Number(totalQty),
         value: Number(order.total_amount) || 0,
@@ -107,7 +113,7 @@ export const OrderConfirmationPage: React.FC = () => {
     } catch {
       // non-blocking
     }
-  }, [order]);
+  }, [order, storeProducts]);
 
   const handleCopyMessage = () => {
     if (!editableMessage) return;

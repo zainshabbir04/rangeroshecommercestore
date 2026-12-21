@@ -64,6 +64,80 @@ export type MetaStandardEventName =
 const firedPurchaseOrdersInMemory = new Set<string>();
 const PURCHASE_STORAGE_PREFIX = 'rer_meta_purchase_';
 
+let lastViewedProductSlug: string | null = null;
+let lastInitiateCheckoutKey: string | null = null;
+
+/**
+ * Resets the active product view guard (called when navigating away from /product/:slug).
+ */
+export function resetViewContentGuard(): void {
+  lastViewedProductSlug = null;
+}
+
+/**
+ * Resets the active checkout guard (called when navigating away from /checkout).
+ */
+export function resetInitiateCheckoutGuard(): void {
+  lastInitiateCheckoutKey = null;
+}
+
+/**
+ * Fires ViewContent strictly once per product page view (safe against React StrictMode
+ * double-effects and background API refreshes), and fires again when navigating to
+ * another product or returning after leaving the product page.
+ */
+export function trackViewContentOncePerView(
+  slug: string,
+  params: {
+    content_ids: string[];
+    content_name: string;
+    content_type?: 'product' | 'product_group';
+    value: number;
+    currency?: 'PKR';
+  }
+): boolean {
+  const normalizedSlug = String(slug || '').trim().toLowerCase();
+  if (!normalizedSlug) return false;
+  if (lastViewedProductSlug === normalizedSlug) {
+    return false;
+  }
+  lastViewedProductSlug = normalizedSlug;
+  return trackEvent('ViewContent', {
+    content_ids: params.content_ids,
+    content_name: params.content_name,
+    content_type: params.content_type || 'product',
+    value: Number(params.value) || 0,
+    currency: META_PIXEL_CURRENCY,
+  });
+}
+
+/**
+ * Fires InitiateCheckout strictly once per checkout visit (safe against React StrictMode).
+ */
+export function trackInitiateCheckoutOncePerVisit(
+  visitKey: string,
+  params: {
+    content_ids: string[];
+    content_type?: 'product' | 'product_group';
+    num_items: number;
+    value: number;
+    currency?: 'PKR';
+  }
+): boolean {
+  const normalizedKey = String(visitKey || '').trim();
+  if (!normalizedKey || lastInitiateCheckoutKey === normalizedKey) {
+    return false;
+  }
+  lastInitiateCheckoutKey = normalizedKey;
+  return trackEvent('InitiateCheckout', {
+    content_ids: params.content_ids,
+    content_type: params.content_type || 'product',
+    num_items: Number(params.num_items) || 0,
+    value: Number(params.value) || 0,
+    currency: META_PIXEL_CURRENCY,
+  });
+}
+
 function normalizeParams(params?: Record<string, any>): Record<string, any> | undefined {
   if (!params) return undefined;
   const cleaned: Record<string, any> = {};

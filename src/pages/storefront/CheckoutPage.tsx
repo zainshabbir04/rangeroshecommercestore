@@ -17,7 +17,11 @@ import {
 import { useCart } from '../../context/CartContext';
 import { useStore } from '../../context/StoreContext';
 import { api, formatPrice } from '../../services/api';
-import { trackEvent, getMetaBrowserIds } from '../../lib/metaPixel';
+import {
+  trackEvent,
+  trackInitiateCheckoutOncePerVisit,
+  getMetaBrowserIds,
+} from '../../lib/metaPixel';
 import { ttqTrack } from '../../lib/tiktokPixel';
 import {
   CONTACT,
@@ -168,7 +172,7 @@ export const CheckoutPage: React.FC = () => {
     const totalQty = items.reduce((s, i) => s + Number(i.quantity || 0), 0);
     lastTrackedPaymentMethodRef.current = method;
     trackEvent('AddPaymentInfo', {
-      content_ids: items.map((i) => String(i.sku || i.product_id)),
+      content_ids: items.map((i) => String(i.slug || i.sku || i.product_id)),
       content_type: 'product',
       num_items: Number(totalQty),
       value: Number(grandTotal) || 0,
@@ -180,9 +184,10 @@ export const CheckoutPage: React.FC = () => {
   useEffect(() => {
     if (items.length > 0 && !initiatedRef.current) {
       initiatedRef.current = true;
+      const contentIds = items.map((i) => String(i.slug || i.sku || i.product_id));
       const totalQty = items.reduce((s, i) => s + Number(i.quantity || 0), 0);
-      trackEvent('InitiateCheckout', {
-        content_ids: items.map((i) => String(i.sku || i.product_id)),
+      trackInitiateCheckoutOncePerVisit(`${contentIds.join('|')}:${totalQty}:${grandTotal}`, {
+        content_ids: contentIds,
         content_type: 'product',
         num_items: Number(totalQty),
         value: Number(grandTotal) || 0,
