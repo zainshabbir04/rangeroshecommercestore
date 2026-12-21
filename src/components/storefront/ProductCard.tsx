@@ -99,7 +99,10 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, index = 0 }) 
           <img
             src={product.primary_image}
             alt={getDescriptiveGalleryAlt(product, 0)}
+            width={600}
+            height={800}
             loading="lazy"
+            decoding="async"
             className={`h-full w-full object-cover object-top transition-all duration-700 ease-out ${
               product.secondary_image && product.secondary_image !== product.primary_image
                 ? 'group-hover:opacity-0 group-hover:scale-105'
@@ -112,7 +115,10 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, index = 0 }) 
             <img
               src={product.secondary_image}
               alt={getDescriptiveGalleryAlt(product, 1)}
+              width={600}
+              height={800}
               loading="lazy"
+              decoding="async"
               className="absolute inset-0 h-full w-full object-cover object-top opacity-0 scale-100 transition-all duration-700 ease-out group-hover:opacity-100 group-hover:scale-105"
             />
           )}

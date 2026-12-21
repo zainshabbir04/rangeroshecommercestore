@@ -62,8 +62,14 @@ export async function compressImageToDataUrl(file: File, maxDimension = 1200): P
             ctx.fillRect(0, 0, width, height);
           }
           ctx.drawImage(img, 0, 0, width, height);
+          // Prefer WebP (quality ~80) to keep uploaded product/logo assets compact
+          const webpUrl = canvas.toDataURL('image/webp', 0.8);
+          if (webpUrl && webpUrl.startsWith('data:image/webp')) {
+            resolve(webpUrl);
+            return;
+          }
           const outputMime = isPng ? 'image/png' : 'image/jpeg';
-          const compressed = canvas.toDataURL(outputMime, 0.85);
+          const compressed = canvas.toDataURL(outputMime, 0.8);
           resolve(compressed.length < rawDataUrl.length ? compressed : rawDataUrl);
         } catch {
           resolve(rawDataUrl);

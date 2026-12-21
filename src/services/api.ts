@@ -722,8 +722,9 @@ export const api = {
       );
     }
 
-    // On cloud/Vercel deployment, convert images to portable Data URLs so they are stored
-    // directly inside the shared cloud API state and visible across all devices & browsers.
+    // On cloud deployment, compress images to WebP (max 1200px, q=80) and persist
+    // them via /api/admin/upload-media so only compact /api/media/<id>.webp URLs are stored
+    // (never inline base64 data URIs inside product records or SSR HTML).
     const urls = await Promise.all(
       fileList.map(async (file) => {
         const isVideo =
@@ -739,7 +740,19 @@ export const api = {
           }
           return saveFileToMediaStore(file);
         }
-        return compressImageToDataUrl(file);
+        const webpDataUrl = await compressImageToDataUrl(file, 1200);
+        try {
+          const uploaded = await request<{ urls?: string[] }>('/api/admin/upload-media', {
+            method: 'POST',
+            body: JSON.stringify({ data_urls: [webpDataUrl] }),
+          });
+          if (uploaded?.urls?.[0]) {
+            return uploaded.urls[0];
+          }
+        } catch {
+          // Fallback to data URL only if upload endpoint is unreachable (e.g. offline preview)
+        }
+        return webpDataUrl;
       })
     );
     return { urls };

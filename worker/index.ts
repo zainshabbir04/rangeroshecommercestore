@@ -19,6 +19,8 @@ import {
   updateOrderStatusInD1,
   softDeleteOrderInD1,
   saveOrderPostExFieldsInD1,
+  persistMediaDataUrlInD1,
+  loadMediaAssetFromD1,
   checkAdminRateLimit,
   recordAdminAuthFailure,
   clearAdminRateLimit,
@@ -1638,6 +1640,27 @@ export default {
         );
       }
 
+      // 0.2. Public Uploaded Media Asset Serving (/api/media/<id>) — immutable CDN-cacheable binary
+      const mediaMatch = pathname.match(/^\/api\/media\/([a-zA-Z0-9._-]+)$/);
+      if (mediaMatch && (method === 'GET' || method === 'HEAD')) {
+        const asset = await loadMediaAssetFromD1(env.DB, mediaMatch[1]);
+        if (!asset) {
+          return new Response('Not Found', { status: 404 });
+        }
+        const binStr = atob(asset.data_base64);
+        const bytes = new Uint8Array(binStr.length);
+        for (let i = 0; i < binStr.length; i++) {
+          bytes[i] = binStr.charCodeAt(i);
+        }
+        return new Response(method === 'HEAD' ? null : bytes, {
+          status: 200,
+          headers: {
+            'Content-Type': asset.mime_type || 'image/webp',
+            'Cache-Control': 'public, max-age=31536000, immutable',
+          },
+        });
+      }
+
       // 0.5. Meta Commerce Catalog CSV Feed
       if (pathname === '/api/meta-catalog' && method === 'GET') {
         const escapeCell = (val: any) => {
@@ -1705,9 +1728,15 @@ export default {
           reviewStats
         ).map(toPublicProduct);
         const categories = Array.from(new Set(published.map((p) => p.category)));
+        const safeSettings = {
+          ...memoryState.settings,
+          logo_url: /^data:/i.test(String(memoryState.settings?.logo_url || ''))
+            ? OFFICIAL_LOGO_URL
+            : memoryState.settings?.logo_url || OFFICIAL_LOGO_URL,
+        };
         return jsonResponse({
           persisted: Boolean(env.DB),
-          settings: memoryState.settings,
+          settings: safeSettings,
           products: published,
           categories,
         });
@@ -3591,15 +3620,40 @@ export default {
           });
         }
 
+        if (pathname === '/api/admin/upload-media' && method === 'POST') {
+          const incomingList: string[] = Array.isArray(body?.data_urls)
+            ? body.data_urls
+            : typeof body?.data_url === 'string'
+              ? [body.data_url]
+              : [];
+          if (incomingList.length === 0) {
+            return jsonResponse({ error: 'No image data provided.' }, 400);
+          }
+          const urls: string[] = [];
+          for (const raw of incomingList) {
+            const url = await persistMediaDataUrlInD1(env.DB, raw);
+            if (url) urls.push(url);
+          }
+          if (urls.length === 0) {
+            return jsonResponse({ error: 'Unable to store uploaded image.' }, 400);
+          }
+          return jsonResponse({ urls, persisted: Boolean(env.DB) });
+        }
+
         if (pathname === '/api/admin/settings' && method === 'PUT') {
           const cleanWa = String(
             body.whatsapp_number || memoryState.settings.whatsapp_number || ''
           )
             .replace(/\D/g, '')
             .replace(/^0/, '92');
+          const nextLogoUrl =
+            typeof body.logo_url === 'string' && /^data:image\//i.test(body.logo_url)
+              ? await persistMediaDataUrlInD1(env.DB, body.logo_url)
+              : body.logo_url;
           memoryState.settings = {
             ...memoryState.settings,
             ...body,
+            ...(nextLogoUrl !== undefined ? { logo_url: nextLogoUrl } : {}),
             whatsapp_clean: cleanWa || memoryState.settings.whatsapp_clean,
             updated_at: new Date().toISOString(),
           };

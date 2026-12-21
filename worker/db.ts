@@ -172,6 +172,12 @@ export async function ensureNormalizedD1Schema(db: D1DatabaseLike): Promise<void
       sort_order INTEGER NOT NULL DEFAULT 0,
       is_primary INTEGER NOT NULL DEFAULT 0
     )`,
+    `CREATE TABLE IF NOT EXISTS media_assets (
+      id TEXT PRIMARY KEY,
+      mime_type TEXT NOT NULL,
+      data_base64 TEXT NOT NULL,
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    )`,
     `CREATE TABLE IF NOT EXISTS orders (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       order_number TEXT NOT NULL UNIQUE,
@@ -726,6 +732,75 @@ export async function loadAllProductsFromD1(
  * Exposes ONLY stock_status per product and per size ("in_stock" | "low_stock" | "sold_out")
  * and variants[].is_available derived from real stock.
  */
+function sanitizePublicImageUrl(url: any): string {
+  const str = String(url || '').trim();
+  if (!str || /^data:/i.test(str)) return '';
+  return str;
+}
+
+const MIME_TO_EXT: Record<string, string> = {
+  'image/webp': 'webp',
+  'image/jpeg': 'jpg',
+  'image/jpg': 'jpg',
+  'image/png': 'png',
+  'image/gif': 'gif',
+  'image/avif': 'avif',
+};
+
+/**
+ * Extracts any base64 `data:image/...` URL into the D1 `media_assets` table and
+ * returns a compact, cacheable URL (`/api/media/img-<hash>.<ext>`), ensuring
+ * base64 blobs are never stored in `product_images` or serialized into HTML/JSON.
+ */
+export async function persistMediaDataUrlInD1(
+  db: D1DatabaseLike | undefined,
+  rawUrl: any
+): Promise<string> {
+  const str = String(rawUrl || '').trim();
+  if (!str) return '';
+  if (!/^data:image\//i.test(str)) {
+    return normalizeSabzWebpUrl(str);
+  }
+  const match = str.match(/^data:(image\/[a-zA-Z0-9+.-]+);base64,([\s\S]+)$/i);
+  if (!match || !db) return '';
+
+  const mimeType = match[1].toLowerCase();
+  const base64Data = match[2].replace(/\s+/g, '');
+  if (!base64Data) return '';
+
+  await ensureNormalizedD1Schema(db);
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(base64Data));
+  const hashHex = Array.from(new Uint8Array(digest))
+    .slice(0, 10)
+    .map((b) => b.toString(16).padStart(2, '0'))
+    .join('');
+  const ext = MIME_TO_EXT[mimeType] || 'webp';
+  const assetId = `img-${hashHex}.${ext}`;
+
+  await db
+    .prepare(
+      `INSERT OR IGNORE INTO media_assets (id, mime_type, data_base64, created_at)
+       VALUES (?, ?, ?, ?)`
+    )
+    .bind(assetId, mimeType, base64Data, new Date().toISOString())
+    .run();
+
+  return `/api/media/${assetId}`;
+}
+
+export async function loadMediaAssetFromD1(
+  db: D1DatabaseLike | undefined,
+  assetId: string
+): Promise<{ mime_type: string; data_base64: string } | null> {
+  if (!db || !assetId) return null;
+  await ensureNormalizedD1Schema(db);
+  const row = await db
+    .prepare('SELECT mime_type, data_base64 FROM media_assets WHERE id = ? LIMIT 1')
+    .bind(assetId)
+    .first<{ mime_type: string; data_base64: string }>();
+  return row || null;
+}
+
 export function toPublicProduct(adminProduct: any): any {
   const threshold = Number(adminProduct?.inventory?.low_stock_threshold ?? 5);
   const avail = Number(adminProduct?.inventory?.available_stock ?? 0);
@@ -785,9 +860,14 @@ export function toPublicProduct(adminProduct: any): any {
     sort_order: adminProduct.sort_order,
     average_rating: adminProduct.average_rating ?? 0,
     review_count: adminProduct.review_count ?? 0,
-    primary_image: adminProduct.primary_image,
-    secondary_image: adminProduct.secondary_image,
-    images: adminProduct.images,
+    primary_image: sanitizePublicImageUrl(adminProduct.primary_image),
+    secondary_image: sanitizePublicImageUrl(adminProduct.secondary_image),
+    images: (Array.isArray(adminProduct.images) ? adminProduct.images : [])
+      .map((img: any) => ({
+        ...img,
+        image_url: sanitizePublicImageUrl(img?.image_url),
+      }))
+      .filter((img: any) => Boolean(img.image_url)),
     variants: publicVariants,
     sizes: adminProduct.sizes,
     colors: adminProduct.colors,
@@ -1674,7 +1754,8 @@ export async function createProductInD1(
 
   const rawImgs = Array.isArray(body.images) ? body.images.filter(Boolean) : [];
   for (let i = 0; i < rawImgs.length; i++) {
-    const url = normalizeSabzWebpUrl(typeof rawImgs[i] === 'string' ? rawImgs[i] : rawImgs[i]?.image_url);
+    const rawCandidate = typeof rawImgs[i] === 'string' ? rawImgs[i] : rawImgs[i]?.image_url;
+    const url = await persistMediaDataUrlInD1(db, rawCandidate);
     if (!url) continue;
     await db
       .prepare(
@@ -1861,12 +1942,15 @@ export async function updateProductInD1(
 
   // Update product_images if provided (globally unique AUTOINCREMENT IDs + canonical descriptive alt_text)
   if (Array.isArray(body.images)) {
-    const validUrls = body.images
-      .map((item: any) => normalizeSabzWebpUrl(typeof item === 'string' ? item : item?.image_url))
-      .filter(Boolean);
-    if (validUrls.length > 0) {
+    const resolvedUrls: string[] = [];
+    for (const item of body.images) {
+      const rawCandidate = typeof item === 'string' ? item : item?.image_url;
+      const persisted = await persistMediaDataUrlInD1(db, rawCandidate);
+      if (persisted) resolvedUrls.push(persisted);
+    }
+    if (resolvedUrls.length > 0) {
       await db.prepare('DELETE FROM product_images WHERE product_id = ?').bind(productId).run();
-      for (let i = 0; i < validUrls.length; i++) {
+      for (let i = 0; i < resolvedUrls.length; i++) {
         await db
           .prepare(
             `INSERT INTO product_images (product_id, image_url, alt_text, sort_order, is_primary)
@@ -1874,7 +1958,7 @@ export async function updateProductInD1(
           )
           .bind(
             productId,
-            validUrls[i],
+            resolvedUrls[i],
             getDescriptiveGalleryAlt({ slug: existing.slug, name }, i),
             i,
             i === 0 ? 1 : 0

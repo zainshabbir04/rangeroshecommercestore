@@ -162,6 +162,11 @@ export const HomePage: React.FC = () => {
                 <img
                   src={slide.image}
                   alt={slide.alt}
+                  width={1600}
+                  height={900}
+                  loading={idx === 0 ? 'eager' : 'lazy'}
+                  decoding="async"
+                  fetchPriority={idx === 0 ? 'high' : 'auto'}
                   className="w-full h-full object-cover object-center"
                 />
               </Link>
@@ -336,6 +341,10 @@ export const HomePage: React.FC = () => {
                       <img
                         src={logoUrl}
                         alt={settings?.store_name || 'Rang e Rosh Official Logo'}
+                        width={160}
+                        height={160}
+                        loading="lazy"
+                        decoding="async"
                         className="w-full h-full object-contain"
                       />
                       <div className="logo-3d-sheen" />

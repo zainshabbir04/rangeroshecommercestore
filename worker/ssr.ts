@@ -15,6 +15,13 @@ import { getProductPricing } from '../src/utils/pricing';
 import { isProductInStock } from '../src/utils/inventory';
 
 const DEFAULT_OG_IMAGE = `${SITE_ORIGIN}/assets/logo/rang-e-rosh-logo-v2.jpg`;
+const FIRST_HERO_IMAGE = '/assets/banners/banner-1-anna.jpg';
+
+function sanitizeImageUrl(rawUrl?: unknown): string {
+  const val = String(rawUrl || '').trim();
+  if (!val || /^data:/i.test(val)) return '';
+  return val;
+}
 
 function escapeHtml(value: unknown): string {
   return String(value ?? '')
@@ -30,10 +37,71 @@ function formatRs(amount: number): string {
 }
 
 function toAbsoluteUrl(rawUrl?: string): string {
-  const val = String(rawUrl || '').trim();
+  const val = sanitizeImageUrl(rawUrl);
   if (!val) return DEFAULT_OG_IMAGE;
   if (val.startsWith('http://') || val.startsWith('https://')) return val;
   return `${SITE_ORIGIN}${val.startsWith('/') ? '' : '/'}${encodeURI(val)}`;
+}
+
+/**
+ * Produces a lightweight product snapshot for `window.__INITIAL_STORE__` containing
+ * strictly the fields needed for first-screen rendering (never base64 data URIs or
+ * heavy prose blobs on list routes), keeping bootstrap HTML tiny (< 30 KB).
+ */
+function toBootstrapProduct(p: any, includeFullDetail = false): Record<string, any> {
+  const primaryImage = sanitizeImageUrl(p?.primary_image);
+  const secondaryImage = sanitizeImageUrl(p?.secondary_image);
+  const cleanImages = (Array.isArray(p?.images) ? p.images : [])
+    .map((img: any) => ({
+      id: img?.id,
+      image_url: sanitizeImageUrl(typeof img === 'string' ? img : img?.image_url),
+      alt_text: img?.alt_text || '',
+      sort_order: img?.sort_order ?? 0,
+      is_primary: img?.is_primary ?? 0,
+    }))
+    .filter((img: any) => Boolean(img.image_url));
+
+  const base: Record<string, any> = {
+    id: p.id,
+    slug: p.slug,
+    sku: p.sku,
+    name: p.name,
+    collection_name: p.collection_name,
+    category: p.category,
+    regular_price: p.regular_price,
+    discounted_price: p.discounted_price,
+    effective_price: p.effective_price,
+    color_name: p.color_name,
+    fabric: p.fabric,
+    fit: p.fit,
+    is_featured: p.is_featured,
+    is_new_arrival: p.is_new_arrival,
+    is_published: p.is_published,
+    sort_order: p.sort_order,
+    average_rating: p.average_rating ?? 0,
+    review_count: p.review_count ?? 0,
+    primary_image: primaryImage,
+    secondary_image: secondaryImage,
+    images: includeFullDetail ? cleanImages : cleanImages.slice(0, 2),
+    variants: Array.isArray(p.variants) ? p.variants : [],
+    sizes: Array.isArray(p.sizes) ? p.sizes : [],
+    colors: Array.isArray(p.colors) ? p.colors : [],
+    size_shirt_lengths: p.size_shirt_lengths,
+    inventory: p.inventory,
+  };
+
+  if (includeFullDetail) {
+    base.overview = p.overview || '';
+    base.product_type_detail = p.product_type_detail || '';
+    base.embroidered_details = p.embroidered_details || '';
+    base.suit_stitching = p.suit_stitching || '';
+    base.outfit_architecture = p.outfit_architecture || '';
+    base.wash_care = p.wash_care || '';
+    base.color_disclaimer = p.color_disclaimer || '';
+    base.video_url = p.video_url || null;
+  }
+
+  return base;
 }
 
 function safeJsonLd(data: Record<string, unknown>): string {
@@ -75,44 +143,84 @@ export function buildSitemapXml(publishedProducts: any[]): string {
   return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urlNodes}\n</urlset>\n`;
 }
 
-function renderSsrShell(mainHtml: string): string {
+function renderSsrShell(
+  seoMainHtml: string,
+  options: { isHome: boolean; logoUrl: string }
+): string {
+  const safeLogo = sanitizeImageUrl(options.logoUrl) || '/assets/logo/rang-e-rosh-logo-v2.jpg';
   const policyLinksHtml = POLICY_ROUTES.map(
     (p) => `<li><a href="${escapeHtml(p.path)}">${escapeHtml(p.label)}</a></li>`
   ).join('');
 
+  const heroPreviewHtml = options.isHome
+    ? `<section class="relative w-full overflow-hidden bg-[#16041A] border-b-2 border-[#B8862D] select-none">
+      <div class="relative w-full max-w-[1600px] mx-auto aspect-[16/9] max-h-[680px] overflow-hidden">
+        <img
+          src="${FIRST_HERO_IMAGE}"
+          alt="Rang e Rosh — Anna Black 2-piece stitched suit"
+          width="1600"
+          height="900"
+          loading="eager"
+          decoding="async"
+          fetchpriority="high"
+          class="w-full h-full object-cover object-center"
+        />
+      </div>
+      <div class="bg-[#16041A] py-2 sm:py-2.5 flex items-center justify-center">
+        <div class="px-3 py-1 rounded-full bg-white/5 border border-[#D8B572]/45 flex items-center gap-1.5 sm:gap-2">
+          <span class="w-6 sm:w-8 h-2 sm:h-2.5 rounded-full bg-gradient-to-r from-[#D8B572] via-[#F7E3B5] to-[#B8862D]"></span>
+          <span class="w-2 sm:w-2.5 h-2 sm:h-2.5 rounded-full bg-white/45"></span>
+          <span class="w-2 sm:w-2.5 h-2 sm:h-2.5 rounded-full bg-white/45"></span>
+          <span class="w-2 sm:w-2.5 h-2 sm:h-2.5 rounded-full bg-white/45"></span>
+        </div>
+      </div>
+    </section>`
+    : '';
+
   return `<div class="min-h-screen flex flex-col bg-[#FAF6F0] text-[#161F33]">
-  <header class="border-b border-[#E5D9C5] bg-[#FAF6F0]">
-    <div class="max-w-7xl mx-auto px-4 py-4 flex items-center justify-between gap-4">
-      <a href="/" class="font-bold text-xl text-[#0E1A38]">Rang e Rosh — Ladies Stitched Suits</a>
-      <nav aria-label="Primary Navigation" class="flex items-center gap-4 text-xs uppercase font-bold">
-        <a href="/">Home</a>
-        <a href="/shop">Pret Collection</a>
-        <a href="/about">About Us</a>
-        <a href="/cart">Bag</a>
-      </nav>
+  <div class="couture-announcement-bar text-[#FAF6F0] px-3 sm:px-6 py-2 text-center relative overflow-hidden">
+    <div class="max-w-5xl mx-auto flex items-center justify-center gap-3">
+      <div class="announcement-pill-glow relative w-full max-w-2xl h-7 sm:h-8 rounded-full border border-[#D8B572]/45 overflow-hidden flex items-center justify-center px-2.5 sm:px-4">
+        <span class="text-[10px] sm:text-xs md:text-[13px] tracking-[0.03em] sm:tracking-[0.1em] truncate font-bold text-[#F7E3B5]">Welcome to Rang e Rosh — Luxury Stitched Pret Collection</span>
+      </div>
+    </div>
+  </div>
+  <header class="sticky top-0 z-40 couture-navbar backdrop-blur-md">
+    <div class="h-[2px] w-full bg-gradient-to-r from-transparent via-[#B8862D] to-transparent opacity-75"></div>
+    <div class="max-w-7xl mx-auto px-2.5 sm:px-4 lg:px-5 xl:px-8">
+      <div class="flex items-center justify-between h-20 sm:h-24 xl:h-28 gap-1.5 sm:gap-2.5 lg:gap-2 xl:gap-4 min-w-0">
+        <div class="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
+          <nav aria-label="Primary Navigation" class="hidden lg:flex items-center gap-1 xl:gap-1.5 p-1 xl:p-1.5 rounded-full bg-white/90 border border-[#B8862D]/50 shadow-[0_6px_20px_rgba(58,16,66,0.08)]">
+            <a href="/" class="px-2.5 xl:px-4 py-1.5 xl:py-2 rounded-full text-[10px] xl:text-[11px] font-bold tracking-[0.08em] xl:tracking-[0.15em] uppercase whitespace-nowrap bg-gradient-to-r from-[#3A1042] to-[#561961] text-[#FAF6F0] border border-[#D8B572]/50">Home</a>
+            <a href="/shop" class="px-2.5 xl:px-4 py-1.5 xl:py-2 rounded-full text-[10px] xl:text-[11px] font-bold tracking-[0.08em] xl:tracking-[0.15em] uppercase whitespace-nowrap text-[#161F33]">Pret Collection</a>
+            <a href="/about" class="px-2.5 xl:px-4 py-1.5 xl:py-2 rounded-full text-[10px] xl:text-[11px] font-bold tracking-[0.08em] xl:tracking-[0.15em] uppercase whitespace-nowrap text-[#3A1042] bg-[#FAF6F0] border border-[#B8862D]/40">About Us</a>
+          </nav>
+        </div>
+        <a href="/" class="flex items-center justify-center gap-1.5 sm:gap-3 lg:gap-2.5 xl:gap-4 py-1 min-w-0 shrink">
+          <div class="relative w-10 h-10 sm:w-14 sm:h-14 xl:w-20 xl:h-20 rounded-full logo-3d-medallion flex items-center justify-center shrink-0">
+            <div class="relative z-10 w-full h-full rounded-full overflow-hidden border-2 border-[#FAF6F0] bg-[#FAF6F0] flex items-center justify-center p-0.5">
+              <img src="${escapeHtml(safeLogo)}" alt="Rang e Rosh" width="80" height="80" decoding="async" class="w-full h-full object-contain object-center" />
+            </div>
+          </div>
+          <div class="flex flex-col text-left min-w-0">
+            <div style="font-family:'Cormorant Garamond','Times New Roman',Georgia,serif" class="flex items-baseline text-[17px] sm:text-[28px] lg:text-[28px] xl:text-[40px] font-bold tracking-[0.03em] xl:tracking-[0.04em] text-[#0E1A38] leading-none whitespace-nowrap">
+              <span>RANG</span><svg viewBox="0 0 92 100" class="w-[19px] h-[20px] sm:w-[30px] sm:h-[31px] xl:w-[43px] xl:h-[44px] -ml-[2px] mr-[2px] sm:-ml-[3px] sm:mr-[4px] xl:mr-[5px] self-center translate-y-[1px] sm:translate-y-[2px] shrink-0 overflow-visible" aria-label="e"><path d="M 0 57 C 14 61, 30 58, 49 46 C 63 37, 70 23, 64 14 C 58 6, 42 12, 33 30 C 24 48, 22 72, 29 85 C 35 95, 50 93, 64 81 C 75 71, 83 58, 90 45" fill="none" stroke="#C7386B" stroke-width="5.2" stroke-linecap="round" stroke-linejoin="round"/><path d="M 56 12 C 44 14, 33 28, 27 48 C 21 67, 23 84, 32 90 C 37 93, 44 92, 50 89 C 39 89, 33 78, 36 58 C 39 38, 48 20, 59 14 Z" fill="#C7386B"/></svg><span>ROSH</span>
+            </div>
+            <span class="text-[8px] sm:text-[10px] tracking-[0.16em] sm:tracking-[0.24em] uppercase text-[#8C2D56] font-bold mt-0.5 whitespace-nowrap">Ladies Stitched Suits</span>
+          </div>
+        </a>
+        <div class="w-16 sm:w-24 lg:w-32 shrink-0" aria-hidden="true"></div>
+      </div>
     </div>
   </header>
-  <main class="flex-1">${mainHtml}</main>
-  <footer class="bg-[#1A051E] text-[#FAF6F0] py-10 px-4 mt-12">
-    <div class="max-w-7xl mx-auto grid grid-cols-1 md:grid-cols-3 gap-8 text-sm">
-      <div>
-        <p class="font-bold text-lg">Rang e Rosh</p>
-        <p>2-piece ladies stitched suits crafted in Premium Cambric Fabric.</p>
-        <p>${escapeHtml(RETURN_POLICY.footerBadge)}</p>
-      </div>
-      <div>
-        <p class="font-bold uppercase text-xs mb-2">Company Policies</p>
-        <ul>${policyLinksHtml}<li><a href="/about">About Rang e Rosh</a></li></ul>
-      </div>
-      <div>
-        <p class="font-bold uppercase text-xs mb-2">Contact &amp; Concierge</p>
-        <p>General Inquiries: <a href="${CONTACT.callTelHref}">${escapeHtml(CONTACT.callDisplay)}</a></p>
-        <p>WhatsApp Orders &amp; Support: <a href="${CONTACT.whatsappHref}">${escapeHtml(CONTACT.whatsappDisplay)}</a></p>
-        <p>Shipping, Order Tracking &amp; Inquiries: <a href="${CONTACT.shippingTelHref}">${escapeHtml(CONTACT.shippingDisplay)}</a> (<a href="${CONTACT.shippingWhatsappHref}">WhatsApp</a>)</p>
-        <p>Email: <a href="${CONTACT.emailHref}">${escapeHtml(CONTACT.email)}</a></p>
-      </div>
+  <main class="flex-1">
+    ${heroPreviewHtml}
+    <div class="sr-only">
+      ${seoMainHtml}
+      <nav aria-label="Footer Policies"><ul>${policyLinksHtml}<li><a href="/about">About Rang e Rosh</a></li></ul></nav>
+      <p>General Inquiries: <a href="${CONTACT.callTelHref}">${escapeHtml(CONTACT.callDisplay)}</a> | WhatsApp: <a href="${CONTACT.whatsappHref}">${escapeHtml(CONTACT.whatsappDisplay)}</a> | Shipping &amp; Tracking: <a href="${CONTACT.shippingTelHref}">${escapeHtml(CONTACT.shippingDisplay)}</a> | Email: <a href="${CONTACT.emailHref}">${escapeHtml(CONTACT.email)}</a></p>
     </div>
-  </footer>
+  </main>
 </div>`;
 }
 
@@ -121,12 +229,10 @@ function renderProductCardHtml(p: any): string {
   const pricing = getProductPricing(p);
   const inStock = isProductInStock(p);
   const href = `/product/${encodeURIComponent(String(p.slug || p.id))}`;
-  const imgAlt = getDescriptiveGalleryAlt(p, 0);
 
-  return `<article class="bg-white border border-[#E5D9C5] rounded-2xl overflow-hidden p-4">
+  return `<article>
     <a href="${escapeHtml(href)}">
-      <img src="${escapeHtml(p.primary_image || '')}" alt="${escapeHtml(imgAlt)}" loading="lazy" />
-      <h3 class="font-bold text-lg mt-2">${escapeHtml(canonicalName)}</h3>
+      <h3>${escapeHtml(canonicalName)}</h3>
     </a>
     <p>${escapeHtml(p.color_name || '')} • ${escapeHtml(p.fabric || 'Premium Cambric Fabric')} • ${escapeHtml(STANDARD_FIT)}</p>
     <p><strong>${escapeHtml(formatRs(pricing.salePrice))}</strong> <s>${escapeHtml(formatRs(pricing.originalPrice))}</s> <span>SAVE ${pricing.savePercent}%</span></p>
@@ -316,13 +422,13 @@ export function renderStorefrontSsrPage(
       const primaryAlt = getDescriptiveGalleryAlt(product, 0);
       const galleryImgsHtml = (
         Array.isArray(product.images) && product.images.length > 0
-          ? product.images.map((img: any) => (typeof img === 'string' ? img : img?.image_url))
-          : [product.primary_image]
+          ? product.images.map((img: any) => sanitizeImageUrl(typeof img === 'string' ? img : img?.image_url))
+          : [sanitizeImageUrl(product.primary_image)]
       )
         .filter(Boolean)
         .map(
           (src: string, idx: number) =>
-            `<img src="${escapeHtml(src)}" alt="${escapeHtml(getDescriptiveGalleryAlt(product, idx))}" loading="${idx === 0 ? 'eager' : 'lazy'}" />`
+            `<img src="${escapeHtml(src)}" alt="${escapeHtml(getDescriptiveGalleryAlt(product, idx))}" loading="lazy" decoding="async" width="900" height="1200" />`
         )
         .join('\n');
 
@@ -361,26 +467,54 @@ export function renderStorefrontSsrPage(
     </section>`;
   }
 
+  const activeProductSlug = cleanPath.startsWith('/product/')
+    ? decodeURIComponent(cleanPath.slice('/product/'.length)).toLowerCase()
+    : '';
+  const activeProduct = activeProductSlug
+    ? (publishedProducts || []).find(
+        (p) => String(p?.slug || '').toLowerCase() === activeProductSlug
+      )
+    : null;
+
   const categories = Array.from(
     new Set((publishedProducts || []).map((p) => String(p?.category || '2-Piece Stitched Suit')))
   );
+  const safeLogoUrl = sanitizeImageUrl(storeSettings?.logo_url) || '/assets/logo/rang-e-rosh-logo-v2.jpg';
   const initialStorePayload = {
     settings: storeSettings
       ? {
           ...storeSettings,
+          logo_url: safeLogoUrl,
           promo_banner_title: HOMEPAGE_STORY.title,
           promo_banner_subtitle: HOMEPAGE_STORY.subtitle,
         }
       : null,
-    products: publishedProducts || [],
+    products: (publishedProducts || []).map((p) =>
+      toBootstrapProduct(
+        p,
+        Boolean(activeProductSlug && String(p?.slug || '').toLowerCase() === activeProductSlug)
+      )
+    ),
     categories,
   };
+
+  // Preload ONLY the primary above-the-fold hero / product image with fetchpriority="high"
+  let preloadTag: string | null = null;
+  if (cleanPath === '/') {
+    preloadTag = `<link rel="preload" as="image" href="${FIRST_HERO_IMAGE}" fetchpriority="high" />`;
+  } else if (activeProduct) {
+    const activePrimaryImg = sanitizeImageUrl(activeProduct.primary_image);
+    if (activePrimaryImg) {
+      preloadTag = `<link rel="preload" as="image" href="${escapeHtml(activePrimaryImg)}" fetchpriority="high" />`;
+    }
+  }
 
   const headTags = [
     `<title>${escapeHtml(title)}</title>`,
     `<meta name="description" content="${escapeHtml(description)}" />`,
     `<meta name="robots" content="${escapeHtml(robots)}" />`,
     `<link rel="canonical" href="${escapeHtml(canonical)}" />`,
+    ...(preloadTag ? [preloadTag] : []),
     `<meta property="og:site_name" content="Rang e Rosh" />`,
     `<meta property="og:type" content="${escapeHtml(ogType)}" />`,
     `<meta property="og:title" content="${escapeHtml(title)}" />`,
@@ -405,7 +539,10 @@ export function renderStorefrontSsrPage(
     .replace(/<link\s+rel="canonical"[^>]*\/?>/gi, '')
     .replace(/<head[^>]*>/i, (match) => `${match}\n    ${headTags}`);
 
-  const ssrBody = renderSsrShell(mainHtml);
+  const ssrBody = renderSsrShell(mainHtml, {
+    isHome: cleanPath === '/',
+    logoUrl: safeLogoUrl,
+  });
   html = html.replace(/<div id="root"><\/div>/i, `<div id="root">${ssrBody}</div>`);
 
   return { status, html };

@@ -549,6 +549,10 @@ export const ProductDetailPage: React.FC = () => {
                     <img
                       src={img.image_url}
                       alt={getDescriptiveGalleryAlt(product, idx)}
+                      width={120}
+                      height={160}
+                      loading="lazy"
+                      decoding="async"
                       className="w-full h-full object-cover object-top"
                     />
                   </button>
@@ -583,6 +587,11 @@ export const ProductDetailPage: React.FC = () => {
                     <img
                       src={currentImage.image_url}
                       alt={getDescriptiveGalleryAlt(product, activeMediaIndex)}
+                      width={900}
+                      height={1200}
+                      loading="eager"
+                      decoding="async"
+                      fetchPriority="high"
                       className="w-full h-full object-cover object-top transition-all duration-500"
                     />
 

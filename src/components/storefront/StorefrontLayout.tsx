@@ -286,6 +286,9 @@ export const StorefrontLayout: React.FC = () => {
                   <img
                     src={logoUrl}
                     alt={storeName}
+                    width={80}
+                    height={80}
+                    decoding="async"
                     className="w-full h-full object-contain object-center transition-transform duration-700 group-hover:scale-105"
                   />
                   {/* 3D Specular Light Sweep */}
@@ -655,6 +658,10 @@ export const StorefrontLayout: React.FC = () => {
                     <img
                       src={logoUrl}
                       alt={storeName}
+                      width={64}
+                      height={64}
+                      loading="lazy"
+                      decoding="async"
                       className="relative z-10 w-full h-full rounded-full object-contain"
                     />
                   </div>
