@@ -76,6 +76,16 @@ const AppRoutes: React.FC = () => {
 };
 
 export const App: React.FC = () => {
+  React.useEffect(() => {
+    const dismiss = (window as unknown as { __dismissWelcomeSplash?: () => void })
+      .__dismissWelcomeSplash;
+    if (typeof dismiss !== 'function') return;
+    const timer = window.setTimeout(() => {
+      dismiss();
+    }, 900);
+    return () => window.clearTimeout(timer);
+  }, []);
+
   return (
     <AuthProvider>
       <StoreProvider>
