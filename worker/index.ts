@@ -1403,6 +1403,13 @@ async function fetchBaseIndexHtml(env: Env, requestUrl: string): Promise<string 
 const STATIC_ASSET_REGEX =
   /\.(?:js|css|mjs|map|png|jpe?g|webp|gif|svg|ico|woff2?|ttf|eot|mp4|webm|json|txt|webmanifest)$/i;
 
+const HTTPS_SECURITY_HEADERS: Record<string, string> = {
+  'Strict-Transport-Security': 'max-age=31536000; includeSubDomains; preload',
+  'Content-Security-Policy': 'upgrade-insecure-requests',
+  'X-Content-Type-Options': 'nosniff',
+  'Referrer-Policy': 'strict-origin-when-cross-origin',
+};
+
 export default {
   async fetch(request: Request, env: Env, ctx: any): Promise<Response> {
     const urlObj = new URL(request.url);
@@ -1410,8 +1417,12 @@ export default {
     const method = request.method.toUpperCase();
     activeRequestForCors = request;
 
-    // 301 permanent redirect from www.rangerosh.com to apex https://rangerosh.com
-    if (urlObj.hostname.toLowerCase() === 'www.rangerosh.com') {
+    const hostLower = urlObj.hostname.toLowerCase();
+    // 301 permanent redirect for any plain HTTP request or www.rangerosh.com -> https://rangerosh.com
+    if (
+      (hostLower === 'rangerosh.com' || hostLower === 'www.rangerosh.com') &&
+      (urlObj.protocol === 'http:' || hostLower === 'www.rangerosh.com')
+    ) {
       const targetUrl = `https://rangerosh.com${urlObj.pathname}${urlObj.search}`;
       return Response.redirect(targetUrl, 301);
     }
@@ -1471,6 +1482,7 @@ export default {
             headers: {
               'Content-Type': 'text/html; charset=utf-8',
               'Cache-Control': 'no-store',
+              ...HTTPS_SECURITY_HEADERS,
             },
           });
         }
@@ -1502,6 +1514,7 @@ export default {
               'Content-Type': 'text/html; charset=utf-8',
               'Cache-Control':
                 status === 404 ? 'no-store' : 'no-cache, no-store, must-revalidate',
+              ...HTTPS_SECURITY_HEADERS,
             },
           });
         }
