@@ -537,6 +537,14 @@ export function renderStorefrontSsrPage(
     .replace(/<meta\s+name="(?:description|robots|twitter:[^"]+)"[^>]*\/?>/gi, '')
     .replace(/<meta\s+property="og:[^"]+"[^>]*\/?>/gi, '')
     .replace(/<link\s+rel="canonical"[^>]*\/?>/gi, '')
+    .replace(
+      /(<link\s+rel="icon"[^>]*href=")[^"]+("[^>]*\/?>)/i,
+      `$1${escapeHtml(safeLogoUrl)}$2`
+    )
+    .replace(
+      /(<img\s+id="rer-welcome-splash-logo"[^>]*src=")[^"]+("[^>]*\/?>)/i,
+      `$1${escapeHtml(safeLogoUrl)}$2`
+    )
     .replace(/<head[^>]*>/i, (match) => `${match}\n    ${headTags}`);
 
   const ssrBody = renderSsrShell(mainHtml, {

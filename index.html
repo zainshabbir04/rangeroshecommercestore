@@ -157,7 +157,7 @@
       <div style="text-align:center;max-width:440px;width:100%;display:flex;flex-direction:column;align-items:center;gap:14px;">
         <div style="width:92px;height:92px;border-radius:9999px;padding:4px;background:linear-gradient(135deg,#D8B572,#FAF6F0,#B8862D);animation:rerSplashPulse 2.2s ease-in-out infinite;">
           <div style="width:100%;height:100%;border-radius:9999px;overflow:hidden;background:#FAF6F0;display:flex;align-items:center;justify-content:center;padding:3px;">
-            <img src="/assets/logo/rang-e-rosh-logo-v2.jpg" alt="Rang e Rosh" width="84" height="84" style="width:100%;height:100%;object-fit:contain;border-radius:9999px;" />
+            <img id="rer-welcome-splash-logo" src="/assets/logo/rang-e-rosh-logo-v2.jpg" alt="Rang e Rosh" width="84" height="84" style="width:100%;height:100%;object-fit:contain;border-radius:9999px;" />
           </div>
         </div>
         <div style="font-size:10px;font-weight:700;letter-spacing:0.24em;text-transform:uppercase;color:#F7E3B5;border:1px solid rgba(216,181,114,0.5);background:rgba(255,255,255,0.08);padding:5px 14px;border-radius:9999px;">
@@ -190,6 +190,13 @@
           el.remove();
           return;
         }
+        try {
+          var initLogo = window.__INITIAL_STORE__ && window.__INITIAL_STORE__.settings && window.__INITIAL_STORE__.settings.logo_url;
+          var splashLogoEl = document.getElementById('rer-welcome-splash-logo');
+          if (initLogo && splashLogoEl && splashLogoEl.getAttribute('src') !== initLogo) {
+            splashLogoEl.setAttribute('src', initLogo);
+          }
+        } catch (e) {}
         window.__dismissWelcomeSplash = function () {
           var node = document.getElementById('rer-welcome-splash');
           if (!node || node.dataset.dismissed === '1') return;
@@ -201,7 +208,7 @@
         };
         el.addEventListener('click', window.__dismissWelcomeSplash);
         // Safety fallback so visitors are never blocked even on slow networks
-        window.setTimeout(window.__dismissWelcomeSplash, 2600);
+        window.setTimeout(window.__dismissWelcomeSplash, 4500);
       })();
     </script>
     <div id="root"></div>

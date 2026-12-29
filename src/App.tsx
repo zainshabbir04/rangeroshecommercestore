@@ -32,6 +32,20 @@ const AppRoutes: React.FC = () => {
   const { settings } = useStore();
   const isComingSoon = Boolean(settings?.coming_soon_mode);
 
+  // Keep welcome splash logo & browser favicon synced with Admin Dashboard Store Settings
+  React.useEffect(() => {
+    const logo = settings?.logo_url?.trim();
+    if (!logo) return;
+    const splashLogo = document.getElementById('rer-welcome-splash-logo') as HTMLImageElement | null;
+    if (splashLogo && splashLogo.getAttribute('src') !== logo) {
+      splashLogo.src = logo;
+    }
+    const favicon = document.querySelector('link[rel="icon"]') as HTMLLinkElement | null;
+    if (favicon && favicon.getAttribute('href') !== logo) {
+      favicon.href = logo;
+    }
+  }, [settings?.logo_url]);
+
   return (
     <Routes>
       {/* Admin Authentication */}
@@ -82,7 +96,7 @@ export const App: React.FC = () => {
     if (typeof dismiss !== 'function') return;
     const timer = window.setTimeout(() => {
       dismiss();
-    }, 900);
+    }, 2500);
     return () => window.clearTimeout(timer);
   }, []);
 
