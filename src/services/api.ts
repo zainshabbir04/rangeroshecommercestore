@@ -904,6 +904,38 @@ export const api = {
     return res;
   },
 
+  updateOrderDetails: async (
+    id: number,
+    payload: {
+      customer_name: string;
+      customer_phone: string;
+      customer_email?: string;
+      shipping_address: string;
+      city: string;
+      order_notes?: string;
+      payment_method: string;
+      shipping_charges: number;
+      items?: Array<{ id?: number; index?: number; selected_size?: string }>;
+    }
+  ) => {
+    const res = await request<{ order: Order; persisted?: boolean }>(
+      `/api/admin/orders/${id}`,
+      {
+        method: 'PUT',
+        body: JSON.stringify(payload),
+      }
+    );
+    if (res?.order) {
+      try {
+        fallbackStore.syncOrder(res.order);
+      } catch {
+        // keep local fallback in sync
+      }
+    }
+    emitStoreSync('storefront');
+    return res;
+  },
+
   deleteOrder: async (id: number) => {
     let usedFallback = false;
     const res = await request<{

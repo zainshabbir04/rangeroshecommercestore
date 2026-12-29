@@ -2397,6 +2397,263 @@ export async function updateOrderStatusInD1(
   }
 }
 
+export interface UpdateOrderDetailsInput {
+  customer_name?: string;
+  customer_phone?: string;
+  customer_email?: string;
+  shipping_address?: string;
+  city?: string;
+  order_notes?: string;
+  payment_method?: string;
+  shipping_charges?: number;
+  items?: Array<{
+    id?: number;
+    index?: number;
+    selected_size?: string;
+  }>;
+}
+
+export async function updateOrderDetailsInD1(
+  db: D1DatabaseLike,
+  order: any,
+  input: UpdateOrderDetailsInput,
+  performedBy: string
+): Promise<{ ok: true; order: any } | { ok: false; status: number; error: string }> {
+  await ensureNormalizedD1Schema(db);
+
+  const customerName = String(
+    input.customer_name !== undefined ? input.customer_name : order.customer_name || ''
+  ).trim();
+  const customerPhone = String(
+    input.customer_phone !== undefined ? input.customer_phone : order.customer_phone || ''
+  ).trim();
+  const customerEmail = String(
+    input.customer_email !== undefined ? input.customer_email : order.customer_email || ''
+  ).trim();
+  const shippingAddress = String(
+    input.shipping_address !== undefined ? input.shipping_address : order.shipping_address || ''
+  ).trim();
+  const city = String(input.city !== undefined ? input.city : order.city || '').trim();
+  const orderNotes = String(
+    input.order_notes !== undefined ? input.order_notes : order.order_notes || ''
+  ).trim();
+  const paymentMethod = String(
+    input.payment_method !== undefined
+      ? input.payment_method
+      : order.payment_method || 'Cash on Delivery (COD)'
+  ).trim();
+
+  if (!customerName) {
+    return { ok: false, status: 400, error: 'Customer name is required.' };
+  }
+  if (customerPhone.replace(/\D/g, '').length < 10) {
+    return { ok: false, status: 400, error: 'A valid phone / WhatsApp number is required.' };
+  }
+  if (!city) {
+    return { ok: false, status: 400, error: 'Delivery city is required.' };
+  }
+  if (!shippingAddress) {
+    return { ok: false, status: 400, error: 'Shipping address is required.' };
+  }
+
+  const rawShipping =
+    input.shipping_charges !== undefined && input.shipping_charges !== null
+      ? Number(input.shipping_charges)
+      : Number(order.shipping_charges || 0);
+  if (!Number.isFinite(rawShipping) || rawShipping < 0) {
+    return { ok: false, status: 400, error: 'Shipping charges must be 0 or greater.' };
+  }
+  const shippingCharges = Math.round(rawShipping);
+  const subtotal = Number(order.subtotal || 0);
+  const totalAmount = subtotal + shippingCharges;
+  const nowSql = new Date().toISOString().replace('T', ' ').slice(0, 19);
+
+  const stmts: D1PreparedStatementLike[] = [];
+  const nextItems = (Array.isArray(order.items) ? order.items : []).map((it: any) => ({ ...it }));
+
+  // Handle optional item size changes (with atomic variant stock swap when stock was deducted)
+  if (Array.isArray(input.items) && input.items.length > 0 && nextItems.length > 0) {
+    const needsStockSwap =
+      Boolean(order.stock_deducted) && !Boolean(order.stock_restored) && order.status !== 'Cancelled';
+    const allProducts = needsStockSwap ? await loadAllProductsFromD1(db) : [];
+
+    for (let i = 0; i < input.items.length; i++) {
+      const patchItem = input.items[i];
+      if (!patchItem || !patchItem.selected_size) continue;
+      const targetIdx =
+        patchItem.id !== undefined
+          ? nextItems.findIndex((x: any) => Number(x.id) === Number(patchItem.id))
+          : patchItem.index !== undefined
+            ? Number(patchItem.index)
+            : i;
+      if (targetIdx < 0 || targetIdx >= nextItems.length) continue;
+
+      const existingItem = nextItems[targetIdx];
+      const nextSize = String(patchItem.selected_size).trim();
+      const prevSize = String(existingItem.selected_size || '').trim();
+      if (!nextSize || nextSize === prevSize) continue;
+
+      const qty = Math.max(1, Number(existingItem.quantity || 1));
+      let nextVariantId = existingItem.variant_id ?? null;
+      let nextVariantSku = existingItem.variant_sku || existingItem.product_sku || '';
+
+      if (needsStockSwap) {
+        const prod = allProducts.find((p) => Number(p.id) === Number(existingItem.product_id));
+        const newVariant = prod?.variants?.find(
+          (v: any) => String(v.size_label || '').toLowerCase() === nextSize.toLowerCase()
+        );
+        if (newVariant) {
+          if (Number(newVariant.stock || 0) < qty) {
+            return {
+              ok: false,
+              status: 400,
+              error: `Insufficient stock to change "${existingItem.product_name}" to size ${nextSize} (Available: ${newVariant.stock}, Needed: ${qty}).`,
+            };
+          }
+          nextVariantId = Number(newVariant.id);
+          nextVariantSku = String(newVariant.variant_sku || nextVariantSku);
+
+          // Restore old size stock
+          if (existingItem.variant_id) {
+            stmts.push(
+              db
+                .prepare(
+                  `UPDATE product_variants
+                   SET stock = stock + ?, sold_quantity = MAX(0, sold_quantity - ?), updated_at = datetime('now')
+                   WHERE id = ?`
+                )
+                .bind(qty, qty, Number(existingItem.variant_id))
+            );
+          } else if (prevSize) {
+            stmts.push(
+              db
+                .prepare(
+                  `UPDATE product_variants
+                   SET stock = stock + ?, sold_quantity = MAX(0, sold_quantity - ?), updated_at = datetime('now')
+                   WHERE product_id = ? AND size_label = ?`
+                )
+                .bind(qty, qty, Number(existingItem.product_id), prevSize)
+            );
+          }
+
+          // Deduct new size stock
+          stmts.push(
+            db
+              .prepare(
+                `UPDATE product_variants
+                 SET stock = stock - ?, sold_quantity = sold_quantity + ?, updated_at = datetime('now')
+                 WHERE id = ? AND stock >= ?`
+              )
+              .bind(qty, qty, nextVariantId, qty)
+          );
+
+          stmts.push(
+            db
+              .prepare(
+                `INSERT INTO inventory_transactions (
+                  product_id, variant_id, product_name, product_sku, order_id, order_number,
+                  change_type, quantity_delta, note, performed_by, created_at
+                ) VALUES (?, ?, ?, ?, ?, ?, 'order_size_change', 0, ?, ?, ?)`
+              )
+              .bind(
+                Number(existingItem.product_id),
+                nextVariantId,
+                existingItem.product_name,
+                nextVariantSku,
+                order.id,
+                order.order_number,
+                `Order #${order.order_number} edited: changed size ${prevSize || 'N/A'} -> ${nextSize} (${qty} unit)`,
+                performedBy,
+                nowSql
+              )
+          );
+        }
+      }
+
+      if (existingItem.id) {
+        stmts.push(
+          db
+            .prepare(
+              `UPDATE order_items
+               SET selected_size = ?, variant_id = ?, variant_sku = ?
+               WHERE id = ? AND order_id = ?`
+            )
+            .bind(nextSize, nextVariantId, nextVariantSku, Number(existingItem.id), Number(order.id))
+        );
+      } else {
+        stmts.push(
+          db
+            .prepare(
+              `UPDATE order_items
+               SET selected_size = ?, variant_id = ?, variant_sku = ?
+               WHERE order_id = ? AND product_id = ? AND selected_size = ?`
+            )
+            .bind(nextSize, nextVariantId, nextVariantSku, Number(order.id), Number(existingItem.product_id), prevSize)
+        );
+      }
+
+      nextItems[targetIdx] = {
+        ...existingItem,
+        selected_size: nextSize,
+        variant_id: nextVariantId,
+        variant_sku: nextVariantSku,
+      };
+    }
+  }
+
+  stmts.push(
+    db
+      .prepare(
+        `UPDATE orders
+         SET customer_name = ?, customer_phone = ?, customer_email = ?,
+             shipping_address = ?, city = ?, order_notes = ?,
+             payment_method = ?, shipping_charges = ?, total_amount = ?,
+             updated_at = ?
+         WHERE id = ?`
+      )
+      .bind(
+        customerName,
+        customerPhone,
+        customerEmail,
+        shippingAddress,
+        city,
+        orderNotes,
+        paymentMethod,
+        shippingCharges,
+        totalAmount,
+        nowSql,
+        Number(order.id)
+      )
+  );
+
+  try {
+    await db.batch(stmts);
+    return {
+      ok: true,
+      order: {
+        ...order,
+        customer_name: customerName,
+        customer_phone: customerPhone,
+        customer_email: customerEmail,
+        shipping_address: shippingAddress,
+        city,
+        order_notes: orderNotes,
+        payment_method: paymentMethod,
+        shipping_charges: shippingCharges,
+        total_amount: totalAmount,
+        items: nextItems,
+        updated_at: nowSql,
+      },
+    };
+  } catch (err: any) {
+    return {
+      ok: false,
+      status: 400,
+      error: `Unable to update order details: ${err?.message || 'Database constraint failed'}`,
+    };
+  }
+}
+
 export async function softDeleteOrderInD1(
   db: D1DatabaseLike,
   order: any,

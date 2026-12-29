@@ -22,6 +22,8 @@ import {
   FileText,
   FileDown,
   Ban,
+  Edit3,
+  Save,
 } from 'lucide-react';
 import {
   Order,
@@ -29,6 +31,7 @@ import {
   PaginationMeta,
   PostExOrderType,
   PostExTrackingResult,
+  STANDARD_SIZES,
 } from '../../types';
 import { api, formatPrice } from '../../services/api';
 import { useAuth } from '../../context/AuthContext';
@@ -127,6 +130,32 @@ export const AdminOrdersPage: React.FC = () => {
   const [statusError, setStatusError] = useState<string | null>(null);
   const [customWhatsappMsg, setCustomWhatsappMsg] = useState<string>('');
   const [copiedMsg, setCopiedMsg] = useState(false);
+
+  // Order Details Edit State
+  const [editingDetails, setEditingDetails] = useState(false);
+  const [savingDetails, setSavingDetails] = useState(false);
+  const [editError, setEditError] = useState<string | null>(null);
+  const [editForm, setEditForm] = useState<{
+    customer_name: string;
+    customer_phone: string;
+    customer_email: string;
+    city: string;
+    shipping_address: string;
+    payment_method: string;
+    shipping_charges: string;
+    order_notes: string;
+    item_sizes: Record<number, string>;
+  }>({
+    customer_name: '',
+    customer_phone: '',
+    customer_email: '',
+    city: '',
+    shipping_address: '',
+    payment_method: 'Cash on Delivery (COD)',
+    shipping_charges: '0',
+    order_notes: '',
+    item_sizes: {},
+  });
 
   // Soft-Delete Confirmation Modal State
   const [orderToDelete, setOrderToDelete] = useState<Order | null>(null);
@@ -239,12 +268,97 @@ export const AdminOrdersPage: React.FC = () => {
   const handleOpenOrder = (order: Order) => {
     setSelectedOrder(order);
     setStatusError(null);
+    setEditingDetails(false);
+    setEditError(null);
     setCustomWhatsappMsg(buildDetailedClientMessage(order));
     setPostExTrackingInfo(null);
     setBookCity(order.city || '');
     setBookOrderType((order.postex_order_type as PostExOrderType) || 'Normal');
     setBookInvoicePayment(String(Math.round(Number(order.total_amount || 0))));
     setBookInvoiceDivision('1');
+  };
+
+  const startEditingOrder = (order: Order) => {
+    const sizeMap: Record<number, string> = {};
+    (order.items || []).forEach((it, idx) => {
+      sizeMap[idx] = it.selected_size || 'Small';
+    });
+    setEditForm({
+      customer_name: order.customer_name || '',
+      customer_phone: order.customer_phone || '',
+      customer_email: order.customer_email || '',
+      city: order.city || '',
+      shipping_address: order.shipping_address || '',
+      payment_method: order.payment_method || 'Cash on Delivery (COD)',
+      shipping_charges: String(Math.round(Number(order.shipping_charges || 0))),
+      order_notes: order.order_notes || '',
+      item_sizes: sizeMap,
+    });
+    setEditError(null);
+    setEditingDetails(true);
+  };
+
+  const handleSaveOrderDetails = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedOrder || savingDetails) return;
+
+    if (!editForm.customer_name.trim()) {
+      setEditError('Customer name is required.');
+      return;
+    }
+    if (editForm.customer_phone.replace(/\D/g, '').length < 10) {
+      setEditError('Please enter a valid phone / WhatsApp number.');
+      return;
+    }
+    if (!editForm.city.trim()) {
+      setEditError('Delivery city is required.');
+      return;
+    }
+    if (!editForm.shipping_address.trim()) {
+      setEditError('Shipping address is required.');
+      return;
+    }
+
+    const parsedShipping = Number(editForm.shipping_charges || 0);
+    if (!Number.isFinite(parsedShipping) || parsedShipping < 0) {
+      setEditError('Shipping charges must be 0 or greater.');
+      return;
+    }
+
+    setSavingDetails(true);
+    setEditError(null);
+    try {
+      const itemsPatch = (selectedOrder.items || []).map((it, idx) => ({
+        id: it.id,
+        index: idx,
+        selected_size: editForm.item_sizes[idx] || it.selected_size || 'Small',
+      }));
+      const res = await api.updateOrderDetails(selectedOrder.id, {
+        customer_name: editForm.customer_name.trim(),
+        customer_phone: editForm.customer_phone.trim(),
+        customer_email: editForm.customer_email.trim(),
+        city: editForm.city.trim(),
+        shipping_address: editForm.shipping_address.trim(),
+        payment_method: editForm.payment_method.trim() || 'Cash on Delivery (COD)',
+        shipping_charges: Math.round(parsedShipping),
+        order_notes: editForm.order_notes.trim(),
+        items: itemsPatch,
+      });
+
+      if (res?.order) {
+        setSelectedOrder(res.order);
+        setOrders((prev) => prev.map((o) => (o.id === res.order.id ? res.order : o)));
+        setCustomWhatsappMsg(buildDetailedClientMessage(res.order));
+        setBookCity(res.order.city || '');
+        setBookInvoicePayment(String(Math.round(Number(res.order.total_amount || 0))));
+        setEditingDetails(false);
+        showToast(`Order #${res.order.order_number} details updated successfully.`, 'success');
+      }
+    } catch (err: any) {
+      setEditError(err?.message || 'Failed to save order changes.');
+    } finally {
+      setSavingDetails(false);
+    }
   };
 
   const isOrderBookedOnPostEx = (ord: Order): boolean =>
@@ -933,7 +1047,29 @@ export const AdminOrdersPage: React.FC = () => {
                   Order #{selectedOrder.order_number} — {selectedOrder.customer_name}
                 </h3>
               </div>
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                {!editingDetails ? (
+                  <button
+                    type="button"
+                    onClick={() => startEditingOrder(selectedOrder)}
+                    className="px-3 py-1.5 bg-[#B8862D] hover:bg-[#996D22] text-white rounded-xs text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <Edit3 className="w-3.5 h-3.5" />
+                    <span>Edit Order</span>
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setEditingDetails(false);
+                      setEditError(null);
+                    }}
+                    className="px-3 py-1.5 bg-white/15 hover:bg-white/25 text-white rounded-xs text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                    <span>Cancel Edit</span>
+                  </button>
+                )}
                 {canDeleteOrder && (
                   <button
                     type="button"
@@ -1055,45 +1191,277 @@ export const AdminOrdersPage: React.FC = () => {
               <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
                 {/* Left: Customer Info & Items (7 cols) */}
                 <div className="lg:col-span-7 space-y-5">
-                  <div className="p-4 bg-[#FAF6F0] border border-[#E5D9C5] rounded-xs space-y-2 text-xs">
-                    <h4 className="font-serif-editorial text-xl font-bold text-[#161F33]">
-                      Customer & Delivery Details
-                    </h4>
-                    <p>
-                      <strong>Customer Name:</strong> {selectedOrder.customer_name}
-                    </p>
-                    <p className="flex items-center gap-1.5">
-                      <Phone className="w-3.5 h-3.5 text-[#3A1042]" />
-                      <strong>Phone / WhatsApp:</strong> {selectedOrder.customer_phone}
-                    </p>
-                    {selectedOrder.customer_email && (
-                      <p>
-                        <strong>Email:</strong> {selectedOrder.customer_email}
-                      </p>
+                  <div className="p-4 bg-[#FAF6F0] border border-[#E5D9C5] rounded-xs space-y-3 text-xs">
+                    <div className="flex items-center justify-between gap-2">
+                      <h4 className="font-serif-editorial text-xl font-bold text-[#161F33]">
+                        Customer & Delivery Details
+                      </h4>
+                      {!editingDetails && (
+                        <button
+                          type="button"
+                          onClick={() => startEditingOrder(selectedOrder)}
+                          className="px-2.5 py-1 bg-white border border-[#D8B572] text-[#3A1042] hover:bg-[#3A1042] hover:text-white rounded-xs text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer transition-colors no-print"
+                        >
+                          <Edit3 className="w-3 h-3" />
+                          <span>Edit Details</span>
+                        </button>
+                      )}
+                    </div>
+
+                    {editingDetails ? (
+                      <form onSubmit={handleSaveOrderDetails} className="space-y-3 no-print">
+                        {editError && (
+                          <div className="p-2.5 bg-red-50 border border-red-200 text-red-700 text-xs font-medium rounded-xs">
+                            {editError}
+                          </div>
+                        )}
+
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                          <div>
+                            <label className="block text-[10px] font-bold uppercase tracking-wider text-[#161F33]/75 mb-1">
+                              Customer Name *
+                            </label>
+                            <input
+                              type="text"
+                              required
+                              value={editForm.customer_name}
+                              onChange={(e) =>
+                                setEditForm((prev) => ({ ...prev, customer_name: e.target.value }))
+                              }
+                              className="w-full px-2.5 py-2 bg-white border border-[#E5D9C5] rounded-xs text-xs focus:outline-none focus:border-[#3A1042]"
+                            />
+                          </div>
+
+                          <div>
+                            <label className="block text-[10px] font-bold uppercase tracking-wider text-[#161F33]/75 mb-1">
+                              Phone / WhatsApp *
+                            </label>
+                            <input
+                              type="text"
+                              required
+                              value={editForm.customer_phone}
+                              onChange={(e) =>
+                                setEditForm((prev) => ({ ...prev, customer_phone: e.target.value }))
+                              }
+                              className="w-full px-2.5 py-2 bg-white border border-[#E5D9C5] rounded-xs text-xs focus:outline-none focus:border-[#3A1042]"
+                            />
+                          </div>
+
+                          <div>
+                            <label className="block text-[10px] font-bold uppercase tracking-wider text-[#161F33]/75 mb-1">
+                              Email (Optional)
+                            </label>
+                            <input
+                              type="email"
+                              value={editForm.customer_email}
+                              onChange={(e) =>
+                                setEditForm((prev) => ({ ...prev, customer_email: e.target.value }))
+                              }
+                              className="w-full px-2.5 py-2 bg-white border border-[#E5D9C5] rounded-xs text-xs focus:outline-none focus:border-[#3A1042]"
+                            />
+                          </div>
+
+                          <div>
+                            <label className="block text-[10px] font-bold uppercase tracking-wider text-[#161F33]/75 mb-1">
+                              Delivery City *
+                            </label>
+                            <input
+                              type="text"
+                              required
+                              value={editForm.city}
+                              onChange={(e) =>
+                                setEditForm((prev) => ({ ...prev, city: e.target.value }))
+                              }
+                              className="w-full px-2.5 py-2 bg-white border border-[#E5D9C5] rounded-xs text-xs focus:outline-none focus:border-[#3A1042]"
+                            />
+                          </div>
+
+                          <div className="sm:col-span-2">
+                            <label className="block text-[10px] font-bold uppercase tracking-wider text-[#161F33]/75 mb-1">
+                              Complete Shipping Address *
+                            </label>
+                            <textarea
+                              rows={2}
+                              required
+                              value={editForm.shipping_address}
+                              onChange={(e) =>
+                                setEditForm((prev) => ({
+                                  ...prev,
+                                  shipping_address: e.target.value,
+                                }))
+                              }
+                              className="w-full px-2.5 py-2 bg-white border border-[#E5D9C5] rounded-xs text-xs focus:outline-none focus:border-[#3A1042]"
+                            />
+                          </div>
+
+                          <div>
+                            <label className="block text-[10px] font-bold uppercase tracking-wider text-[#161F33]/75 mb-1">
+                              Payment Method
+                            </label>
+                            <select
+                              value={editForm.payment_method}
+                              onChange={(e) =>
+                                setEditForm((prev) => ({ ...prev, payment_method: e.target.value }))
+                              }
+                              className="w-full px-2.5 py-2 bg-white border border-[#E5D9C5] rounded-xs text-xs focus:outline-none focus:border-[#3A1042]"
+                            >
+                              <option value="Cash on Delivery (COD)">Cash on Delivery (COD)</option>
+                              <option value="Bank Transfer (Confirm via WhatsApp)">
+                                Bank Transfer (Confirm via WhatsApp)
+                              </option>
+                              {editForm.payment_method &&
+                                editForm.payment_method !== 'Cash on Delivery (COD)' &&
+                                editForm.payment_method !==
+                                  'Bank Transfer (Confirm via WhatsApp)' && (
+                                  <option value={editForm.payment_method}>
+                                    {editForm.payment_method}
+                                  </option>
+                                )}
+                            </select>
+                          </div>
+
+                          <div>
+                            <label className="block text-[10px] font-bold uppercase tracking-wider text-[#161F33]/75 mb-1">
+                              Shipping Charges (PKR)
+                            </label>
+                            <input
+                              type="number"
+                              min={0}
+                              value={editForm.shipping_charges}
+                              onChange={(e) =>
+                                setEditForm((prev) => ({
+                                  ...prev,
+                                  shipping_charges: e.target.value,
+                                }))
+                              }
+                              className="w-full px-2.5 py-2 bg-white border border-[#E5D9C5] rounded-xs text-xs focus:outline-none focus:border-[#3A1042]"
+                            />
+                          </div>
+
+                          <div className="sm:col-span-2">
+                            <label className="block text-[10px] font-bold uppercase tracking-wider text-[#161F33]/75 mb-1">
+                              Customer / Order Notes
+                            </label>
+                            <textarea
+                              rows={2}
+                              value={editForm.order_notes}
+                              onChange={(e) =>
+                                setEditForm((prev) => ({ ...prev, order_notes: e.target.value }))
+                              }
+                              placeholder="Delivery instructions or internal order note..."
+                              className="w-full px-2.5 py-2 bg-white border border-[#E5D9C5] rounded-xs text-xs focus:outline-none focus:border-[#3A1042]"
+                            />
+                          </div>
+                        </div>
+
+                        {(selectedOrder.items || []).length > 0 && (
+                          <div className="pt-2 border-t border-[#E5D9C5] space-y-2">
+                            <span className="block text-[10px] font-bold uppercase tracking-wider text-[#3A1042]">
+                              Ordered Item Size(s)
+                            </span>
+                            {(selectedOrder.items || []).map((item, idx) => (
+                              <div
+                                key={idx}
+                                className="flex flex-wrap items-center justify-between gap-2 p-2 bg-white border border-[#E5D9C5] rounded-xs"
+                              >
+                                <span className="font-semibold text-[#161F33] truncate">
+                                  {item.quantity}× {item.product_name}
+                                </span>
+                                <select
+                                  aria-label={`Size for ${item.product_name}`}
+                                  value={editForm.item_sizes[idx] || item.selected_size || 'Small'}
+                                  onChange={(e) =>
+                                    setEditForm((prev) => ({
+                                      ...prev,
+                                      item_sizes: {
+                                        ...prev.item_sizes,
+                                        [idx]: e.target.value,
+                                      },
+                                    }))
+                                  }
+                                  className="px-2 py-1 bg-[#FAF6F0] border border-[#D8B572] rounded-xs text-xs font-semibold text-[#3A1042]"
+                                >
+                                  {STANDARD_SIZES.map((sz) => (
+                                    <option key={sz} value={sz}>
+                                      {sz}
+                                    </option>
+                                  ))}
+                                </select>
+                              </div>
+                            ))}
+                          </div>
+                        )}
+
+                        <div className="pt-2 flex flex-wrap items-center justify-between gap-2 border-t border-[#E5D9C5]">
+                          <span className="text-[11px] font-bold text-[#3A1042]">
+                            Updated Grand Total:{' '}
+                            {formatPrice(
+                              Number(selectedOrder.subtotal || 0) +
+                                Math.max(0, Math.round(Number(editForm.shipping_charges || 0)))
+                            )}
+                          </span>
+                          <div className="flex items-center gap-2">
+                            <button
+                              type="button"
+                              disabled={savingDetails}
+                              onClick={() => {
+                                setEditingDetails(false);
+                                setEditError(null);
+                              }}
+                              className="px-3 py-1.5 bg-white border border-[#E5D9C5] text-[#161F33] rounded-xs text-xs font-semibold cursor-pointer"
+                            >
+                              Cancel
+                            </button>
+                            <button
+                              type="submit"
+                              disabled={savingDetails}
+                              className="px-4 py-1.5 bg-[#3A1042] hover:bg-[#8C2D56] text-white rounded-xs text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                            >
+                              <Save className="w-3.5 h-3.5 text-[#D8B572]" />
+                              <span>{savingDetails ? 'Saving...' : 'Save Order Changes'}</span>
+                            </button>
+                          </div>
+                        </div>
+                      </form>
+                    ) : (
+                      <div className="space-y-2">
+                        <p>
+                          <strong>Customer Name:</strong> {selectedOrder.customer_name}
+                        </p>
+                        <p className="flex items-center gap-1.5">
+                          <Phone className="w-3.5 h-3.5 text-[#3A1042]" />
+                          <strong>Phone / WhatsApp:</strong> {selectedOrder.customer_phone}
+                        </p>
+                        {selectedOrder.customer_email && (
+                          <p>
+                            <strong>Email:</strong> {selectedOrder.customer_email}
+                          </p>
+                        )}
+                        <p className="flex items-start gap-1.5">
+                          <MapPin className="w-3.5 h-3.5 text-[#8C2D56] shrink-0 mt-0.5" />
+                          <span>
+                            <strong>Shipping Address:</strong> {selectedOrder.shipping_address},{' '}
+                            {selectedOrder.city}
+                          </span>
+                        </p>
+                        <p>
+                          <strong>Payment Method:</strong> {selectedOrder.payment_method}
+                        </p>
+                        {selectedOrder.order_notes && (
+                          <p>
+                            <strong>Customer Notes:</strong> {selectedOrder.order_notes}
+                          </p>
+                        )}
+                        <p className="pt-1 text-[11px] text-[#2E6F73] font-semibold">
+                          Inventory Status:{' '}
+                          {selectedOrder.stock_deducted
+                            ? 'Confirmed & Deducted from Available Stock'
+                            : selectedOrder.stock_reserved
+                              ? 'Reserved (Pending Order Confirmation)'
+                              : 'Released (Cancelled)'}
+                        </p>
+                      </div>
                     )}
-                    <p className="flex items-start gap-1.5">
-                      <MapPin className="w-3.5 h-3.5 text-[#8C2D56] shrink-0 mt-0.5" />
-                      <span>
-                        <strong>Shipping Address:</strong> {selectedOrder.shipping_address},{' '}
-                        {selectedOrder.city}
-                      </span>
-                    </p>
-                    <p>
-                      <strong>Payment Method:</strong> {selectedOrder.payment_method}
-                    </p>
-                    {selectedOrder.order_notes && (
-                      <p>
-                        <strong>Customer Notes:</strong> {selectedOrder.order_notes}
-                      </p>
-                    )}
-                    <p className="pt-1 text-[11px] text-[#2E6F73] font-semibold">
-                      Inventory Status:{' '}
-                      {selectedOrder.stock_deducted
-                        ? 'Confirmed & Deducted from Available Stock'
-                        : selectedOrder.stock_reserved
-                          ? 'Reserved (Pending Order Confirmation)'
-                          : 'Released (Cancelled)'}
-                    </p>
                   </div>
 
                   {/* PostEx Courier Dispatch Box */}

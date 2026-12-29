@@ -17,6 +17,7 @@ import {
   deleteProductInD1,
   adjustProductStockInD1,
   updateOrderStatusInD1,
+  updateOrderDetailsInD1,
   softDeleteOrderInD1,
   saveOrderPostExFieldsInD1,
   persistMediaDataUrlInD1,
@@ -3323,6 +3324,78 @@ export default {
           await saveAppStateToD1(env.DB, 'transactions', memoryState.transactions);
 
           return jsonResponse({ persisted: Boolean(env.DB), order: refreshedOrder });
+        }
+
+        // Update Order Details (Admin Only — Customer info, address, city, notes, payment method, shipping, item sizes)
+        const orderEditMatch = pathname.match(/^\/api\/admin\/orders\/(\d+)$/);
+        if (orderEditMatch && (method === 'PUT' || method === 'PATCH')) {
+          await loadOrdersFromD1IfAvailable(env.DB);
+          const id = Number(orderEditMatch[1]);
+          const idx = memoryState.orders.findIndex((o) => o.id === id && !o.deleted_at);
+          if (idx === -1) {
+            return jsonResponse({ error: 'Order not found.' }, 404);
+          }
+
+          const order = memoryState.orders[idx];
+          if (env.DB) {
+            const editRes = await updateOrderDetailsInD1(
+              env.DB,
+              order,
+              body || {},
+              authedAdmin.email || authedAdmin.name || 'Admin'
+            );
+            if (!editRes.ok) {
+              return jsonResponse({ error: editRes.error }, editRes.status);
+            }
+            const refreshedOrder = {
+              ...editRes.order,
+              ...buildOrderWhatsAppLinks(editRes.order, editRes.order.items || []),
+            };
+            memoryState.orders[idx] = refreshedOrder;
+            memoryState.products = await loadAllProductsFromD1(env.DB);
+            memoryState.transactions = await loadInventoryTransactionsFromD1(env.DB, 200);
+            return jsonResponse({ persisted: true, order: refreshedOrder });
+          }
+
+          // Memory-only fallback
+          const customerName = String(body.customer_name ?? order.customer_name ?? '').trim();
+          const customerPhone = String(body.customer_phone ?? order.customer_phone ?? '').trim();
+          const customerEmail = String(body.customer_email ?? order.customer_email ?? '').trim();
+          const shippingAddress = String(body.shipping_address ?? order.shipping_address ?? '').trim();
+          const city = String(body.city ?? order.city ?? '').trim();
+          const orderNotes = String(body.order_notes ?? order.order_notes ?? '').trim();
+          const paymentMethod = String(
+            body.payment_method ?? order.payment_method ?? 'Cash on Delivery (COD)'
+          ).trim();
+          const shippingCharges = Math.max(
+            0,
+            Math.round(Number(body.shipping_charges ?? order.shipping_charges ?? 0))
+          );
+          if (!customerName || !customerPhone || !city || !shippingAddress) {
+            return jsonResponse(
+              { error: 'Customer name, phone, city, and shipping address are required.' },
+              400
+            );
+          }
+          const updatedOrder = {
+            ...order,
+            customer_name: customerName,
+            customer_phone: customerPhone,
+            customer_email: customerEmail,
+            shipping_address: shippingAddress,
+            city,
+            order_notes: orderNotes,
+            payment_method: paymentMethod,
+            shipping_charges: shippingCharges,
+            total_amount: Number(order.subtotal || 0) + shippingCharges,
+            updated_at: new Date().toISOString().replace('T', ' ').slice(0, 19),
+          };
+          const refreshedOrder = {
+            ...updatedOrder,
+            ...buildOrderWhatsAppLinks(updatedOrder, updatedOrder.items || []),
+          };
+          memoryState.orders[idx] = refreshedOrder;
+          return jsonResponse({ persisted: false, order: refreshedOrder });
         }
 
         // Soft-Delete Order (Admin Only + Smart Stock Restoration)
