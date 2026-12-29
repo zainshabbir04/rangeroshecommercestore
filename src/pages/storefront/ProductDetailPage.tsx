@@ -502,11 +502,8 @@ export const ProductDetailPage: React.FC = () => {
                       className="w-full h-full object-cover object-top transition-all duration-500"
                     />
 
-                    {/* Top Overlay Title Pill on Image */}
-                    <div className="absolute top-3 left-3 right-3 flex items-center justify-between gap-2 pointer-events-none">
-                      <span className="px-3 py-1 rounded-full bg-[#200626]/85 border border-[#D8B572]/60 backdrop-blur-xs text-[#F7E3B5] text-[11px] font-bold tracking-wider uppercase truncate">
-                        {canonicalName} • {formatPrice(salePrice)}
-                      </span>
+                    {/* Top-Right Image Index Counter */}
+                    <div className="absolute top-3 right-3 pointer-events-none">
                       <span className="px-2.5 py-1 rounded-full bg-[#161F33]/80 text-white text-[11px] font-semibold">
                         {activeMediaIndex + 1} / {images.length}
                       </span>
