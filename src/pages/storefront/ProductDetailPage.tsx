@@ -671,16 +671,21 @@ export const ProductDetailPage: React.FC = () => {
                         <span className="px-2.5 py-0.5 rounded-full bg-red-100 text-red-700 text-[11px] font-bold">
                           Sold Out
                         </span>
-                      ) : selectedSize ? (
-                        <span className="px-2.5 py-0.5 rounded-full bg-[#3A1042] text-[#F7E3B5] text-[11px] font-bold">
-                          {selectedSize}
-                          {displayShirtLength ? ` • Shirt Length: ${displayShirtLength}` : ''}
+                      ) : displayShirtLength ? (
+                        <span
+                          className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold ${
+                            selectedSize
+                              ? 'bg-[#3A1042] text-[#F7E3B5]'
+                              : 'bg-[#B8862D]/15 text-[#785312]'
+                          }`}
+                        >
+                          Shirt Length: {displayShirtLength}
                         </span>
-                      ) : (
+                      ) : !selectedSize ? (
                         <span className="px-2.5 py-0.5 rounded-full bg-[#B8862D]/15 text-[#785312] text-[11px] font-bold">
-                          {displayShirtLength ? `Shirt Length: ${displayShirtLength}` : 'Select a size'}
+                          Select a size
                         </span>
-                      )}
+                      ) : null}
                     </div>
                     <button
                       type="button"

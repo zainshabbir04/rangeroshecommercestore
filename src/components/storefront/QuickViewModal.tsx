@@ -254,14 +254,13 @@ export const QuickViewModal: React.FC = () => {
                       <span className="text-xs font-semibold uppercase tracking-wider text-[#161F33]/70">
                         {isFullySoldOut ? 'Availability:' : 'Select Size:'}{' '}
                       </span>
-                      {!isFullySoldOut && selectedSize ? (
+                      {!isFullySoldOut && displayShirtLen ? (
                         <span className="text-[11px] font-bold text-[#3A1042]">
-                          {selectedSize}
-                          {displayShirtLen ? ` • Shirt Length: ${displayShirtLen}` : ''}
+                          Shirt Length: {displayShirtLen}
                         </span>
-                      ) : !isFullySoldOut ? (
+                      ) : !isFullySoldOut && !selectedSize ? (
                         <span className="text-[11px] font-semibold text-[#8C2D56]">
-                          {displayShirtLen ? `Shirt Length: ${displayShirtLen}` : 'Select a size'}
+                          Select a size
                         </span>
                       ) : null}
                     </div>
