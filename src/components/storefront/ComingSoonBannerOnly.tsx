@@ -1,5 +1,4 @@
 import React, { useEffect } from 'react';
-import { Sparkles } from 'lucide-react';
 
 export const ComingSoonBannerOnly: React.FC = () => {
   useEffect(() => {
@@ -46,7 +45,7 @@ export const ComingSoonBannerOnly: React.FC = () => {
         {/* Ornamental Divider */}
         <div className="flex items-center justify-center gap-4 max-w-md mx-auto mb-10">
           <span className="h-px flex-1 bg-gradient-to-r from-transparent to-[#D8B572]/60" />
-          <Sparkles className="w-4 h-4 text-[#D8B572]" />
+          <span className="w-1.5 h-1.5 rounded-full bg-[#D8B572]" />
           <span className="h-px flex-1 bg-gradient-to-l from-transparent to-[#D8B572]/60" />
         </div>
 

@@ -12,7 +12,6 @@ import {
   Youtube,
   Facebook,
   ShieldCheck,
-  Sparkles,
   Ruler,
   Home,
   Gem,
@@ -173,7 +172,6 @@ export const StorefrontLayout: React.FC = () => {
         <div className="max-w-5xl mx-auto flex items-center justify-center gap-3">
           <div className="hidden md:flex items-center gap-1.5 opacity-75">
             <span className="w-12 h-[1px] bg-gradient-to-r from-transparent to-[#D8B572]" />
-            <Sparkles className="w-3.5 h-3.5 text-[#D8B572] animate-pulse" />
           </div>
 
           {/* Center Royal Pill Frame — renders only the active announcement so text never overlaps */}
@@ -202,7 +200,6 @@ export const StorefrontLayout: React.FC = () => {
           </div>
 
           <div className="hidden md:flex items-center gap-1.5 opacity-75">
-            <Sparkles className="w-3.5 h-3.5 text-[#D8B572] animate-pulse" />
             <span className="w-12 h-[1px] bg-gradient-to-l from-transparent to-[#D8B572]" />
           </div>
         </div>
@@ -577,7 +574,7 @@ export const StorefrontLayout: React.FC = () => {
                   onClick={() => setMobileMenuOpen(false)}
                   className="px-4 py-3 rounded-xl bg-white border border-[#E5D9C5] text-[#161F33] hover:border-[#3A1042] flex items-center gap-2.5 shadow-2xs"
                 >
-                  <Sparkles className="w-4 h-4 text-[#8C2D56]" />
+                  <ShieldCheck className="w-4 h-4 text-[#8C2D56]" />
                   <span>About Rang e Rosh</span>
                 </Link>
 

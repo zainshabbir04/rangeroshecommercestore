@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { X, Ruler, Sparkles, CheckCircle2, Shirt, Scissors } from 'lucide-react';
+import { X, Ruler, CheckCircle2, Shirt, Scissors } from 'lucide-react';
 import { useStore } from '../../context/StoreContext';
 import { useAccessibleDialog } from '../../hooks/useAccessibleDialog';
 
@@ -94,7 +94,6 @@ export const SizeChartModal: React.FC = () => {
 
             <div className="space-y-0.5">
               <span className="inline-flex items-center gap-1.5 text-[10px] sm:text-[11px] font-bold tracking-[0.2em] uppercase text-[#F7E3B5]">
-                <Sparkles className="w-3 h-3 text-[#D8B572] animate-pulse" />
                 Rang e Rosh • Pret Tailoring Guide
               </span>
               <h2

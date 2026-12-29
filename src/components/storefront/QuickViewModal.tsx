@@ -14,7 +14,7 @@ import {
 import {
   getCanonicalProductName,
   getDescriptiveGalleryAlt,
-  getSizeShirtLength,
+  getProductShirtLength,
 } from '../../constants/store';
 import { STANDARD_SIZES } from '../../types';
 import { useAccessibleDialog } from '../../hooks/useAccessibleDialog';
@@ -244,39 +244,42 @@ export const QuickViewModal: React.FC = () => {
               </div>
 
               <div>
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-xs font-semibold uppercase tracking-wider text-[#161F33]/70">
-                    {isFullySoldOut ? 'Availability:' : 'Select Size:'}{' '}
-                  </span>
-                  {!isFullySoldOut && selectedSize ? (
-                    <span className="text-[11px] font-bold text-[#3A1042]">
-                      {selectedSize}
-                      {getSizeShirtLength(selectedSize, quickViewProduct.size_shirt_lengths)
-                        ? ` • Shirt Length ${getSizeShirtLength(selectedSize, quickViewProduct.size_shirt_lengths)}`
-                        : ''}
-                    </span>
-                  ) : !isFullySoldOut && !selectedSize ? (
-                    <span className="text-[11px] font-semibold text-[#8C2D56]">Select a size</span>
-                  ) : null}
-                </div>
+                {(() => {
+                  const displayShirtLen = getProductShirtLength(
+                    quickViewProduct.size_shirt_lengths,
+                    selectedSize || undefined
+                  );
+                  return (
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-xs font-semibold uppercase tracking-wider text-[#161F33]/70">
+                        {isFullySoldOut ? 'Availability:' : 'Select Size:'}{' '}
+                      </span>
+                      {!isFullySoldOut && selectedSize ? (
+                        <span className="text-[11px] font-bold text-[#3A1042]">
+                          {selectedSize}
+                          {displayShirtLen ? ` • Shirt Length: ${displayShirtLen}` : ''}
+                        </span>
+                      ) : !isFullySoldOut ? (
+                        <span className="text-[11px] font-semibold text-[#8C2D56]">
+                          {displayShirtLen ? `Shirt Length: ${displayShirtLen}` : 'Select a size'}
+                        </span>
+                      ) : null}
+                    </div>
+                  );
+                })()}
                 <div className="grid grid-cols-4 gap-2 mt-1.5">
                   {STANDARD_SIZES.map((s) => {
                     const sizeStatus = getSizeStockStatus(quickViewProduct, s);
                     const soldOut = isFullySoldOut || sizeStatus === 'sold_out';
                     const maxForSize = getClientMaxOrderQty(quickViewProduct, s);
                     const displayLabel = QUICK_SIZE_LABELS[s] || s;
-                    const shirtLen = getSizeShirtLength(s, quickViewProduct.size_shirt_lengths);
                     return (
                       <button
                         key={s}
                         type="button"
                         disabled={soldOut}
-                        aria-label={
-                          soldOut
-                            ? `${s} — Shirt Length ${shirtLen} (Sold out)`
-                            : `${s} — Shirt Length ${shirtLen}`
-                        }
-                        title={`${s} — Shirt Length ${shirtLen}`}
+                        aria-label={soldOut ? `${s} (Sold out)` : s}
+                        title={s}
                         onClick={() => {
                           setSelectedSize(s);
                           setQuantity((q) => Math.min(q, Math.max(1, maxForSize)));
@@ -291,19 +294,6 @@ export const QuickViewModal: React.FC = () => {
                         }`}
                       >
                         <span>{displayLabel}</span>
-                        {shirtLen && (
-                          <span
-                            className={`text-[10px] font-medium ${
-                              soldOut
-                                ? 'text-gray-400'
-                                : selectedSize === s
-                                  ? 'text-white/90'
-                                  : 'text-[#161F33]/75'
-                            }`}
-                          >
-                            Len: {shirtLen}
-                          </span>
-                        )}
                         <span
                           className={`text-[10px] font-medium ${
                             soldOut

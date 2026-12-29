@@ -1214,7 +1214,7 @@ function buildOrderWhatsAppLinks(orderData: any, items: any[]) {
   const detailedClientMsg = [
     `Assalam-o-Alaikum *${orderData.customer_name}*!`,
     ``,
-    `Great news from *${memoryState.settings.store_name}*! ✨`,
+    `Great news from *${memoryState.settings.store_name}*!`,
     `Your order *#${orderNumber}* has been *CONFIRMED* ✅ and is being prepared for dispatch.`,
     ``,
     `━━━━━━━━━━━━━━━━━━━━`,

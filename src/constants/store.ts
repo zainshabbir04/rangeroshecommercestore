@@ -92,6 +92,24 @@ export function getSizeShirtLength(
   return SIZE_SHIRT_LENGTHS[size] || '';
 }
 
+export function getProductShirtLength(
+  customLengths?: Record<string, string> | null,
+  selectedSize?: string
+): string {
+  if (selectedSize) {
+    const selectedLen = getSizeShirtLength(selectedSize, customLengths);
+    if (selectedLen) return selectedLen;
+  }
+  const normalized = normalizeSizeShirtLengths(customLengths);
+  return (
+    normalized.Small ||
+    normalized.Medium ||
+    normalized.Large ||
+    normalized['Extra Large'] ||
+    SIZE_SHIRT_LENGTHS.Small
+  );
+}
+
 /**
  * Single canonical homepage brand-story heading and paragraph rendered identically
  * in Edge SSR HTML, initial client render, and hydrated client render (no mismatch/swap).

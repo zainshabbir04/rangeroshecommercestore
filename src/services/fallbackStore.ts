@@ -795,7 +795,7 @@ export const fallbackStore = {
     const detailedClientMsg = [
       `Assalam-o-Alaikum *${payload.customer_name}*!`,
       ``,
-      `Great news from *${settings.store_name}*! ✨`,
+      `Great news from *${settings.store_name}*!`,
       `Your order *#${orderNumber}* has been *CONFIRMED* ✅ and is being prepared for dispatch.`,
       ``,
       `━━━━━━━━━━━━━━━━━━━━`,

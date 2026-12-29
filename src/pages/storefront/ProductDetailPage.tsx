@@ -13,7 +13,7 @@ import {
   Truck,
   MessageCircle,
   AlertCircle,
-  Sparkles,
+  Gem,
   Ruler,
   Star,
   Scissors,
@@ -30,7 +30,7 @@ import {
   getCanonicalProductName,
   getDescriptiveGalleryAlt,
   getProductCardTitle,
-  getSizeShirtLength,
+  getProductShirtLength,
   RETURN_POLICY,
   STANDARD_FIT,
 } from '../../constants/store';
@@ -284,7 +284,7 @@ export const ProductDetailPage: React.FC = () => {
       id: 'embroidered',
       title: 'Embroidered Details',
       content: product.embroidered_details,
-      Icon: Sparkles,
+      Icon: Gem,
       badgeColor: 'bg-[#3A1042] text-[#F7E3B5]',
     },
     {
@@ -656,37 +656,43 @@ export const ProductDetailPage: React.FC = () => {
 
             {/* Size Selector (Small, Medium, Large, XL — never preselected) */}
             <div>
-              <div className="flex items-center justify-between text-xs mb-2.5">
-                <div className="flex items-center gap-2">
-                  <span className="font-bold uppercase tracking-wider text-[#161F33]/75">
-                    {isProductFullySoldOut ? 'Availability:' : 'Select Size:'}
-                  </span>
-                  {isProductFullySoldOut ? (
-                    <span className="px-2.5 py-0.5 rounded-full bg-red-100 text-red-700 text-[11px] font-bold">
-                      Sold Out
-                    </span>
-                  ) : selectedSize ? (
-                    <span className="px-2.5 py-0.5 rounded-full bg-[#3A1042] text-[#F7E3B5] text-[11px] font-bold">
-                      {selectedSize}
-                      {getSizeShirtLength(selectedSize, product.size_shirt_lengths)
-                        ? ` • Shirt Length ${getSizeShirtLength(selectedSize, product.size_shirt_lengths)}`
-                        : ''}
-                    </span>
-                  ) : (
-                    <span className="px-2.5 py-0.5 rounded-full bg-[#B8862D]/15 text-[#785312] text-[11px] font-bold">
-                      Select a size
-                    </span>
-                  )}
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setIsSizeChartOpen(true)}
-                  className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#3A1042]/10 text-[#3A1042] hover:bg-[#3A1042] hover:text-white text-[11px] font-bold transition-colors cursor-pointer"
-                >
-                  <Ruler className="w-3.5 h-3.5 text-[#B8862D]" />
-                  <span>Size Chart</span>
-                </button>
-              </div>
+              {(() => {
+                const displayShirtLength = getProductShirtLength(
+                  product.size_shirt_lengths,
+                  selectedSize || undefined
+                );
+                return (
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs mb-2.5">
+                    <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+                      <span className="font-bold uppercase tracking-wider text-[#161F33]/75">
+                        {isProductFullySoldOut ? 'Availability:' : 'Select Size:'}
+                      </span>
+                      {isProductFullySoldOut ? (
+                        <span className="px-2.5 py-0.5 rounded-full bg-red-100 text-red-700 text-[11px] font-bold">
+                          Sold Out
+                        </span>
+                      ) : selectedSize ? (
+                        <span className="px-2.5 py-0.5 rounded-full bg-[#3A1042] text-[#F7E3B5] text-[11px] font-bold">
+                          {selectedSize}
+                          {displayShirtLength ? ` • Shirt Length: ${displayShirtLength}` : ''}
+                        </span>
+                      ) : (
+                        <span className="px-2.5 py-0.5 rounded-full bg-[#B8862D]/15 text-[#785312] text-[11px] font-bold">
+                          {displayShirtLength ? `Shirt Length: ${displayShirtLength}` : 'Select a size'}
+                        </span>
+                      )}
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setIsSizeChartOpen(true)}
+                      className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#3A1042]/10 text-[#3A1042] hover:bg-[#3A1042] hover:text-white text-[11px] font-bold transition-colors cursor-pointer"
+                    >
+                      <Ruler className="w-3.5 h-3.5 text-[#B8862D]" />
+                      <span>Size Chart</span>
+                    </button>
+                  </div>
+                );
+              })()}
               <div className="grid grid-cols-4 gap-2">
                 {sizeOptions.map((size) => {
                   const sizeStatus = getSizeStockStatus(product, size);
@@ -694,18 +700,13 @@ export const ProductDetailPage: React.FC = () => {
                   const maxForThisSize = getClientMaxOrderQty(product, size);
                   const isSelected = !isProductFullySoldOut && selectedSize === size;
                   const displayLabel = SIZE_BUTTON_LABELS[size] || size;
-                  const shirtLen = getSizeShirtLength(size, product.size_shirt_lengths);
                   return (
                     <button
                       key={size}
                       type="button"
                       disabled={isSizeSoldOut}
-                      aria-label={
-                        isSizeSoldOut
-                          ? `${size} — Shirt Length ${shirtLen} (Sold out)`
-                          : `${size} — Shirt Length ${shirtLen}`
-                      }
-                      title={`${size} — Shirt Length ${shirtLen}`}
+                      aria-label={isSizeSoldOut ? `${size} (Sold out)` : size}
+                      title={size}
                       onClick={() => {
                         setSelectedSize(size);
                         setQuantity((q) => Math.min(q, Math.max(1, maxForThisSize)));
@@ -722,19 +723,6 @@ export const ProductDetailPage: React.FC = () => {
                       <span className="text-xs font-extrabold tracking-wide whitespace-nowrap">
                         {displayLabel}
                       </span>
-                      {shirtLen && (
-                        <span
-                          className={`text-[10px] font-semibold whitespace-nowrap ${
-                            isSizeSoldOut
-                              ? 'text-gray-400'
-                              : isSelected
-                                ? 'text-white/90'
-                                : 'text-[#161F33]/75'
-                          }`}
-                        >
-                          Len: {shirtLen}
-                        </span>
-                      )}
                       <span
                         className={`text-[10px] font-semibold whitespace-nowrap ${
                           isSizeSoldOut
@@ -822,7 +810,6 @@ export const ProductDetailPage: React.FC = () => {
                 disabled={isOutOfStock || !selectedSize}
                 className="py-3 px-4 bg-gradient-to-r from-[#8B6217] via-[#B8862D] to-[#8B6217] hover:opacity-95 disabled:opacity-45 disabled:cursor-not-allowed text-white text-[11px] font-extrabold tracking-[0.14em] uppercase rounded-full transition-all flex items-center justify-center gap-1.5 cursor-pointer shadow-md"
               >
-                <Sparkles className="w-3.5 h-3.5" />
                 <span>Buy It Now</span>
               </button>
 

@@ -1,6 +1,6 @@
 import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { Sparkles, X, Search } from 'lucide-react';
+import { X, Search } from 'lucide-react';
 import { useStore } from '../../context/StoreContext';
 import { ProductCard } from '../../components/storefront/ProductCard';
 import { getCanonicalProductName, matchesWholeWordProductSearch } from '../../constants/store';
@@ -215,9 +215,7 @@ export const ShopPage: React.FC = () => {
 
         <div className="max-w-7xl mx-auto px-3.5 sm:px-6 lg:px-8 py-8 sm:py-12 relative z-10 text-center space-y-4 sm:space-y-5">
           <div className="feature-pill-animated inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-white/10 border border-[#D8B572]/60 text-[#F7E3B5] text-[10px] sm:text-[11px] font-bold tracking-[0.2em] uppercase">
-            <Sparkles className="w-3.5 h-3.5 text-[#D8B572] animate-pulse" />
             <span>Rang e Rosh • Official Pret Collection</span>
-            <Sparkles className="w-3.5 h-3.5 text-[#D8B572] animate-pulse" />
           </div>
 
           <h1 className="wordmark-3d font-serif-editorial text-3xl sm:text-6xl font-bold text-white leading-tight">

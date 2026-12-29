@@ -2,7 +2,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import {
   ArrowRight,
-  Sparkles,
+  Gem,
   ShieldCheck,
   Scissors,
   Truck,
@@ -218,7 +218,7 @@ export const HomePage: React.FC = () => {
             },
             {
               title: 'Artisanal Embroidery',
-              Icon: Sparkles,
+              Icon: Gem,
               delay: '0.45s',
               cardBg:
                 'bg-gradient-to-r from-[#8B6217] via-[#B8862D] to-[#8B6217] border-[#F7E3B5]/70 shadow-[0_8px_20px_-6px_rgba(184,134,45,0.45)]',
@@ -284,9 +284,7 @@ export const HomePage: React.FC = () => {
           {/* Animated Header Block */}
           <div className="relative text-center flex flex-col items-center pt-1">
             <div className="feature-pill-animated inline-flex items-center justify-center gap-2 px-3.5 sm:px-4 py-1 rounded-full bg-[#3A1042]/10 border border-[#B8862D]/50 text-[10px] sm:text-[11px] font-bold tracking-[0.2em] uppercase text-[#8C2D56] shadow-xs">
-              <Sparkles className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-[#B8862D] animate-pulse" />
               <span>Signature Ensembles</span>
-              <Sparkles className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-[#B8862D] animate-pulse" />
             </div>
 
             <h2 className="collection-title-shimmer font-serif-editorial text-2xl sm:text-5xl lg:text-6xl font-bold mt-2 leading-tight px-2">
@@ -412,9 +410,7 @@ export const HomePage: React.FC = () => {
             <div className="lg:col-span-8 space-y-6 text-center lg:text-left">
               <div className="space-y-3">
                 <span className="feature-pill-animated inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-[#3A1042] text-[#F7E3B5] text-[10px] font-bold tracking-[0.24em] uppercase border border-[#D8B572]/60 shadow-xs">
-                  <Sparkles className="w-3.5 h-3.5 text-[#D8B572]" />
                   The House of Rang e Rosh
-                  <Sparkles className="w-3.5 h-3.5 text-[#D8B572]" />
                 </span>
 
                 <h2 className="collection-title-shimmer font-serif-editorial text-3xl sm:text-4xl lg:text-5xl font-bold leading-tight">

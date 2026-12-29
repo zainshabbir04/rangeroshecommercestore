@@ -56,7 +56,7 @@ function buildDetailedClientMessage(ord: Order): string {
   return [
     `Assalam-o-Alaikum *${ord.customer_name}*!`,
     ``,
-    `Great news from *Rang e Rosh*! ✨`,
+    `Great news from *Rang e Rosh*!`,
     `Your order *#${ord.order_number}* has been *CONFIRMED* ✅ and is being prepared for dispatch.`,
     ``,
     `━━━━━━━━━━━━━━━━━━━━`,

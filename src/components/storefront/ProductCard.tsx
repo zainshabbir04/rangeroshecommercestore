@@ -10,7 +10,7 @@ import {
   getCanonicalProductName,
   getDescriptiveGalleryAlt,
   getProductCardTitle,
-  getSizeShirtLength,
+  getProductShirtLength,
 } from '../../constants/store';
 
 interface ProductCardProps {
@@ -205,7 +205,10 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, index = 0 }) 
             >
               <div className="flex items-center justify-between gap-1">
                 <span className="text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-[#3A1042]">
-                  Select Size <span className="font-semibold text-[#8C2D56]">• Shirt Length</span>
+                  Select Size{' '}
+                  <span className="font-semibold text-[#8C2D56]">
+                    • Shirt Len: {getProductShirtLength(product.size_shirt_lengths)}
+                  </span>
                 </span>
                 <button
                   type="button"
@@ -220,33 +223,21 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, index = 0 }) 
                 {STANDARD_SIZES.map((sz) => {
                   const soldOut = isOutOfStock || !isSizeInStock(product, sz);
                   const shortLabel = SIZE_SHORT_LABELS[sz] || sz;
-                  const shirtLen = getSizeShirtLength(sz, product.size_shirt_lengths);
                   return (
                     <button
                       key={sz}
                       type="button"
                       disabled={soldOut}
-                      aria-label={
-                        soldOut
-                          ? `${sz} — Shirt Length ${shirtLen} (Sold out)`
-                          : `Add size ${sz} (Shirt Length ${shirtLen}) to bag`
-                      }
-                      title={
-                        soldOut
-                          ? `${sz} (${shirtLen}) — Sold Out`
-                          : `${sz} — Shirt Length ${shirtLen}`
-                      }
+                      aria-label={soldOut ? `${sz} (Sold out)` : `Add size ${sz} to bag`}
+                      title={soldOut ? `${sz} — Sold Out` : sz}
                       onClick={(e) => handleSelectSizeAndAdd(e, sz)}
-                      className={`py-1.5 px-1 rounded-md border flex flex-col items-center justify-center leading-tight transition-colors ${
+                      className={`py-2 px-1 rounded-md border flex items-center justify-center leading-tight transition-colors ${
                         soldOut
                           ? 'border-gray-200 bg-gray-100 text-gray-400 line-through cursor-not-allowed'
                           : 'border-[#D8B572] bg-white text-[#3A1042] hover:bg-[#3A1042] hover:text-white cursor-pointer'
                       }`}
                     >
                       <span className="text-[11px] font-extrabold">{shortLabel}</span>
-                      {shirtLen && (
-                        <span className="text-[9px] font-semibold opacity-80">{shirtLen}</span>
-                      )}
                     </button>
                   );
                 })}

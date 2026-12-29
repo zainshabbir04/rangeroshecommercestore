@@ -1,7 +1,6 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
 import {
-  Sparkles,
   Scissors,
   ShieldCheck,
   Truck,
@@ -67,9 +66,7 @@ export const AboutPage: React.FC = () => {
           </div>
 
           <div className="feature-pill-animated inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-white/10 border border-[#D8B572]/60 text-[#F7E3B5] text-[11px] font-bold tracking-[0.22em] uppercase">
-            <Sparkles className="w-3.5 h-3.5 text-[#D8B572] animate-pulse" />
             <span>About Rang e Rosh • Official Brand Story</span>
-            <Sparkles className="w-3.5 h-3.5 text-[#D8B572] animate-pulse" />
           </div>
 
           <h1 className="wordmark-3d font-serif-editorial text-4xl sm:text-6xl font-bold text-white leading-tight">
@@ -110,7 +107,6 @@ export const AboutPage: React.FC = () => {
         <div className="bg-white border-2 border-[#D8B572]/55 rounded-3xl p-6 sm:p-10 lg:p-14 shadow-[0_16px_42px_-12px_rgba(58,16,66,0.12)] grid grid-cols-1 lg:grid-cols-12 gap-10 items-center">
           <div className="lg:col-span-6 space-y-5">
             <span className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-[#3A1042] text-[#F7E3B5] text-[10px] font-bold tracking-[0.2em] uppercase">
-              <Sparkles className="w-3 h-3 text-[#D8B572]" />
               Our Atelier Philosophy
             </span>
 
@@ -273,7 +269,6 @@ export const AboutPage: React.FC = () => {
             <span className="feature-pill-animated inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-white/10 border border-[#D8B572]/60 text-[#F7E3B5] text-[10px] sm:text-[11px] font-bold tracking-[0.22em] uppercase">
               <ShieldCheck className="w-3.5 h-3.5 text-[#D8B572]" />
               <span>Customer Concierge & Styling Desk</span>
-              <Sparkles className="w-3.5 h-3.5 text-[#D8B572]" />
             </span>
 
             <h3 className="wordmark-3d font-serif-editorial text-3xl sm:text-5xl font-bold text-white leading-tight">
