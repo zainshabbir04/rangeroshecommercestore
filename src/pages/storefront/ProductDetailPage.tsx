@@ -391,11 +391,9 @@ export const ProductDetailPage: React.FC = () => {
       </div>
 
       {/* 2. MAIN PRODUCT SHOWCASE GRID */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-start">
-        {/* Left Column (7 cols): Interactive Gallery + 4 Multi-Color Spec Cards */}
-        <div className="lg:col-span-7 space-y-6">
-          {/* Gallery Box */}
-          <div className="bg-white border-2 border-[#D8B572]/60 rounded-3xl p-4 sm:p-5 shadow-[0_14px_38px_-12px_rgba(58,16,66,0.14)] space-y-4">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-x-10 lg:gap-y-6 items-start">
+        {/* Gallery Box: Mobile #1 | Desktop Left Col Row 1 */}
+        <div className="order-1 lg:col-span-7 lg:col-start-1 lg:row-start-1 bg-white border-2 border-[#D8B572]/60 rounded-3xl p-4 sm:p-5 shadow-[0_14px_38px_-12px_rgba(58,16,66,0.14)] space-y-4">
             {/* Top Bar Inside Gallery: Product Mini Title + Photo/Video Switcher */}
             <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-[#E5D9C5]">
               <div className="flex items-center gap-2">
@@ -537,12 +535,12 @@ export const ProductDetailPage: React.FC = () => {
             </div>
           </div>
 
-          {/* Craftsmanship, Embroidered Details, Stitching & Care Bar (Directly Below Product Images) */}
-          {accordionSections.length > 0 && (
-            <section
-              aria-label="Garment Craftsmanship and Care Details"
-              className="bg-white border-2 border-[#D8B572]/60 rounded-3xl p-4 sm:p-5 shadow-[0_12px_32px_-12px_rgba(58,16,66,0.12)] space-y-3"
-            >
+        {/* Craftsmanship, Embroidered Details, Stitching & Care Bar: Mobile #3 (below Purchase Console & Spec Cards) | Desktop Left Col Row 2 (below Images) */}
+        {accordionSections.length > 0 && (
+          <section
+            aria-label="Garment Craftsmanship and Care Details"
+            className="order-3 lg:col-span-7 lg:col-start-1 lg:row-start-2 bg-white border-2 border-[#D8B572]/60 rounded-3xl p-4 sm:p-5 shadow-[0_12px_32px_-12px_rgba(58,16,66,0.12)] space-y-3"
+          >
               <div className="flex flex-wrap items-center gap-2">
                 {accordionSections.map((sec) => {
                   const IconComp = sec.Icon;
@@ -613,10 +611,9 @@ export const ProductDetailPage: React.FC = () => {
               })}
             </section>
           )}
-        </div>
 
-        {/* Right Column (5 cols): Purchase Console & 4 Multi-Color Product Specification Cards */}
-        <div className="lg:col-span-5 space-y-5">
+        {/* Right Column (5 cols): Purchase Console & 4 Spec Cards — Mobile #2 (directly below Images) | Desktop Right Col Rows 1-2 */}
+        <div className="order-2 lg:col-span-5 lg:col-start-8 lg:row-start-1 lg:row-span-2 space-y-5">
           {/* Boutique Purchase Console Card */}
           <div className="bg-white border-2 border-[#D8B572]/60 rounded-3xl p-5 sm:p-6 shadow-[0_14px_38px_-12px_rgba(58,16,66,0.14)] space-y-5">
             {/* Overview */}
