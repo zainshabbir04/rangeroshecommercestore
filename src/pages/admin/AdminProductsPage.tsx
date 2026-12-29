@@ -123,6 +123,8 @@ export const AdminProductsPage: React.FC = () => {
   const [reordering, setReordering] = useState(false);
   const [draggedProductId, setDraggedProductId] = useState<number | null>(null);
   const [dragOverProductId, setDragOverProductId] = useState<number | null>(null);
+  const [draggedImageIdx, setDraggedImageIdx] = useState<number | null>(null);
+  const [dragOverImageIdx, setDragOverImageIdx] = useState<number | null>(null);
 
   // Confirmation Dialog state for Delete Product
   const [productToDelete, setProductToDelete] = useState<Product | null>(null);
@@ -380,10 +382,23 @@ export const AdminProductsPage: React.FC = () => {
   };
 
   const handleMakePrimary = (index: number) => {
+    handleMoveImage(index, 0);
+  };
+
+  const handleMoveImage = (fromIndex: number, toIndex: number) => {
     setForm((prev) => {
+      if (
+        fromIndex === toIndex ||
+        fromIndex < 0 ||
+        toIndex < 0 ||
+        fromIndex >= prev.images.length ||
+        toIndex >= prev.images.length
+      ) {
+        return prev;
+      }
       const copy = [...prev.images];
-      const [picked] = copy.splice(index, 1);
-      copy.unshift(picked);
+      const [moved] = copy.splice(fromIndex, 1);
+      copy.splice(toIndex, 0, moved);
       return { ...prev, images: copy };
     });
   };
@@ -1349,40 +1364,145 @@ export const AdminProductsPage: React.FC = () => {
                 </div>
 
                 {form.images.length > 0 && (
-                  <div className="grid grid-cols-3 sm:grid-cols-6 gap-3 pt-2">
-                    {form.images.map((url, idx) => (
-                      <div
-                        key={`${url}-${idx}`}
-                        className={`relative group aspect-[3/4] rounded-xs overflow-hidden border-2 ${
-                          idx === 0 ? 'border-[#B8862D]' : 'border-[#E5D9C5]'
-                        }`}
-                      >
-                        <img src={url} alt="" className="w-full h-full object-cover object-top" />
-                        {idx === 0 && (
-                          <span className="absolute top-1 left-1 px-1.5 py-0.5 bg-[#B8862D] text-white text-[9px] font-bold uppercase rounded-xs">
-                            Primary
-                          </span>
-                        )}
-                        <div className="absolute inset-x-0 bottom-0 p-1 bg-black/70 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-between">
-                          {idx > 0 && (
-                            <button
-                              type="button"
-                              onClick={() => handleMakePrimary(idx)}
-                              className="text-[10px] text-[#D8B572] hover:underline px-1 cursor-pointer"
-                            >
-                              Set Main
-                            </button>
-                          )}
-                          <button
-                            type="button"
-                            onClick={() => handleRemoveImage(idx)}
-                            className="text-red-300 hover:text-red-500 p-0.5 ml-auto cursor-pointer"
+                  <div className="space-y-2 pt-2">
+                    <p className="text-[11px] text-[#161F33]/65">
+                      Drag &amp; drop images, use <strong>&lt; / &gt;</strong> arrows, or choose a{' '}
+                      <strong># position</strong> to change order. Position <strong>#1</strong> is
+                      the Primary image.
+                    </p>
+                    <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-5 gap-3">
+                      {form.images.map((url, idx) => {
+                        const isDragging = draggedImageIdx === idx;
+                        const isDragOver = dragOverImageIdx === idx && draggedImageIdx !== idx;
+                        return (
+                          <div
+                            key={`${url}-${idx}`}
+                            draggable
+                            onDragStart={(e) => {
+                              setDraggedImageIdx(idx);
+                              e.dataTransfer.effectAllowed = 'move';
+                              try {
+                                e.dataTransfer.setData('text/plain', String(idx));
+                              } catch {
+                                // ignore
+                              }
+                            }}
+                            onDragOver={(e) => {
+                              e.preventDefault();
+                              e.dataTransfer.dropEffect = 'move';
+                              if (dragOverImageIdx !== idx) {
+                                setDragOverImageIdx(idx);
+                              }
+                            }}
+                            onDragLeave={() => {
+                              if (dragOverImageIdx === idx) {
+                                setDragOverImageIdx(null);
+                              }
+                            }}
+                            onDrop={(e) => {
+                              e.preventDefault();
+                              const fromIdx =
+                                draggedImageIdx !== null
+                                  ? draggedImageIdx
+                                  : Number(e.dataTransfer.getData('text/plain'));
+                              if (!Number.isNaN(fromIdx) && fromIdx !== idx) {
+                                handleMoveImage(fromIdx, idx);
+                              }
+                              setDraggedImageIdx(null);
+                              setDragOverImageIdx(null);
+                            }}
+                            onDragEnd={() => {
+                              setDraggedImageIdx(null);
+                              setDragOverImageIdx(null);
+                            }}
+                            className={`flex flex-col rounded-md overflow-hidden border-2 bg-white transition-all cursor-grab active:cursor-grabbing ${
+                              isDragOver
+                                ? 'border-[#3A1042] ring-2 ring-[#B8862D] scale-[1.02]'
+                                : idx === 0
+                                  ? 'border-[#B8862D] shadow-sm'
+                                  : 'border-[#E5D9C5]'
+                            } ${isDragging ? 'opacity-50' : 'opacity-100'}`}
                           >
-                            <X className="w-3.5 h-3.5" />
-                          </button>
-                        </div>
-                      </div>
-                    ))}
+                            {/* Image Preview */}
+                            <div className="relative aspect-[3/4] bg-[#FAF6F0] overflow-hidden">
+                              <img
+                                src={url}
+                                alt={`Product image ${idx + 1}`}
+                                draggable={false}
+                                className="w-full h-full object-cover object-top"
+                              />
+                              <span
+                                className={`absolute top-1 left-1 px-1.5 py-0.5 text-white text-[9px] font-bold uppercase rounded-xs inline-flex items-center gap-0.5 shadow-xs ${
+                                  idx === 0 ? 'bg-[#B8862D]' : 'bg-[#161F33]/80'
+                                }`}
+                              >
+                                <GripVertical className="w-2.5 h-2.5 opacity-80" />
+                                {idx === 0 ? '#1 Primary' : `#${idx + 1}`}
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => handleRemoveImage(idx)}
+                                title="Remove image"
+                                aria-label={`Remove image ${idx + 1}`}
+                                className="absolute top-1 right-1 p-1 rounded-full bg-black/70 text-red-200 hover:bg-red-600 hover:text-white transition-colors cursor-pointer"
+                              >
+                                <X className="w-3 h-3" />
+                              </button>
+                            </div>
+
+                            {/* Always-Visible Position Controls */}
+                            <div className="p-1.5 bg-[#FAF6F0] border-t border-[#E5D9C5] space-y-1">
+                              <div className="flex items-center justify-between gap-1">
+                                <button
+                                  type="button"
+                                  disabled={idx === 0}
+                                  onClick={() => handleMoveImage(idx, idx - 1)}
+                                  title="Move left"
+                                  aria-label={`Move image ${idx + 1} left`}
+                                  className="p-1 rounded-xs bg-white border border-[#E5D9C5] text-[#3A1042] hover:bg-[#3A1042] hover:text-white disabled:opacity-35 disabled:cursor-not-allowed cursor-pointer transition-colors"
+                                >
+                                  <ChevronLeft className="w-3.5 h-3.5" />
+                                </button>
+
+                                <select
+                                  aria-label={`Change position of image ${idx + 1}`}
+                                  value={idx}
+                                  onChange={(e) => handleMoveImage(idx, Number(e.target.value))}
+                                  className="flex-1 min-w-0 px-1 py-0.5 text-[11px] font-bold text-center text-[#161F33] bg-white border border-[#E5D9C5] rounded-xs cursor-pointer focus:outline-none focus:border-[#3A1042]"
+                                >
+                                  {form.images.map((_, posIdx) => (
+                                    <option key={posIdx} value={posIdx}>
+                                      #{posIdx + 1}
+                                    </option>
+                                  ))}
+                                </select>
+
+                                <button
+                                  type="button"
+                                  disabled={idx === form.images.length - 1}
+                                  onClick={() => handleMoveImage(idx, idx + 1)}
+                                  title="Move right"
+                                  aria-label={`Move image ${idx + 1} right`}
+                                  className="p-1 rounded-xs bg-white border border-[#E5D9C5] text-[#3A1042] hover:bg-[#3A1042] hover:text-white disabled:opacity-35 disabled:cursor-not-allowed cursor-pointer transition-colors"
+                                >
+                                  <ChevronRight className="w-3.5 h-3.5" />
+                                </button>
+                              </div>
+
+                              {idx > 0 && (
+                                <button
+                                  type="button"
+                                  onClick={() => handleMakePrimary(idx)}
+                                  className="w-full py-0.5 text-[10px] font-bold uppercase tracking-wider text-[#3A1042] bg-white border border-[#D8B572]/70 rounded-xs hover:bg-[#B8862D] hover:text-white transition-colors cursor-pointer"
+                                >
+                                  Set as Primary (#1)
+                                </button>
+                              )}
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
                   </div>
                 )}
               </div>
