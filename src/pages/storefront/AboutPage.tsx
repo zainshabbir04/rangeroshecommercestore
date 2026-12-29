@@ -131,8 +131,8 @@ export const AboutPage: React.FC = () => {
 
       {/* 2. EDITORIAL STORY & ATELIER CRAFTSMANSHIP */}
       <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="bg-white border-2 border-[#D8B572]/55 rounded-3xl p-6 sm:p-10 lg:p-14 shadow-[0_16px_42px_-12px_rgba(58,16,66,0.12)] grid grid-cols-1 lg:grid-cols-12 gap-10 items-center">
-          <div className="lg:col-span-6 space-y-5">
+        <div className="bg-white border-2 border-[#D8B572]/55 rounded-3xl p-6 sm:p-10 lg:p-12 shadow-[0_16px_42px_-12px_rgba(58,16,66,0.12)] grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-center">
+          <div className="lg:col-span-5 space-y-5">
             <span className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-[#3A1042] text-[#F7E3B5] text-[10px] font-bold tracking-[0.2em] uppercase">
               Our Atelier Philosophy
             </span>
@@ -165,12 +165,12 @@ export const AboutPage: React.FC = () => {
             </div>
           </div>
 
-          {/* 3-Photo Editorial Atelier Collage (Clean Images Without Overlays) */}
-          <div className="lg:col-span-6 grid grid-cols-3 gap-2.5 sm:gap-3.5 items-start">
+          {/* 3-Photo Large Editorial Atelier Collage (Clean Images Without Overlays) */}
+          <div className="lg:col-span-7 grid grid-cols-1 sm:grid-cols-2 gap-4 items-center">
             <Link
               to="/product/sabz"
               aria-label="Sabz Emerald 2-Piece Stitched Suit"
-              className="product-card-animated aspect-[3/4] rounded-2xl overflow-hidden border-2 border-[#D8B572] shadow-lg relative group"
+              className="product-card-animated block aspect-[2/3] w-full rounded-2xl overflow-hidden border-2 border-[#D8B572] shadow-lg relative group"
             >
               <img
                 src="/assets/products/sabz/5.webp"
@@ -181,35 +181,37 @@ export const AboutPage: React.FC = () => {
               />
             </Link>
 
-            <Link
-              to="/product/orchid"
-              aria-label="Orchid Purple 2-Piece Stitched Suit"
-              style={{ animationDelay: '0.35s' }}
-              className="product-card-animated aspect-[3/4] rounded-2xl overflow-hidden border-2 border-[#D8B572] shadow-lg relative group mt-4 sm:mt-6"
-            >
-              <img
-                src="/assets/products/orchid/1.webp"
-                alt="Orchid Purple 2-piece suit — front view"
-                loading="lazy"
-                decoding="async"
-                className="w-full h-full object-cover object-top group-hover:scale-105 transition-transform duration-700"
-              />
-            </Link>
+            <div className="grid grid-cols-2 sm:grid-cols-1 gap-4">
+              <Link
+                to="/product/orchid"
+                aria-label="Orchid Purple 2-Piece Stitched Suit"
+                style={{ animationDelay: '0.35s' }}
+                className="product-card-animated block aspect-[3/4] sm:aspect-[10/11] w-full rounded-2xl overflow-hidden border-2 border-[#D8B572] shadow-lg relative group"
+              >
+                <img
+                  src="/assets/products/orchid/1.webp"
+                  alt="Orchid Purple 2-piece suit — front view"
+                  loading="lazy"
+                  decoding="async"
+                  className="w-full h-full object-cover object-top group-hover:scale-105 transition-transform duration-700"
+                />
+              </Link>
 
-            <Link
-              to="/product/hazel"
-              aria-label="Hazel Red 2-Piece Stitched Suit"
-              style={{ animationDelay: '0.7s' }}
-              className="product-card-animated aspect-[3/4] rounded-2xl overflow-hidden border-2 border-[#D8B572] shadow-lg relative group"
-            >
-              <img
-                src="/assets/products/hazel/1.jpg"
-                alt="Hazel Red 2-piece suit — front view"
-                loading="lazy"
-                decoding="async"
-                className="w-full h-full object-cover object-top group-hover:scale-105 transition-transform duration-700"
-              />
-            </Link>
+              <Link
+                to="/product/hazel"
+                aria-label="Hazel Red 2-Piece Stitched Suit"
+                style={{ animationDelay: '0.7s' }}
+                className="product-card-animated block aspect-[3/4] sm:aspect-[10/11] w-full rounded-2xl overflow-hidden border-2 border-[#D8B572] shadow-lg relative group"
+              >
+                <img
+                  src="/assets/products/hazel/1.jpg"
+                  alt="Hazel Red 2-piece suit — front view"
+                  loading="lazy"
+                  decoding="async"
+                  className="w-full h-full object-cover object-top group-hover:scale-105 transition-transform duration-700"
+                />
+              </Link>
+            </div>
           </div>
         </div>
       </section>
