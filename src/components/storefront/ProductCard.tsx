@@ -85,41 +85,37 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, index = 0 }) 
       {/* Top Animated Gold Shimmer Line */}
       <div className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-[#3A1042] via-[#D8B572] to-[#8C2D56]" />
 
-      {/* Full-View Unobstructed Media Wrapper */}
-      <div className="relative aspect-[2/3] w-full overflow-hidden rounded-lg bg-[#FAF6F0]">
+      {/* Full-View Natural-Ratio Media Wrapper (card adapts to each image with zero crop & zero gaps) */}
+      <div className="relative w-full overflow-hidden rounded-lg bg-[#FAF6F0]">
         <Link
           to={`/product/${product.slug}`}
-          className="relative block h-full w-full"
+          className="relative block w-full"
           aria-label={displayTitle}
         >
           {/* Subtle Light Sweep Shimmer Over Image */}
           <div className="logo-3d-sheen opacity-20 group-hover:opacity-60" />
 
-          {/* Primary Image — full view without cropping */}
+          {/* Primary Image — renders full natural image edge-to-edge without cropping or gaps */}
           <img
             src={product.primary_image}
             alt={getDescriptiveGalleryAlt(product, 0)}
-            width={800}
-            height={1200}
             loading="lazy"
             decoding="async"
-            className={`h-full w-full object-contain object-center transition-all duration-700 ease-out ${
+            className={`w-full h-auto block transition-all duration-700 ease-out ${
               product.secondary_image && product.secondary_image !== product.primary_image
                 ? 'group-hover:opacity-0 group-hover:scale-[1.03]'
                 : 'group-hover:scale-[1.03]'
             }`}
           />
 
-          {/* Secondary Image on Hover — full view without cropping */}
+          {/* Secondary Image on Hover */}
           {product.secondary_image && product.secondary_image !== product.primary_image && (
             <img
               src={product.secondary_image}
               alt={getDescriptiveGalleryAlt(product, 1)}
-              width={800}
-              height={1200}
               loading="lazy"
               decoding="async"
-              className="absolute inset-0 h-full w-full object-contain object-center opacity-0 scale-100 transition-all duration-700 ease-out group-hover:opacity-100 group-hover:scale-[1.03]"
+              className="absolute inset-0 w-full h-full object-cover object-top opacity-0 scale-100 transition-all duration-700 ease-out group-hover:opacity-100 group-hover:scale-[1.03]"
             />
           )}
 
