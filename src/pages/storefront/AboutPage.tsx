@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import {
   Scissors,
@@ -13,34 +13,61 @@ import {
   Ruler,
 } from 'lucide-react';
 import { useStore } from '../../context/StoreContext';
-import { CONTACT, RETURN_POLICY, buildShippingWhatsAppUrl } from '../../constants/store';
+import {
+  CONTACT,
+  RETURN_POLICY,
+  buildShippingWhatsAppUrl,
+  getDescriptiveGalleryAlt,
+} from '../../constants/store';
+
+const FALLBACK_SLIDER_IMAGES = [
+  { slug: 'anna', image: '/assets/products/anna/1.jpg', alt: 'Anna Black 2-piece suit — front view' },
+  { slug: 'hazel', image: '/assets/products/hazel/1.jpg', alt: 'Hazel Red 2-piece suit — front view' },
+  { slug: 'olivia', image: '/assets/products/olivia/1.jpg', alt: 'Olivia Green 2-piece suit — front view' },
+  { slug: 'orchid', image: '/assets/products/orchid/1.webp', alt: 'Orchid Purple 2-piece suit — front view' },
+  { slug: 'sabz', image: '/assets/products/sabz/5.webp', alt: 'Sabz Emerald 2-piece suit — front view' },
+  { slug: 'zayna', image: '/assets/products/zayna/1.webp', alt: 'Zayna Mustard 2-piece suit — front view' },
+  { slug: 'arabic', image: '/assets/products/arabic/1.jpg', alt: 'Arabic Midnight Navy 2-piece suit — front view' },
+  { slug: 'ciel', image: '/assets/products/ciel/1.jpg', alt: 'Ciel Midnight Navy 2-piece suit — front view' },
+  { slug: 'green-glaze', image: '/assets/products/green-glaze/1.jpg', alt: 'Green Glaze Olive 2-piece suit — front view' },
+];
 
 export const AboutPage: React.FC = () => {
-  const { settings, setIsSizeChartOpen } = useStore();
+  const { settings, products, setIsSizeChartOpen } = useStore();
   const logoUrl = settings?.logo_url || '/assets/logo/rang-e-rosh-logo-v2.jpg';
 
-  const sliderImages = [
-    { slug: 'anna', image: '/assets/products/anna/1.jpg', alt: 'Anna Black 2-piece suit — front view' },
-    { slug: 'hazel', image: '/assets/products/hazel/1.jpg', alt: 'Hazel Red 2-piece suit — front view' },
-    { slug: 'olivia', image: '/assets/products/olivia/1.jpg', alt: 'Olivia Green 2-piece suit — front view' },
-    { slug: 'orchid', image: '/assets/products/orchid/1.webp', alt: 'Orchid Purple 2-piece suit — front view' },
-    { slug: 'sabz', image: '/assets/products/sabz/5.webp', alt: 'Sabz Emerald 2-piece suit — front view' },
-    { slug: 'zayna', image: '/assets/products/zayna/1.webp', alt: 'Zayna Mustard 2-piece suit — front view' },
-    { slug: 'arabic', image: '/assets/products/arabic/1.jpg', alt: 'Arabic Midnight Navy 2-piece suit — front view' },
-    { slug: 'ciel', image: '/assets/products/ciel/1.jpg', alt: 'Ciel Midnight Navy 2-piece suit — front view' },
-    { slug: 'green-glaze', image: '/assets/products/green-glaze/1.jpg', alt: 'Green Glaze Olive 2-piece suit — front view' },
-    { slug: 'anna', image: '/assets/products/anna/2.jpg', alt: 'Anna Black 2-piece suit — embroidery detail view' },
-    { slug: 'hazel', image: '/assets/products/hazel/2.jpg', alt: 'Hazel Red 2-piece suit — embroidery detail view' },
-    { slug: 'olivia', image: '/assets/products/olivia/2.jpg', alt: 'Olivia Green 2-piece suit — embroidery detail view' },
-    { slug: 'orchid', image: '/assets/products/orchid/2.webp', alt: 'Orchid Purple 2-piece suit — embroidery detail view' },
-    { slug: 'sabz', image: '/assets/products/sabz/6.webp', alt: 'Sabz Emerald 2-piece suit — embroidery detail view' },
-    { slug: 'zayna', image: '/assets/products/zayna/2.webp', alt: 'Zayna Mustard 2-piece suit — embroidery detail view' },
-    { slug: 'arabic', image: '/assets/products/arabic/2.jpg', alt: 'Arabic Midnight Navy 2-piece suit — embroidery detail view' },
-    { slug: 'ciel', image: '/assets/products/ciel/2.jpg', alt: 'Ciel Midnight Navy 2-piece suit — embroidery detail view' },
-    { slug: 'green-glaze', image: '/assets/products/green-glaze/2.jpg', alt: 'Green Glaze Olive 2-piece suit — embroidery detail view' },
-  ];
+  // Auto-populate slider from all live products (including any new products added in Admin Panel)
+  const sliderImages = useMemo(() => {
+    if (!products || products.length === 0) {
+      return FALLBACK_SLIDER_IMAGES;
+    }
+    const primarySlides: Array<{ slug: string; image: string; alt: string }> = [];
+    const secondarySlides: Array<{ slug: string; image: string; alt: string }> = [];
 
-  const loopedImages = [...sliderImages, ...sliderImages];
+    for (const p of products) {
+      const primaryUrl = String(p.primary_image || '').trim();
+      if (primaryUrl) {
+        primarySlides.push({
+          slug: p.slug,
+          image: primaryUrl,
+          alt: getDescriptiveGalleryAlt(p, 0),
+        });
+      }
+      const secondaryUrl = String(p.secondary_image || '').trim();
+      if (secondaryUrl && secondaryUrl !== primaryUrl) {
+        secondarySlides.push({
+          slug: p.slug,
+          image: secondaryUrl,
+          alt: getDescriptiveGalleryAlt(p, 1),
+        });
+      }
+    }
+
+    const combined = [...primarySlides, ...secondarySlides];
+    return combined.length > 0 ? combined : FALLBACK_SLIDER_IMAGES;
+  }, [products]);
+
+  const loopedImages = useMemo(() => [...sliderImages, ...sliderImages], [sliderImages]);
 
   return (
     <div className="pb-14 sm:pb-20 space-y-12 sm:space-y-16 animate-page-enter">
@@ -247,6 +274,8 @@ export const AboutPage: React.FC = () => {
                   <img
                     src={item.image}
                     alt={item.alt}
+                    loading="lazy"
+                    decoding="async"
                     className="w-full h-full object-cover object-top group-hover:scale-105 transition-transform duration-700"
                   />
                 </Link>
