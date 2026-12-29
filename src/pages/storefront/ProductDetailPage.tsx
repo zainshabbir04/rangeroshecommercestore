@@ -318,49 +318,33 @@ export const ProductDetailPage: React.FC = () => {
   ].filter((sec) => Boolean(sec.content));
 
   return (
-    <div className="max-w-7xl mx-auto px-3.5 sm:px-6 lg:px-8 py-5 sm:py-10 space-y-8 sm:space-y-10 animate-page-enter">
-      {/* 1. TOP LUXURY PRODUCT HEADING BANNER (Shown Directly Above the Images) */}
-      <div className="relative rounded-3xl overflow-hidden bg-gradient-to-r from-[#200626] via-[#3A1042] to-[#1A051E] text-white border-2 border-[#D8B572] p-4 sm:p-7 shadow-[0_16px_40px_-12px_rgba(58,16,66,0.38)]">
-        <div className="absolute top-0 left-0 right-0 h-1.5 bg-gradient-to-r from-[#B8862D] via-[#F7E3B5] to-[#8C2D56]" />
+    <div className="max-w-7xl mx-auto px-3.5 sm:px-6 lg:px-8 py-4 sm:py-6 space-y-5 sm:space-y-6 animate-page-enter">
+      {/* 1. COMPACT LUXURY PRODUCT HEADING BANNER (Shown Directly Above the Images) */}
+      <div className="relative rounded-2xl overflow-hidden bg-gradient-to-r from-[#200626] via-[#3A1042] to-[#1A051E] text-white border-2 border-[#D8B572] px-4 py-3 sm:px-5 sm:py-4 shadow-[0_12px_30px_-10px_rgba(58,16,66,0.34)]">
+        <div className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-[#B8862D] via-[#F7E3B5] to-[#8C2D56]" />
 
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-          <div className="space-y-2">
-            {/* Breadcrumb + Collection Pill */}
-            <div className="flex flex-wrap items-center gap-2 text-xs text-[#FAF6F0]/75">
-              <Link to="/" className="hover:text-[#F7E3B5] transition-colors">
-                Home
-              </Link>
-              <span>/</span>
-              <Link to="/shop" className="hover:text-[#F7E3B5] transition-colors">
-                Pret Collection
-              </Link>
-              <span>/</span>
-              <span className="text-[#F7E3B5] font-bold">{canonicalName}</span>
-              <span className="ml-2 px-2.5 py-0.5 rounded-full bg-white/10 border border-[#D8B572]/40 text-[10px] font-mono text-[#F7E3B5]">
-                SKU: {product.sku}
-              </span>
-            </div>
-
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5 sm:gap-3">
+          <div className="space-y-1 min-w-0">
             {/* Main Product Heading Above Images */}
-            <h1 className="wordmark-3d font-serif-editorial text-2xl sm:text-4xl lg:text-5xl font-bold text-white leading-tight">
+            <h1 className="wordmark-3d font-serif-editorial text-xl sm:text-2xl lg:text-3xl font-bold text-white leading-tight">
               {fullDescriptiveTitle}
             </h1>
 
-            <p className="text-xs sm:text-sm text-[#F7E3B5]/90 font-medium">
+            <p className="text-[11px] sm:text-xs text-[#F7E3B5]/90 font-medium leading-snug">
               {product.product_type_detail} • {product.fabric || 'Premium Cambric Fabric'} • {product.color_name}
             </p>
           </div>
 
           {/* Right Side of Top Banner: Price, Save Badge & Real Rating (only if approved reviews exist) */}
-          <div className="flex flex-wrap lg:flex-col lg:items-end justify-between gap-3 pt-3 lg:pt-0 border-t lg:border-t-0 border-white/15 shrink-0">
-            <div className="flex items-center gap-2.5">
+          <div className="flex flex-wrap lg:flex-col lg:items-end justify-between gap-2 pt-2 lg:pt-0 border-t lg:border-t-0 border-white/15 shrink-0">
+            <div className="flex items-center gap-2">
               {savePercent > 0 && (
-                <span className="save-badge-animated px-3 py-1 rounded-full bg-[#C92A2A] text-white text-xs font-extrabold uppercase tracking-wider">
+                <span className="save-badge-animated px-2.5 py-0.5 rounded-full bg-[#C92A2A] text-white text-[10px] sm:text-[11px] font-extrabold uppercase tracking-wider">
                   SAVE {savePercent}%
                 </span>
               )}
               <span
-                className={`px-3 py-1 rounded-full text-xs font-bold uppercase tracking-wider border ${
+                className={`px-2.5 py-0.5 rounded-full text-[10px] sm:text-[11px] font-bold uppercase tracking-wider border ${
                   isOutOfStock
                     ? 'bg-red-950/80 text-red-200 border-red-400/40'
                     : 'bg-[#2E6F73] text-white border-[#8CE0E5]/50'
@@ -370,12 +354,12 @@ export const ProductDetailPage: React.FC = () => {
               </span>
             </div>
 
-            <div className="flex items-baseline gap-2.5">
-              <span className="font-serif-editorial text-2xl sm:text-3xl font-bold text-[#F7E3B5]">
+            <div className="flex items-baseline gap-2">
+              <span className="font-serif-editorial text-xl sm:text-2xl font-bold text-[#F7E3B5]">
                 {formatPrice(salePrice)}
               </span>
               {originalPrice > salePrice && (
-                <span className="text-sm text-white/55 line-through">
+                <span className="text-xs sm:text-sm text-white/55 line-through">
                   {formatPrice(originalPrice)}
                 </span>
               )}
@@ -389,14 +373,14 @@ export const ProductDetailPage: React.FC = () => {
                 {[1, 2, 3, 4, 5].map((s) => (
                   <Star
                     key={s}
-                    className={`w-3.5 h-3.5 ${
+                    className={`w-3 h-3 ${
                       s <= Math.round(reviewSummary.average_rating)
                         ? 'fill-[#F59E0B] text-[#F59E0B]'
                         : 'text-white/30'
                     }`}
                   />
                 ))}
-                <span className="text-xs text-[#FAF6F0]/90 font-semibold ml-1">
+                <span className="text-[11px] text-[#FAF6F0]/90 font-semibold ml-1">
                   {reviewSummary.average_rating.toFixed(1)} ({reviewSummary.review_count}{' '}
                   {reviewSummary.review_count === 1 ? 'review' : 'reviews'})
                 </span>
