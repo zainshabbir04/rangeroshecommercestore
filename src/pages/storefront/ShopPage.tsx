@@ -3,22 +3,47 @@ import { useSearchParams } from 'react-router-dom';
 import { Sparkles, X, Search } from 'lucide-react';
 import { useStore } from '../../context/StoreContext';
 import { ProductCard } from '../../components/storefront/ProductCard';
-import { matchesWholeWordProductSearch } from '../../constants/store';
+import { getCanonicalProductName, matchesWholeWordProductSearch } from '../../constants/store';
 import { isProductInStock, isProductSoldOut } from '../../utils/inventory';
 import { trackEvent } from '../../lib/metaPixel';
+import { Product } from '../../types';
 
-const SUIT_COLOR_CHIPS = [
-  { label: 'All Suits', isAll: true, query: '', dot: 'bg-gradient-to-r from-[#3A1042] via-[#B8862D] to-[#2E6F73]' },
-  { label: 'Anna Black', query: 'Anna Black', dot: 'bg-[#18181B]' },
-  { label: 'Hazel Red', query: 'Hazel Red', dot: 'bg-[#8C1D2E]' },
-  { label: 'Olivia Green', query: 'Olivia Green', dot: 'bg-[#4A5335]' },
-  { label: 'Orchid Purple', query: 'Orchid Purple', dot: 'bg-[#3A1042]' },
-  { label: 'Sabz Emerald', query: 'Sabz Emerald', dot: 'bg-[#0F5243]' },
-  { label: 'Zayna Mustard', query: 'Zayna Mustard', dot: 'bg-[#D99B26]' },
-  { label: 'Arabic Midnight Navy', query: 'Arabic Midnight Navy', dot: 'bg-[#121D3D]' },
-  { label: 'Ciel Midnight Navy', query: 'Ciel Midnight Navy', dot: 'bg-[#1B2B54]' },
-  { label: 'Green Glaze Olive', query: 'Green Glaze Olive', dot: 'bg-[#4E5A28]' },
-];
+const KNOWN_SLUG_SWATCHES: Record<string, string> = {
+  anna: '#18181B',
+  hazel: '#8C1D2E',
+  olivia: '#4A5335',
+  orchid: '#3A1042',
+  sabz: '#0F5243',
+  zayna: '#D99B26',
+  arabic: '#121D3D',
+  ciel: '#1B2B54',
+  'green-glaze': '#4E5A28',
+};
+
+function getProductSwatchColor(product: Product): string {
+  const slugKey = String(product.slug || '').trim().toLowerCase();
+  if (KNOWN_SLUG_SWATCHES[slugKey]) {
+    return KNOWN_SLUG_SWATCHES[slugKey];
+  }
+  const haystack = `${product.name || ''} ${product.color_name || ''} ${slugKey}`.toLowerCase();
+  if (/\b(rose|dusty\s*rose|blush|pink|magenta)\b/.test(haystack)) return '#C87D87';
+  if (/\b(black|jet|charcoal|ebony)\b/.test(haystack)) return '#18181B';
+  if (/\b(maroon|crimson|burgundy|cranberry|red|wine)\b/.test(haystack)) return '#8C1D2E';
+  if (/\b(emerald|jade|bottle\s*green|sabz)\b/.test(haystack)) return '#0F5243';
+  if (/\b(olive|mehendi|mehndi|sage|pista|pistachio)\b/.test(haystack)) return '#4E5A28';
+  if (/\b(green|mint|sea\s*green)\b/.test(haystack)) return '#2E6F5E';
+  if (/\b(purple|plum|violet|lilac|lavender|orchid)\b/.test(haystack)) return '#5B2A6E';
+  if (/\b(navy|midnight|royal\s*blue|indigo)\b/.test(haystack)) return '#16244D';
+  if (/\b(blue|sky|ice\s*blue|cobalt|denim)\b/.test(haystack)) return '#2B5B84';
+  if (/\b(teal|turquoise|firozi|cyan)\b/.test(haystack)) return '#2E6F73';
+  if (/\b(mustard|yellow|ochre|gold|amber)\b/.test(haystack)) return '#D99B26';
+  if (/\b(peach|coral|apricot|salmon)\b/.test(haystack)) return '#E08E79';
+  if (/\b(orange|rust|terracotta|copper)\b/.test(haystack)) return '#B85428';
+  if (/\b(brown|chocolate|coffee|mocha|camel|taupe)\b/.test(haystack)) return '#6E473B';
+  if (/\b(white|ivory|off[\s-]*white|cream|beige|fawn|skin)\b/.test(haystack)) return '#E6D8C3';
+  if (/\b(grey|gray|silver|slate)\b/.test(haystack)) return '#6B7280';
+  return '#B8862D';
+}
 
 export const ShopPage: React.FC = () => {
   const { products, loading } = useStore();
@@ -79,6 +104,29 @@ export const ShopPage: React.FC = () => {
 
     return list;
   }, [products, selectedCategory, availabilityFilter, searchTerm, sortBy]);
+
+  const suitColorChips = useMemo(() => {
+    const productChips = products.map((p) => {
+      const label = getCanonicalProductName(p);
+      return {
+        key: `prod-${p.id}-${p.slug}`,
+        label,
+        isAll: false,
+        query: label,
+        dotColor: getProductSwatchColor(p),
+      };
+    });
+    return [
+      {
+        key: 'all-suits',
+        label: `All ${products.length} Suits`,
+        isAll: true,
+        query: '',
+        dotColor: null as string | null,
+      },
+      ...productChips,
+    ];
+  }, [products]);
 
   const clearFilters = () => {
     setSearchTerm('');
@@ -183,14 +231,13 @@ export const ShopPage: React.FC = () => {
             seam construction, antique gold tilla, and Premium Cambric Fabric.
           </p>
 
-          {/* Interactive Suit Color / Name Quick Filter Chips */}
+          {/* Interactive Suit Color / Name Quick Filter Chips (auto-populated from all live products) */}
           <div className="pt-2 flex flex-wrap items-center justify-center gap-2">
-            {SUIT_COLOR_CHIPS.map((chip) => {
+            {suitColorChips.map((chip) => {
               const isSelected = searchTerm.trim().toLowerCase() === chip.query.toLowerCase();
-              const chipLabel = chip.isAll ? `All ${products.length || 9} Suits` : chip.label;
               return (
                 <button
-                  key={chip.label}
+                  key={chip.key}
                   type="button"
                   onClick={() => {
                     setSearchTerm(chip.query);
@@ -207,8 +254,13 @@ export const ShopPage: React.FC = () => {
                       : 'bg-white/10 text-[#FAF6F0]/90 border-white/20 hover:bg-white/20 hover:border-[#D8B572]/60'
                   }`}
                 >
-                  <span className={`w-3 h-3 rounded-full border border-white/60 ${chip.dot}`} />
-                  <span>{chipLabel}</span>
+                  <span
+                    className={`w-3 h-3 rounded-full border border-white/60 shrink-0 ${
+                      chip.isAll ? 'bg-gradient-to-r from-[#3A1042] via-[#B8862D] to-[#2E6F73]' : ''
+                    }`}
+                    style={chip.dotColor ? { backgroundColor: chip.dotColor } : undefined}
+                  />
+                  <span>{chip.label}</span>
                 </button>
               );
             })}
