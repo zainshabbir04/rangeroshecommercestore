@@ -165,35 +165,50 @@ export const AboutPage: React.FC = () => {
             </div>
           </div>
 
-          {/* 4-Photo Atelier Collage */}
-          <div className="lg:col-span-6 grid grid-cols-2 gap-3.5 sm:gap-4">
+          {/* 3-Photo Editorial Atelier Collage (Clean Images Without Overlays) */}
+          <div className="lg:col-span-6 grid grid-cols-3 gap-2.5 sm:gap-3.5 items-start">
             <Link
               to="/product/sabz"
+              aria-label="Sabz Emerald 2-Piece Stitched Suit"
               className="product-card-animated aspect-[3/4] rounded-2xl overflow-hidden border-2 border-[#D8B572] shadow-lg relative group"
             >
               <img
                 src="/assets/products/sabz/5.webp"
                 alt="Sabz Emerald 2-piece suit — front view"
+                loading="lazy"
+                decoding="async"
                 className="w-full h-full object-cover object-top group-hover:scale-105 transition-transform duration-700"
               />
-              <span className="absolute bottom-2.5 left-2.5 right-2.5 px-3 py-1.5 rounded-lg bg-[#200626]/90 text-[#F7E3B5] text-[11px] font-bold text-center border border-[#D8B572]/50">
-                Sabz Emerald • 2-Piece Stitched Suit
-              </span>
             </Link>
 
             <Link
               to="/product/orchid"
-              style={{ animationDelay: '0.4s' }}
-              className="product-card-animated aspect-[3/4] rounded-2xl overflow-hidden border-2 border-[#D8B572] shadow-lg relative group mt-5"
+              aria-label="Orchid Purple 2-Piece Stitched Suit"
+              style={{ animationDelay: '0.35s' }}
+              className="product-card-animated aspect-[3/4] rounded-2xl overflow-hidden border-2 border-[#D8B572] shadow-lg relative group mt-4 sm:mt-6"
             >
               <img
                 src="/assets/products/orchid/1.webp"
                 alt="Orchid Purple 2-piece suit — front view"
+                loading="lazy"
+                decoding="async"
                 className="w-full h-full object-cover object-top group-hover:scale-105 transition-transform duration-700"
               />
-              <span className="absolute bottom-2.5 left-2.5 right-2.5 px-3 py-1.5 rounded-lg bg-[#200626]/90 text-[#F7E3B5] text-[11px] font-bold text-center border border-[#D8B572]/50">
-                Orchid Purple • 2-Piece Stitched Suit
-              </span>
+            </Link>
+
+            <Link
+              to="/product/hazel"
+              aria-label="Hazel Red 2-Piece Stitched Suit"
+              style={{ animationDelay: '0.7s' }}
+              className="product-card-animated aspect-[3/4] rounded-2xl overflow-hidden border-2 border-[#D8B572] shadow-lg relative group"
+            >
+              <img
+                src="/assets/products/hazel/1.jpg"
+                alt="Hazel Red 2-piece suit — front view"
+                loading="lazy"
+                decoding="async"
+                className="w-full h-full object-cover object-top group-hover:scale-105 transition-transform duration-700"
+              />
             </Link>
           </div>
         </div>
